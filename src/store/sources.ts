@@ -1,0 +1,201 @@
+// Where each follow is watched, and the ingestor's side of the store: the sources due, and what a check found.
+import type { Statement, SqlDb } from "@hub/web-kit/store";
+import type { UpcomingRelease } from "../core/agenda.ts";
+import type { DueSource, Report, Sink } from "../core/ingest.ts";
+import { InputError } from "../core/model.ts";
+import { afterReleased, highest, stepOf } from "../core/progress.ts";
+
+export interface FollowSource {
+  id: string;
+  followId: string;
+  source: string;
+  ref: string;
+  settings: Record<string, unknown>;
+  lastCheckedAt: string | null;
+  nextDueAt: string | null;
+  lastError: string | null;
+  errorCount: number;
+}
+
+interface Row {
+  id: string;
+  follow_id: string;
+  source: string;
+  ref: string;
+  settings: string;
+  cursor: string | null;
+  last_checked_at: string | null;
+  next_due_at: string | null;
+  last_error: string | null;
+  error_count: number;
+}
+
+const toSource = (r: Row): FollowSource => ({
+  id: r.id,
+  followId: r.follow_id,
+  source: r.source,
+  ref: r.ref,
+  settings: JSON.parse(r.settings) as Record<string, unknown>,
+  lastCheckedAt: r.last_checked_at,
+  nextDueAt: r.next_due_at,
+  lastError: r.last_error,
+  errorCount: r.error_count,
+});
+
+export const CHECK_EVERY_MS = 3 * 3_600_000; // SPEC §5: every 3 h
+const BACKOFF_MAX_MS = 24 * 3_600_000;
+
+/** After a failure: 1 h, 2 h, 4 h... at most a day. */
+export function backoffMs(errorCount: number): number {
+  return Math.min(3_600_000 * 2 ** Math.max(0, errorCount - 1), BACKOFF_MAX_MS);
+}
+
+export class SourceStore {
+  constructor(
+    private readonly db: SqlDb,
+    private readonly now: () => Date = () => new Date(),
+    private readonly newId: () => string = () => crypto.randomUUID(),
+    private readonly everyMs: number = CHECK_EVERY_MS,
+  ) {}
+
+  private iso(offsetMs = 0) {
+    return new Date(this.now().getTime() + offsetMs).toISOString();
+  }
+
+  // --- the user's side ---
+
+  async list(userId: string, followId: string): Promise<FollowSource[]> {
+    const rows = await this.db.all<Row>(
+      `SELECT s.* FROM follow_sources s JOIN follows f ON f.id = s.follow_id
+       WHERE f.user_id = ? AND s.follow_id = ? ORDER BY s.rowid`,
+      [userId, followId],
+    );
+    return rows.map(toSource);
+  }
+
+  /** Attaches a source to the user's follow, due at once; null when the follow is not the user's. */
+  async add(userId: string, followId: string, s: { source: string; ref: string; settings: Record<string, unknown> }): Promise<FollowSource | null> {
+    const own = await this.db.first<{ id: string }>("SELECT id FROM follows WHERE id = ? AND user_id = ?", [followId, userId]);
+    if (!own) return null;
+    const id = this.newId();
+    const { changes } = await this.db.run(
+      `INSERT OR IGNORE INTO follow_sources (id, follow_id, source, ref, settings, next_due_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, followId, s.source, s.ref, JSON.stringify(s.settings), this.iso(), this.iso()],
+    );
+    if (!changes) throw new InputError("ref", "this follow already watches that source");
+    return toSource((await this.db.first<Row>("SELECT * FROM follow_sources WHERE id = ?", [id]))!);
+  }
+
+  /**
+   * The user's releases to come after `from` (ISO), soonest first, at most `limit`: those of their started follows
+   * (a follow « À voir » is left out, as its items are), one per external id (two sources of one follow agreeing).
+   */
+  async upcoming(userId: string, from: string, limit: number): Promise<UpcomingRelease[]> {
+    const rows = await this.db.all<{ external_id: string; kind: string; title: string; detail: string; url: string | null; at: string; follow_id: string; name: string; link: string | null }>(
+      `SELECT u.external_id, u.kind, u.title, u.detail, u.url, MIN(u.at) AS at, f.id AS follow_id, f.name, f.link
+         FROM upcoming u JOIN follow_sources s ON s.id = u.source_id JOIN follows f ON f.id = s.follow_id
+        WHERE f.user_id = ? AND f.status = 'active' AND u.at > ?
+        GROUP BY f.id, u.external_id
+        ORDER BY at, u.external_id LIMIT ?`,
+      [userId, from, limit],
+    );
+    return rows.map((r) => ({
+      externalId: r.external_id,
+      kind: r.kind,
+      title: r.title,
+      detail: r.detail,
+      url: r.url,
+      at: r.at,
+      followId: r.follow_id,
+      followName: r.name,
+      followLink: r.link,
+    }));
+  }
+
+  async remove(userId: string, sourceId: string): Promise<boolean> {
+    const { changes } = await this.db.run(
+      "DELETE FROM follow_sources WHERE id = ? AND follow_id IN (SELECT id FROM follows WHERE user_id = ?)",
+      [sourceId, userId],
+    );
+    return changes > 0;
+  }
+
+  // --- the ingestor's side: every user's sources ---
+
+  async due(limit: number): Promise<DueSource[]> {
+    const rows = await this.db.all<Row>(
+      "SELECT * FROM follow_sources WHERE next_due_at IS NULL OR next_due_at <= ? ORDER BY next_due_at LIMIT ?",
+      [this.iso(), limit],
+    );
+    return rows.map((r) => ({ id: r.id, source: r.source, ref: r.ref, settings: JSON.parse(r.settings) as Record<string, unknown>, cursor: r.cursor }));
+  }
+
+  /**
+   * Records a check: its new items (deduplicated by the items' unique key; recorded as seen on a source's first
+   * check, so that following something does not flood the feed with its past), its cursor, the next check.
+   */
+  async report(r: Report): Promise<{ added: number }> {
+    const src = await this.db.first<Row & { user_id: string }>(
+      "SELECT s.*, f.user_id FROM follow_sources s JOIN follows f ON f.id = s.follow_id WHERE s.id = ?",
+      [r.sourceId],
+    );
+    if (!src) return { added: 0 }; // removed meanwhile
+    // One batch (the kit's store): the new items, the follow's progress total and the source's check land together or
+    // not at all, so a failure halfway never leaves items whose cursor did not move (they would be found again).
+    const writes: Statement[] = [];
+    const baseline = src.last_checked_at === null;
+    if (!r.error) {
+      for (const e of r.entries) {
+        writes.push({
+          sql: `INSERT OR IGNORE INTO items
+             (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, published_at, priority, seen, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [this.newId(), src.user_id, src.follow_id, src.source, e.externalId, e.contentHash ?? null, e.title, e.detail ?? "", e.url ?? null, e.publishedAt ?? null, e.priority, baseline ? 1 : 0, this.iso()],
+        });
+      }
+      const total = await this.raisedTotal(src.follow_id, r.entries.map((e) => e.externalId));
+      if (total) writes.push(total);
+      // the releases to come, when the check read them: the source's whole list (SPEC §5.6)
+      if (r.upcoming) {
+        writes.push({ sql: "DELETE FROM upcoming WHERE source_id = ?", params: [src.id] });
+        for (const u of r.upcoming) {
+          writes.push({
+            sql: `INSERT OR REPLACE INTO upcoming (source_id, external_id, kind, title, detail, url, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            params: [src.id, u.externalId, u.kind, u.title, u.detail ?? "", u.url ?? null, u.at],
+          });
+        }
+      }
+    }
+    const errors = r.error ? src.error_count + 1 : 0;
+    writes.push({
+      sql: `UPDATE follow_sources SET cursor = ?, last_checked_at = ?, next_due_at = ?, last_error = ?, error_count = ? WHERE id = ?`,
+      params: [r.error ? src.cursor : r.cursor, this.iso(), this.iso(r.error ? backoffMs(errors) : this.everyMs), r.error ? r.error.slice(0, 300) : null, errors, src.id],
+    });
+    const changes = await this.db.batch(writes);
+    const inserted = r.error ? 0 : changes.slice(0, r.entries.length).filter((n) => n > 0).length;
+    return { added: baseline ? 0 : inserted };
+  }
+
+  /**
+   * The write that raises the follow's progress total by a check's releases, so « N de retard » counts what came out
+   * (core/progress.ts); none when it does not move.
+   */
+  private async raisedTotal(followId: string, externalIds: string[]): Promise<Statement | null> {
+    const f = await this.db.first<{ progress_done: number | null; progress_total: number | null; progress_unit: string | null }>(
+      "SELECT progress_done, progress_total, progress_unit FROM follows WHERE id = ?",
+      [followId],
+    );
+    if (!f || f.progress_total === null) return null;
+    const p = { done: f.progress_done ?? 0, total: f.progress_total, unit: f.progress_unit ?? "" };
+    const step = stepOf(p.unit);
+    if (!step) return null;
+    const next = afterReleased(p, step, highest(externalIds, step));
+    return next && next !== p ? { sql: "UPDATE follows SET progress_total = ? WHERE id = ?", params: [next.total, followId] } : null;
+  }
+
+  /** The store itself as the ingestor's sink: the local CLI and the Workers cron. */
+  sink(): Sink {
+    return { due: (limit) => this.due(limit), report: (r) => this.report(r) };
+  }
+}

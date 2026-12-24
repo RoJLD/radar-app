@@ -1,0 +1,53 @@
+{
+  "format": "radar-github-export/1",
+  "seen": [
+    {
+      "id": "id-10",
+      "followId": "id-2",
+      "follow": "A film to see",
+      "source": "youtube",
+      "externalId": "yt:trailer-1",
+      "title": "The trailer",
+      "detail": "2 min",
+      "url": "https://video.example/watch/trailer-1",
+      "publishedAt": null,
+      "createdAt": "2026-12-07T10:00:00.000Z"
+    },
+    {
+      "id": "id-11",
+      "followId": "id-3",
+      "follow": "Night skies",
+      "source": "rss",
+      "externalId": "https://feeds.example/comet",
+      "title": "A comet in December",
+      "detail": "visible at dawn",
+      "url": null,
+      "publishedAt": "2026-12-01T06:00:00Z",
+      "createdAt": "2026-12-07T10:00:00.000Z"
+    },
+    {
+      "id": "id-8",
+      "followId": "id-1",
+      "follow": "An | anime",
+      "source": "anilist",
+      "externalId": "anilist:101:ep2",
+      "title": "Episode 2",
+      "detail": "",
+      "url": null,
+      "publishedAt": "2026-11-08T10:00:00Z",
+      "createdAt": "2026-12-07T10:00:00.000Z"
+    },
+    {
+      "id": "id-7",
+      "followId": "id-1",
+      "follow": "An | anime",
+      "source": "anilist",
+      "externalId": "anilist:101:ep1",
+      "title": "Episode 1",
+      "detail": "",
+      "url": "https://anime.example/101/1",
+      "publishedAt": "2026-11-01T10:00:00Z",
+      "createdAt": "2026-12-07T10:00:00.000Z"
+    }
+  ]
+}

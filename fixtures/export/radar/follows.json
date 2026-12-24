@@ -1,0 +1,65 @@
+{
+  "format": "radar-github-export/1",
+  "follows": [
+    {
+      "id": "id-1",
+      "name": "An | anime",
+      "category": "oeuvre",
+      "kind": "Anime",
+      "status": "active",
+      "progress": {
+        "done": 2,
+        "total": 12,
+        "unit": "épisodes"
+      },
+      "link": "https://watch.example/anime/1",
+      "createdAt": "2026-12-07T10:00:00.000Z",
+      "sources": [
+        {
+          "source": "anilist",
+          "ref": "101",
+          "settings": {}
+        }
+      ]
+    },
+    {
+      "id": "id-2",
+      "name": "A film to see",
+      "category": "oeuvre",
+      "kind": "Film",
+      "status": "watchlist",
+      "progress": null,
+      "link": null,
+      "createdAt": "2026-12-07T10:00:00.000Z",
+      "sources": [
+        {
+          "source": "youtube",
+          "ref": "UC-example-trailers",
+          "settings": {}
+        }
+      ]
+    },
+    {
+      "id": "id-3",
+      "name": "Night skies",
+      "category": "theme",
+      "kind": null,
+      "status": "active",
+      "progress": null,
+      "link": null,
+      "createdAt": "2026-12-07T10:00:00.000Z",
+      "sources": [
+        {
+          "source": "rss",
+          "ref": "https://feeds.example/night-skies.xml",
+          "settings": {
+            "keywords": [
+              "comet",
+              "eclipse"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

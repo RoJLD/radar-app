@@ -1,0 +1,118 @@
+// Radar's API client: the user API (SPEC §5.1) with a copy of the last feed kept in the browser, so the app opens
+// offline on what it last saw. Writes need the network: a failed write throws, the page says so and keeps its state.
+
+export class ApiError extends Error {
+  constructor(status, message, field) {
+    super(message);
+    this.status = status; // 0 when the network or the server did not answer
+    this.field = field;
+  }
+}
+
+const SNAPSHOT = 'radar:snapshot';
+
+export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage = globalThis.localStorage, base = '', timeoutMs = 5000, now = () => new Date() } = {}) {
+  async function call(method, path, body) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetch(base + path, {
+        method,
+        credentials: 'same-origin',
+        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctl.signal,
+      });
+    } catch {
+      throw new ApiError(0, 'hors ligne : le serveur ne répond pas');
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 204) return null;
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      /* a body that is not JSON */
+    }
+    if (!res.ok) throw new ApiError(res.status, (data && data.error) || `erreur ${res.status}`, data && data.field);
+    return data;
+  }
+
+  const readSnapshot = () => {
+    try {
+      return JSON.parse(storage.getItem(SNAPSHOT));
+    } catch {
+      return null;
+    }
+  };
+  const writeSnapshot = (s) => {
+    try {
+      storage.setItem(SNAPSHOT, JSON.stringify(s));
+    } catch {
+      /* storage full or refused: the app still works online */
+    }
+  };
+
+  return {
+    /**
+     * Follows, items, settings and the digest. Online: fresh, and kept as the snapshot. Offline (no answer, a 5xx): the snapshot,
+     * marked offline with the time it was saved. A 401 or another refusal is thrown.
+     */
+    async load() {
+      try {
+        const [follows, items, settings, digest] = await Promise.all([
+          call('GET', '/api/follows'),
+          call('GET', '/api/items'),
+          call('GET', '/api/settings'),
+          call('GET', '/api/digest'),
+        ]);
+        const snap = { follows, items, settings, digest, savedAt: now().toISOString() };
+        writeSnapshot(snap);
+        return { ...snap, offline: false };
+      } catch (e) {
+        const snap = readSnapshot();
+        if (e instanceof ApiError && (e.status === 0 || e.status >= 500) && snap) return { ...snap, offline: true };
+        throw e;
+      }
+    },
+    /** Who is signed in: {mode, user, passkeys}; a 401 when nobody is (passkey mode). */
+    me: () => call('GET', '/auth/me'),
+    authPost: (path, body = {}) => call('POST', `/auth/${path}`, body),
+    deleteAccount: () => call('DELETE', '/api/account'),
+    /** The private export to the user's GitHub repo: its state {repo, branch, missing, allowed, account}, and a run. */
+    githubExport: () => call('GET', '/api/export/github'),
+    runGithubExport: () => call('POST', '/api/export/github', {}),
+    /** Forgets the offline copy (after a sign-out or an erasure: it was that account's). */
+    forget: () => {
+      try {
+        storage.removeItem(SNAPSHOT);
+      } catch {
+        /* nothing kept */
+      }
+    },
+    addFollow: (f) => call('POST', '/api/follows', f),
+    follows: () => call('GET', '/api/follows'),
+    /** The feed's items (those of the follows « À voir » left out). */
+    items: () => call('GET', '/api/items'),
+    /** The source adapters: {id, label, families, hint, fields, search}. */
+    sourceKinds: () => call('GET', '/api/source-kinds'),
+    searchSource: (source, q) => call('GET', `/api/sources/${encodeURIComponent(source)}/search?q=${encodeURIComponent(q)}`),
+    /** body: {source, ref, settings} (logic.js sourceBody). */
+    addSource: (followId, body) => call('POST', `/api/follows/${encodeURIComponent(followId)}/sources`, body),
+    /** Where a follow is watched: [{id, source, ref, settings, lastCheckedAt, nextDueAt, lastError, errorCount}]. */
+    listSources: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/sources`),
+    removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
+    /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
+    followLinks: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/links`),
+    patchFollow: (id, patch) => call('PATCH', `/api/follows/${encodeURIComponent(id)}`, patch),
+    deleteFollow: (id) => call('DELETE', `/api/follows/${encodeURIComponent(id)}`),
+    setSeen: (id, seen) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, { seen }),
+    patchSettings: (patch) => call('PATCH', '/api/settings', patch),
+    /** The reward mode: {reward, focusBridge, bridge: {available, connected, why}, unlocked, until, session} (SPEC §5.5). */
+    reward: () => call('GET', '/api/reward'),
+    /** The last finished period's digest: {frequency, digest, nextAt}. */
+    digest: () => call('GET', '/api/digest'),
+  };
+}

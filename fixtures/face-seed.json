@@ -1,0 +1,26 @@
+{
+  "note": "The artifact face's seed (kit.json artifact, hub-apps ADR-059): invented titles and names, never real data. The server seeds the local user from it at start when RADAR_SEED names this file.",
+  "follows": [
+    { "key": "brume", "name": "Les Gardiens de la Brume", "category": "oeuvre", "kind": "Anime", "progress": { "done": 5, "total": 13, "unit": "épisodes" } },
+    { "key": "atlas", "name": "Atlas Fêlé", "category": "oeuvre", "kind": "Scan", "progress": { "done": 112, "total": 115, "unit": "chapitres" } },
+    { "key": "quai", "name": "Quai des Lanternes", "category": "oeuvre", "kind": "Série", "progress": { "done": 2, "total": 10, "unit": "épisodes" } },
+    { "key": "verre", "name": "La Ville de verre", "category": "oeuvre", "kind": "Film", "status": "watchlist" },
+    { "key": "sacha", "name": "Sacha Morvillier", "category": "personne", "kind": "Humoriste" },
+    { "key": "tribu", "name": "La Tribu des Pinceaux", "category": "personne", "kind": "Créateur YouTube" },
+    { "key": "grenier", "name": "Le Grenier à Rire", "category": "lieu", "kind": "Comedy club" },
+    { "key": "astro", "name": "Astronomie amateur", "category": "theme", "kind": "News" },
+    { "key": "velo", "name": "Vélo en ville", "category": "theme", "kind": "News" }
+  ],
+  "items": [
+    { "follow": "atlas", "title": "Chapitre 115 disponible", "detail": "Atlas Fêlé · Scan", "priority": "now" },
+    { "follow": "brume", "title": "Épisode 6 sorti", "detail": "Les Gardiens de la Brume · Anime", "priority": "now" },
+    { "follow": "quai", "title": "Épisode 3 en ligne", "detail": "Quai des Lanternes · Série", "priority": "now" },
+    { "follow": "sacha", "title": "Nouvelle tournée annoncée", "detail": "Sacha Morvillier · 12 dates au printemps", "priority": "week" },
+    { "follow": "grenier", "title": "Programmation de février", "detail": "Le Grenier à Rire · 8 plateaux", "priority": "week" },
+    { "follow": "tribu", "title": "Nouvelle vidéo : peindre un ciel d'orage", "detail": "La Tribu des Pinceaux · 14 min", "priority": "week" },
+    { "follow": "astro", "title": "Une comète visible à l'œil nu ce mois-ci", "detail": "Astronomie amateur · lecture 3 min", "priority": "later" },
+    { "follow": "velo", "title": "Deux nouvelles pistes cyclables ouvertes", "detail": "Vélo en ville · lecture 2 min", "priority": "later" },
+    { "follow": "tribu", "title": "Live du dimanche rediffusé", "detail": "La Tribu des Pinceaux · 1 h 10", "priority": "later", "seen": true },
+    { "follow": "atlas", "title": "Chapitre 114 disponible", "detail": "Atlas Fêlé · Scan", "priority": "now", "seen": true }
+  ]
+}

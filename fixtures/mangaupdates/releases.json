@@ -1,0 +1,12 @@
+{
+  "total_hits": 5,
+  "page": 1,
+  "per_page": 40,
+  "results": [
+    { "record": { "id": 905, "title": "The Lantern Keepers", "volume": null, "chapter": "42", "groups": [{ "name": "Invented Official" }], "release_date": "2026-12-06", "time_added": { "timestamp": 1796558400 } } },
+    { "record": { "id": 904, "title": "The Lantern Keepers", "volume": null, "chapter": "42", "groups": [{ "name": "Invented Fan Group" }], "release_date": "2026-12-06", "time_added": { "timestamp": 1796562000 } } },
+    { "record": { "id": 903, "title": "The Lantern Keepers", "volume": "5", "chapter": "41", "groups": [{ "name": "Invented Official" }], "release_date": "2026-11-29", "time_added": null } },
+    { "record": { "id": 902, "title": "Another Invented Series", "volume": null, "chapter": "7", "groups": [], "release_date": "2026-11-28", "time_added": null } },
+    { "record": { "id": 901, "title": "The Lantern Keepers", "volume": "4", "chapter": null, "groups": [], "release_date": "2026-11-01", "time_added": null } }
+  ]
+}

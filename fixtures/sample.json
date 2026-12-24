@@ -1,0 +1,21 @@
+{
+  "note": "Invented titles and names, from the phase 1 prototype: a local store's sample (pnpm seed), never real data.",
+  "follows": [
+    { "key": "f1", "name": "Les Lames d’Orion", "category": "oeuvre", "kind": "Anime", "progress": { "done": 8, "total": 12, "unit": "épisodes" } },
+    { "key": "f2", "name": "Kaïros", "category": "oeuvre", "kind": "Scan", "progress": { "done": 57, "total": 61, "unit": "chapitres" } },
+    { "key": "f3", "name": "Station Nord", "category": "oeuvre", "kind": "Série", "progress": { "done": 3, "total": 8, "unit": "épisodes" } },
+    { "key": "f4", "name": "Inès Darbelle", "category": "personne", "kind": "Humoriste" },
+    { "key": "f5", "name": "Collectif Les Ronces", "category": "personne", "kind": "Sketchs YouTube" },
+    { "key": "f6", "name": "Le Petit Kursaal", "category": "lieu", "kind": "Comedy club" },
+    { "key": "f7", "name": "Intelligence artificielle", "category": "theme", "kind": "News" }
+  ],
+  "items": [
+    { "follow": "f2", "title": "Chapitre 61 disponible", "detail": "Kaïros · Scan", "priority": "now" },
+    { "follow": "f1", "title": "Épisode 9 sorti", "detail": "Les Lames d’Orion · Anime", "priority": "now" },
+    { "follow": "f4", "title": "Nouveau spectacle annoncé", "detail": "Inès Darbelle · dates au printemps", "priority": "week" },
+    { "follow": "f6", "title": "Programmation de janvier en ligne", "detail": "Le Petit Kursaal · 6 plateaux", "priority": "week" },
+    { "follow": "f7", "title": "3 articles résumés", "detail": "Intelligence artificielle · lecture 4 min", "priority": "later" },
+    { "follow": "f5", "title": "Nouveau sketch publié", "detail": "Collectif Les Ronces · 7 min", "priority": "later" },
+    { "follow": "f3", "title": "Saison 2 confirmée", "detail": "Station Nord · Série", "priority": "later", "seen": true }
+  ]
+}

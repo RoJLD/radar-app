@@ -1,0 +1,53 @@
+{
+  "name": "radar",
+  "version": "0.1.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "description": "Radar: one feed of what is new on everything you follow, a weekly digest",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tsx src/node/server.ts",
+    "seed": "tsx src/node/seed.ts",
+    "ingest": "tsx src/ingest/cli.ts",
+    "export": "tsx src/export/cli.ts",
+    "restore": "tsx src/export/restore-cli.ts",
+    "icons": "node tools/make-icons.mjs",
+    "test": "vitest run",
+    "test:report": "vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml",
+    "coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "audit": "pnpm audit --prod"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.26.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.26.0",
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@hub/web-kit": "file:vendor/hub-web-kit",
+    "@simplewebauthn/server": "^14.1.0",
+    "fast-xml-parser": "^5.12.1",
+    "hono": "^4.13.23",
+    "mqtt": "5.17.0",
+    "node-html-parser": "9.0.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "aedes": "1.2.0",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

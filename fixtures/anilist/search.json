@@ -1,0 +1,10 @@
+{
+  "data": {
+    "Page": {
+      "media": [
+        { "id": 424242, "siteUrl": "https://anilist.co/anime/424242", "format": "TV", "seasonYear": 2026, "episodes": 12, "title": { "romaji": "Suisei no Niwa", "english": "The Comet Garden" } },
+        { "id": 424243, "siteUrl": "https://anilist.co/anime/424243", "format": "MOVIE", "seasonYear": 2027, "episodes": null, "title": { "romaji": "Suisei no Niwa Gekijouban", "english": null } }
+      ]
+    }
+  }
+}
