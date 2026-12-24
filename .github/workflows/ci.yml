@@ -4,12 +4,13 @@
 # which ran pytest on a TypeScript app and so tested nothing.
 name: ci
 
-#
-# By hand only while GitHub Actions does not start jobs on the private repos (their billing fails): CI-2, hub-apps
-# ADR-021. The hub's local runner replays this file before each merge (hub.ps1 ci <app> -Pr <n> -Post, the
-# status hub-ci/local); re-arm `push: {branches: [main]}` and `pull_request:` here when Actions runs again.
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -45,7 +46,7 @@ jobs:
   compat-prev:
     # The last release's tests on this commit's code: what the last tag promised still holds. A test that has to
     # change is a change of behaviour, so a minor version, said in the PR. Nothing to compare before the first tag.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
