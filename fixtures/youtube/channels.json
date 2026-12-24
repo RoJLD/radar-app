@@ -1,0 +1,12 @@
+{
+  "kind": "youtube#channelListResponse",
+  "etag": "chan-etag-1",
+  "items": [
+    {
+      "kind": "youtube#channel",
+      "id": "UCInventedChannel0000001",
+      "snippet": { "title": "Les Petites Expériences", "description": "Une chaîne inventée pour les tests.", "customUrl": "@petitesexperiences" },
+      "contentDetails": { "relatedPlaylists": { "likes": "", "uploads": "UUInventedChannel0000001" } }
+    }
+  ]
+}

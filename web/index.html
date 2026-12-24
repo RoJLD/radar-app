@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Radar</title>
+<meta name="description" content="Tout ce que tu suis, un seul fil.">
+<meta name="theme-color" content="#0a1e4d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div>
+      <h1>Radar</h1>
+      <p>Tout ce que tu suis, un seul fil.</p>
+      <div class="count" id="count">0</div>
+      <div class="tag" style="color:#b9c6e6">nouveautés non vues</div>
+    </div>
+    <svg class="scope" viewBox="0 0 168 168" id="scope" role="img" aria-label="Radar des nouveautés"></svg>
+  </div>
+  <div class="top-in" style="display:block"><div class="legend" id="legend"></div></div>
+</header>
+
+<div class="banner" id="banner" role="status" hidden></div>
+
+<nav class="tabs"><div class="tabs-in" role="tablist">
+  <button role="tab" data-v="fil" aria-selected="true">Fil</button>
+  <button role="tab" data-v="suivis" aria-selected="false">Suivis</button>
+  <button role="tab" data-v="digest" aria-selected="false">Digest</button>
+</div></nav>
+
+<main class="wrap">
+  <section id="v-signin" hidden>
+    <h2>Bienvenue sur Radar</h2>
+    <p class="tag">Ton compte s’ouvre avec une passkey : l’empreinte, le visage ou le code de ton appareil. Aucun mot de passe.</p>
+    <div class="account-box">
+      <button class="btn primary" id="signin">Se connecter avec une passkey</button>
+    </div>
+    <h3 class="group">Pas encore de compte</h3>
+    <form class="add" id="signup">
+      <input id="signup-name" placeholder="Ton prénom ou un pseudo" required maxlength="60" aria-label="Nom affiché" autocomplete="nickname">
+      <button class="btn primary">Créer mon compte</button>
+    </form>
+    <p class="tag" id="signin-note"></p>
+  </section>
+
+  <section id="v-fil">
+    <div class="chips" id="filters"></div>
+    <div id="feed"><div class="empty">Chargement…</div></div>
+  </section>
+
+  <section id="v-suivis" hidden>
+    <h2>Ce que tu suis</h2>
+    <form class="add" id="add">
+      <input id="add-name" placeholder="Une série, un humoriste, un thème…" required maxlength="200" aria-label="Nom">
+      <select id="add-cat" aria-label="Catégorie"></select>
+      <button class="btn primary">Suivre</button>
+      <button class="btn" data-status="watchlist" title="Pas encore commencé : une session terminée te le proposera">À voir</button>
+    </form>
+    <div id="follows" style="margin-top:12px"></div>
+  </section>
+
+  <section id="v-digest" hidden>
+    <h2 id="dg-h">Ton digest de la semaine</h2>
+    <div class="sum">
+      <div class="big" id="dg-big"></div>
+      <div class="tag" id="dg-sub"></div>
+      <div class="prio" id="dg-prio"></div>
+    </div>
+    <h3 class="group">À voir en priorité</h3>
+    <div id="dg-top"></div>
+    <div id="dg-all" hidden>
+      <h3 class="group" id="dg-list-h">Toute la semaine</h3>
+      <div id="dg-list"></div>
+    </div>
+    <label class="digest-freq"><span>Fréquence du digest</span>
+      <select id="dg-freq">
+        <option value="weekly">Chaque lundi</option>
+        <option value="daily">Chaque jour</option>
+        <option value="off">Jamais</option>
+      </select>
+    </label>
+    <h3 class="group">Découverte</h3>
+    <div class="empty">Les suggestions « dans le même esprit » arrivent en phase 3.</div>
+    <label class="switch"><span><b>Mode récompense</b><br><span class="tag">Le fil se débloque après une session Pomodoro de 25 min.</span></span><input type="checkbox" id="reward"></label>
+    <label class="switch"><span><b>Débloquer avec App Focus</b><br><span class="tag">Une session terminée dans App Focus ouvre le fil pendant 30 min (le bus du hub, sur le PC) ; sans lui, le minuteur de la page.</span></span><input type="checkbox" id="focus-bridge"></label>
+    <h3 class="group">Compte</h3>
+    <div class="account-box" id="account"></div>
+    <h3 class="group">Sauvegarde GitHub</h3>
+    <div class="account-box" id="github-export"></div>
+  </section>
+</main>
+
+<dialog id="src-dlg" aria-labelledby="src-title">
+  <form id="src-form" class="src-form">
+    <h3 id="src-title">Sources</h3>
+    <label class="field"><span>Où tu le lis ou le regardes (un lien que tu ouvres avec « Ouvrir » ; Radar ne le lit pas)</span>
+      <div class="row"><input id="src-link" type="text" inputmode="url" maxlength="2000" autocomplete="off" placeholder="https://…"><button type="button" class="btn" id="src-link-save">Enregistrer</button></div></label>
+    <div id="src-offers-box" hidden>
+      <button type="button" class="btn" id="src-offers-find">Proposer depuis les sources</button>
+      <div id="src-offers" class="hits" role="list" aria-label="Où la source dit que tu peux le regarder ou le lire"></div>
+    </div>
+    <label class="field"><span>Où tu en es (« Vu » sur un épisode ou un chapitre l'avance aussi)</span>
+      <div class="row"><input id="src-at" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="0"><select id="src-unit" aria-label="Compté en"><option>épisodes</option><option>chapitres</option></select><button type="button" class="btn" id="src-at-save">Enregistrer</button></div></label>
+    <p class="tag" id="src-link-ok" role="status"></p>
+    <div id="src-list" class="src-list" role="list" aria-label="Où ce suivi est surveillé"></div>
+    <p class="tag" id="src-add-h">Ajouter une source</p>
+    <label class="field"><span>Type de source</span><select id="src-kind"></select></label>
+    <div id="src-search" hidden>
+      <div class="row"><input id="src-q" placeholder="Chercher par nom" aria-label="Chercher par nom" maxlength="100"><button type="button" class="btn" id="src-find">Chercher</button></div>
+      <div id="src-hits" class="hits" role="list"></div>
+    </div>
+    <label class="field"><span id="src-hint"></span><input id="src-ref" required maxlength="2000" autocomplete="off"></label>
+    <div id="src-fields"></div>
+    <p class="src-error" id="src-error" role="alert" hidden></p>
+    <div class="row end"><button type="button" class="btn" id="src-cancel">Annuler</button><button class="btn primary" id="src-submit">Ajouter</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module" src="/app.js"></script>
+<script src="/devkit/devkit.js" data-app="radar" data-version="0.4.0"></script>
+</body>
+</html>

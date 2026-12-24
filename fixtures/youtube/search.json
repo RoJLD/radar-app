@@ -1,0 +1,14 @@
+{
+  "kind": "youtube#searchListResponse",
+  "etag": "search-etag-1",
+  "items": [
+    {
+      "id": { "kind": "youtube#channel", "channelId": "UCInventedChannel0000001" },
+      "snippet": { "title": "Les Petites Expériences", "channelTitle": "Les Petites Expériences", "description": "Une chaîne   inventée\npour les tests." }
+    },
+    {
+      "id": { "kind": "youtube#channel", "channelId": "UCInventedChannel0000002" },
+      "snippet": { "title": "Petites Expériences Junior", "channelTitle": "Petites Expériences Junior", "description": "" }
+    }
+  ]
+}

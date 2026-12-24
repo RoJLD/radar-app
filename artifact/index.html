@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar</title>
+<meta name="claude:search" content="Un fil unique des nouveautés de tout ce qu'on suit (œuvres, personnes, lieux, thèmes) et le digest de la semaine. Un écran radar bleu nuit compte ce qui n'est pas vu, le fil range les nouveautés par urgence et chacune se marque vue d'un clic. Aussi appelé lecteur de flux, veille ou agrégateur.">
+<script src="runtime.js"></script>
+<script src="snapshot.js"></script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+/* VOICE  calm pocket app that filters the noise: Radar's own face, the PWA's palette and type
+   IDEA   a radar scope: what is new lights up as blips, the feed below reads them one by one
+   PICTURE the scope in the night band, one blip per unseen item, coloured by category
+   COLOUR and TYPE  night navy #0a1e4d band, blue #0a5cff, amber count; Figtree 800/600/400
+   LAYOUT  one column up to 760px: band (title, count, scope, channels), tabs Fil/Digest, cards */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--card:light-dark(#f3f5f9,#171b22);--line:light-dark(#dfe3ea,#272d37);--ink:light-dark(#14161a,#eef1f6);--mute:light-dark(#5b6472,#9aa4b4);--blue:#0a5cff;--amber:#ffb400;--scope:light-dark(#0a1e4d,#06122e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.top{background:var(--scope);color:#fff;padding:22px max(4vw,16px) 18px}
+.in{max-width:760px;margin:0 auto}
+.head{display:grid;grid-template-columns:minmax(0,1fr) 176px;gap:16px;align-items:center}
+h1{margin:0;font-size:44px;line-height:1.05;font-weight:800}
+.top p{margin:6px 0 0;color:#b9c6e6}
+.count{font-size:52px;font-weight:800;line-height:1;margin-top:14px;color:var(--amber)}
+.scope{width:176px;height:176px}
+.sweep{transform-origin:88px 88px;animation:spin 4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.legend,.chans{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:13px;color:#b9c6e6}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.chan{padding:3px 10px;border-radius:12px;border:1px solid #2c4a8f}
+.chan.on{background:#12306e;color:#fff;border-color:#4d8bff}.chan.ask{border-color:var(--amber);color:#ffe2a0}.chan.off{opacity:.6;text-decoration:line-through}
+.install{margin-left:auto;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #4d8bff;background:none;color:#fff;font-size:13px}
+.banner{max-width:760px;margin:12px auto 0;padding:10px 14px;border-radius:12px;background:var(--card);border-left:4px solid var(--amber);font-size:14px}
+.banner[hidden]{display:none}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs .in{display:flex;padding:0 max(4vw,16px)}
+.tabs button{flex:1;min-height:48px;border:0;background:none;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--blue)}
+main{max-width:760px;margin:0 auto;padding:0 max(4vw,16px) 72px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:16px 0 4px}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--bg);font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+h2{font-size:22px;line-height:1.2;margin:24px 0 10px}
+.group{font-size:13px;font-weight:600;color:var(--mute);margin:20px 0 8px}
+.card{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:14px 14px 14px 16px;margin-bottom:8px}
+.card .dot{width:10px;height:10px;border-radius:50%}
+.card b{display:block;font-weight:600;overflow-wrap:anywhere}.card small{display:block;color:var(--mute);font-size:14px}
+.card a{color:inherit}.card.seen{opacity:.5}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;white-space:nowrap}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--card);border-radius:14px;padding:14px}.stat b{display:block;font-size:32px;line-height:1.1;font-weight:800}.stat span{font-size:14px;color:var(--mute)}
+.empty{color:var(--mute)}
+.foot{margin-top:32px;font-size:13px;color:var(--mute)}
+.foot input{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:15px;width:min(100%,320px)}
+@media(max-width:520px){.head{grid-template-columns:minmax(0,1fr) 120px}.scope{width:120px;height:120px}h1{font-size:36px}.count{font-size:44px}}
+@media(prefers-reduced-motion:reduce){.sweep{animation:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="head">
+    <div>
+      <h1>Radar</h1>
+      <p>Tout ce que tu suis, un seul fil.</p>
+      <div class="count" id="count">–</div>
+      <div style="font-size:13px;color:#b9c6e6">nouveautés non vues</div>
+    </div>
+    <svg class="scope" viewBox="0 0 176 176" id="scope" role="img" aria-label="Radar des nouveautés"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="chans" id="chans" aria-label="Canaux de la page"></div>
+</div></header>
+<div class="banner" id="banner" role="status" hidden></div>
+<nav class="tabs"><div class="in" role="tablist">
+  <button role="tab" id="t-fil" data-v="fil" aria-selected="true">Fil</button>
+  <button role="tab" id="t-digest" data-v="digest" aria-selected="false">Digest</button>
+</div></nav>
+<main>
+  <section id="v-fil"><div class="chips" id="chips"></div><div id="feed"><p class="empty">Lecture du fil…</p></div></section>
+  <section id="v-digest" hidden><div id="digest"><p class="empty">Lecture du digest…</p></div></section>
+  <div class="foot">
+    <p id="via"></p>
+    <label>Dossier de Radar sur ce PC (pour l'app installée) <br><input id="root" spellcheck="false" autocomplete="off"></label>
+  </div>
+</main>
+<script>
+{
+const CATS={oeuvre:{n:'Œuvres',hex:'#4d8bff'},personne:{n:'Personnes',hex:'#ff5a52'},lieu:{n:'Lieux',hex:'#ffb400'},theme:{n:'Thèmes',hex:'#2fd38a'}};
+const PRIO={now:'Maintenant',week:'Cette semaine',later:'Peut attendre'},ORDER=['now','week','later'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fmt=t=>{try{return new Date(t).toLocaleString('fr-FR',{dateStyle:'medium',timeStyle:'short'})}catch(_){return ''}};
+const day=t=>{try{return new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}catch(_){return ''}};
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(_){return null}};
+
+/* the page's channels (the hub kit's runtime, hub-apps ADR-014): the installed Claude app runs Radar's verb script,
+   else the snapshot the page carries; no local bridge, since the PWA is Radar's face on 127.0.0.1 */
+const SNAP=window.RADAR_SNAPSHOT||null;
+let ROOT=store('radar:root')||'C:\\apps\\radar';
+const RT=HubRuntime.create({channels:[
+  HubRuntime.desktop({label:'App Claude',root:()=>ROOT,script:'tools\\verb.ps1'}),
+  HubRuntime.snapshot({label:'Instantané',data:SNAP,reads:{
+    feed:(d,a)=>d.feed&&(a.category?{follows:d.feed.follows,items:d.feed.items.filter(i=>(d.feed.follows.find(f=>f.id===i.followId)||{}).category===a.category)}:d.feed),
+    digest:d=>d.digest||null}})
+]});
+const CH={on:'actif',ask:'à autoriser au premier clic',off:'absent'};
+const S={items:[],follows:[],digest:null,filter:store('radar:filter')||'all',view:'fil',via:null,at:null,err:''};
+const fol=id=>S.follows.find(f=>f.id===id);
+
+function banner(t){const b=$('banner');b.textContent=t||'';b.hidden=!t;}
+function drawChans(){
+  $('chans').innerHTML=RT.state().map(c=>{
+    const t=c.label+' : '+(c.state==='on'?(c.id==='snapshot'?'lecture seule'+(c.at?', du '+fmt(c.at):''):'actif'):(c.why||CH[c.state]));
+    return `<span class="chan ${c.state}" title="${esc(t)}">${esc(c.label)}</span>`;}).join('')
+    +(RT.state().some(c=>c.id==='desktop'&&c.state==='ask')?'<button class="install" id="live" type="button">Lire en direct</button>':'')+'<span id="inst"></span>';
+  offerInstall();
+}
+async function offerInstall(){
+  const d=await (window.claude&&claude.use?claude.use('desktop').catch(()=>null):null);
+  const el=$('inst');if(!el||!d||d.fs||!d.install)return;
+  const st=await d.install.state().catch(()=>'unavailable');
+  if(st!=='available'&&!(st==='installed'&&d.install.open))return;
+  el.outerHTML=`<button class="install" id="inst" type="button">${st==='installed'?'Ouvrir l\'app':'Installer comme app'}</button>`;
+  $('inst').onclick=()=>d.install[st==='installed'?'open':'request']().catch(()=>{});
+}
+
+const unseen=()=>S.items.filter(i=>!i.seen&&fol(i.followId));
+function angle(id){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return (h%360)*Math.PI/180;}
+function drawScope(){
+  const u=unseen(),R={now:26,week:50,later:72};
+  let g='<circle cx="88" cy="88" r="84" fill="#0a1a44" stroke="#2c4a8f"/>';
+  [62,40,18].forEach(r=>g+=`<circle cx="88" cy="88" r="${r}" fill="none" stroke="#2c4a8f"/>`);
+  g+='<path d="M88 4V172M4 88H172" stroke="#2c4a8f"/><g class="sweep"><path d="M88 88L88 4A84 84 0 0 1 147.4 28.6Z" fill="#4d8bff" opacity=".28"/><path d="M88 88L88 4" stroke="#7fb0ff" stroke-width="1.5"/></g>';
+  for(const i of u.slice(0,60)){const a=angle(i.id),r=R[i.priority]||60,c=(CATS[fol(i.followId).category]||CATS.theme).hex;
+    g+=`<circle cx="${(88+r*Math.sin(a)).toFixed(1)}" cy="${(88-r*Math.cos(a)).toFixed(1)}" r="5" fill="${c}"/>`;}
+  $('scope').innerHTML=g;$('count').textContent=u.length;
+  $('legend').innerHTML=Object.keys(CATS).map(k=>`<span><i style="background:${CATS[k].hex}"></i>${CATS[k].n} ${u.filter(i=>fol(i.followId).category===k).length}</span>`).join('');
+}
+
+function seenButton(i){
+  const a={id:i.id,seen:!i.seen},ok=RT.can('seen',a,{gesture:true});
+  return `<button class="btn" type="button" data-seen="${esc(i.id)}" ${ok?'':`disabled title="${esc(RT.why('seen',a))}"`}>${i.seen?'Revoir':'Vu'}</button>`;
+}
+function card(i){
+  const f=fol(i.followId),c=(CATS[f.category]||CATS.theme).hex;
+  const title=i.url&&/^https:\/\//.test(i.url)?`<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>`:esc(i.title);
+  const open=f.link&&/^https?:\/\//.test(f.link)?`<a class="btn" href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Ouvrir</a>`:'';
+  return `<div class="card${i.seen?' seen':''}"><span class="dot" style="background:${c}"></span><div><b>${title}</b><small>${esc(i.detail||f.name+' · '+(f.kind||(CATS[f.category]||CATS.theme).n))}</small></div><div style="display:flex;gap:4px">${open}${seenButton(i)}</div></div>`;
+}
+function drawFeed(){
+  $('chips').innerHTML=['all',...Object.keys(CATS)].map(k=>`<button class="chip" type="button" data-f="${k}" aria-pressed="${S.filter===k}">${k==='all'?'Tout':CATS[k].n}</button>`).join('');
+  const list=S.items.filter(i=>{const f=fol(i.followId);return f&&(S.filter==='all'||f.category===S.filter)});
+  if(!list.length){$('feed').innerHTML=`<p class="empty">${S.err?'':S.via==='snapshot'&&RT.state().some(c=>c.id==='desktop'&&c.state==='ask')?'L\'instantané est vide : « Lire en direct », en haut, lit Radar sur ce PC.':'Rien de neuf ici pour l\'instant.'}</p>`;return;}
+  let h='';
+  for(const p of ORDER){const g=list.filter(i=>!i.seen&&i.priority===p);if(g.length)h+=`<div class="group">${PRIO[p]} · ${g.length}</div>`+g.map(card).join('');}
+  const seen=list.filter(i=>i.seen);
+  if(!h)h='<h2>Tout est vu</h2>';
+  if(seen.length)h+=`<div class="group">Déjà vu · ${seen.length}</div>`+seen.slice(0,30).map(card).join('');
+  $('feed').innerHTML=h;
+}
+function drawDigest(){
+  const a=S.digest;
+  if(!a){$('digest').innerHTML=`<p class="empty">${esc(RT.can('digest',{})?'Lecture du digest…':RT.why('digest',{}))}</p>`;return;}
+  if(a.frequency==='off'){$('digest').innerHTML='<h2>Digest désactivé</h2><p class="empty">Il se règle dans les réglages de Radar.</p>';return;}
+  const next=a.nextAt?`<p class="empty">Prochain digest ${esc(day(a.nextAt))}.</p>`:'';
+  if(!a.digest){$('digest').innerHTML=`<h2>Pas encore de digest</h2>${next}`;return;}
+  const d=a.digest,byId=new Map(S.items.map(i=>[i.id,i]));
+  const items=d.itemIds.map(id=>byId.get(id)).filter(i=>i&&fol(i.followId));
+  $('digest').innerHTML=`<h2>${a.frequency==='daily'?'Résumé du jour':'Résumé de la semaine'}</h2>
+    <p class="empty">Du ${esc(day(d.periodStart))} au ${esc(day(d.periodEnd))}.</p>
+    <div class="stats">${ORDER.map(p=>`<div class="stat"><b>${Number(d.counts[p])||0}</b><span>${PRIO[p]}</span></div>`).join('')}</div>
+    ${items.length?'<div class="group">Ses nouveautés</div>'+items.map(card).join(''):'<p class="empty">Aucune nouveauté sur la période.</p>'}${next}`;
+}
+function draw(){
+  drawScope();
+  $('v-fil').hidden=S.view!=='fil';$('v-digest').hidden=S.view!=='digest';
+  for(const t of document.querySelectorAll('.tabs button'))t.setAttribute('aria-selected',t.dataset.v===S.view);
+  S.view==='fil'?drawFeed():drawDigest();
+  $('via').textContent=S.via==='snapshot'?`Instantané du ${fmt(S.at)} : lecture seule. Installée dans l'app Claude, la page lit Radar en direct.`:S.via?`Lu en direct par l'app Claude, ${fmt(S.at)}.`:'';
+}
+
+/* gesture: a click (« Lire en direct ») may ask the app for the full access; on load the page reads what it can */
+async function load(gesture){
+  const o=gesture?{gesture:true}:undefined;
+  const [f,d]=[await RT.call('feed',{},o),await RT.call('digest',{},o)];
+  if(f.ok){try{const v=JSON.parse(f.out);S.items=v.items||[];S.follows=v.follows||[];S.via=f.via;S.at=f.via==='snapshot'?f.at:new Date().toISOString();S.err=''}catch(_){S.err='fil illisible'}}
+  else S.err=f.err||'fil indisponible';
+  if(d.ok){try{S.digest=JSON.parse(d.out)}catch(_){}}
+  banner(S.err?(f.unavailable?'Le fil n\'est pas joignable ici : '+S.err:'Radar a répondu : '+S.err):'');
+  draw();
+}
+
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.v){S.view=t.dataset.v;draw();return;}
+  if(t.dataset.f){S.filter=t.dataset.f;store('radar:filter',S.filter);draw();return;}
+  if(t.id==='live'){t.disabled=true;await load(true);drawChans();return;}
+  if(t.dataset.seen){
+    const i=S.items.find(x=>x.id===t.dataset.seen);if(!i)return;
+    t.disabled=true;
+    const r=await RT.call('seen',{id:i.id,seen:!i.seen},{gesture:true});
+    if(r.ok){try{Object.assign(i,JSON.parse(r.out))}catch(_){i.seen=!i.seen}banner('')}else banner('Pas marqué : '+(r.err||'refusé'));
+    drawChans();draw();
+  }
+});
+$('root').value=ROOT;
+$('root').addEventListener('change',e=>{const v=e.target.value.trim();if(/^[A-Za-z]:\\[^"<>|?*]+$/.test(v)){ROOT=v;store('radar:root',v);load();}else e.target.value=ROOT;});
+
+RT.on(drawChans);drawChans();draw();load();
+RT.ready.then(()=>{drawChans();if(RT.live('feed',{}))load();});
+(async()=>{
+  const d=await (window.claude&&claude.use?claude.use('desktop').catch(()=>null):null);
+  if(!d||!d.app)return;
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.fillStyle='#0a1e4d';x.fillRect(0,0,256,256);x.strokeStyle='#2c4a8f';x.lineWidth=6;
+  for(const r of [104,70,36]){x.beginPath();x.arc(128,128,r,0,7);x.stroke();}
+  x.fillStyle='rgba(77,139,255,.45)';x.beginPath();x.moveTo(128,128);x.arc(128,128,104,-Math.PI/2,-Math.PI/6);x.fill();
+  x.fillStyle='#ffb400';x.beginPath();x.arc(170,96,14,0,7);x.fill();
+  d.app.dock.setIcon(c.toDataURL('image/png')).catch(()=>{});
+})();
+}
+</script>
+</body>
+</html>

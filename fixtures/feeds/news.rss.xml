@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An invented news feed for the tests. -->
+<rss version="2.0">
+  <channel>
+    <title>Exemple Actu</title>
+    <link>https://news.example.org/</link>
+    <item>
+      <title>Un modèle de langue &amp; ses limites</title>
+      <link>https://news.example.org/a/2</link>
+      <guid isPermaLink="false">news-2</guid>
+      <pubDate>Mon, 07 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Premier article</title>
+      <link>https://news.example.org/a/1</link>
+      <pubDate>Sun, 06 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,19 @@
+// An item's priority, by the simple rule (SPEC §7) recommended in ddr-2026-12-07-radar-priority-method and applied
+// provisionally until the owner answers it: the next part of a work you follow is « now », an announcement, a
+// programme or a new video « this week », an article « later ».
+import type { Priority } from "./model.ts";
+import type { EntryKind } from "./sources.ts";
+
+const RULE: Record<EntryKind, Priority> = {
+  episode: "now",
+  chapter: "now",
+  release: "now",
+  video: "week",
+  programme: "week",
+  announcement: "week",
+  article: "later",
+};
+
+export function priorityOf(kind: EntryKind): Priority {
+  return RULE[kind];
+}

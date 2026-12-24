@@ -1,0 +1,39 @@
+{
+  "kit_version": "0.4.0",
+  "app": "radar",
+  "bucket": "data/bucket",
+  "pieces": ["install", "claude", "bucket", "devkit", "runtime", "bus"],
+  "artifact": {
+    "page": "web/index.html",
+    "web": "web",
+    "mounts": { "/devkit/": "devkit/" },
+    "fixture": "data/face/fixture.json",
+    "search": "Radar en face artefact : le fil des nouveautés de ce que l'on suit (séries, anime, scans, humoristes, salles, sujets d'actu), les suivis et le digest de la semaine, sur des données d'exemple, en lecture seule. Une copie de revue de la page de l'app, reconstruite depuis son dépôt.",
+    "record": {
+      "source": "sandbox",
+      "env": {
+        "RADAR_DB": "{tmp}/face.db",
+        "RADAR_AUTH": "local",
+        "RADAR_SEED": "fixtures/face-seed.json",
+        "RADAR_YOUTUBE_KEY": "",
+        "RADAR_INGEST_TOKEN": "",
+        "RADAR_GITHUB_REPO": "",
+        "RADAR_GITHUB_TOKEN": "",
+        "RADAR_GITHUB_ACCOUNT": ""
+      },
+      "seed": [],
+      "paths": [
+        "/auth/me",
+        "/api/follows",
+        "/api/items",
+        "/api/settings",
+        "/api/digest",
+        "/api/reward",
+        "/api/source-kinds",
+        "/api/export/github",
+        { "each": "/api/follows", "key": "id", "path": "/api/follows/{id}/sources" },
+        { "each": "/api/follows", "key": "id", "path": "/api/follows/{id}/links" }
+      ]
+    }
+  }
+}

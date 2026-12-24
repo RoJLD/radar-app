@@ -1,0 +1,19 @@
+# machine-local state lives in <BRAIN_HOME> (~/.brain), never here
+__pycache__/
+.venv/
+*.local.json
+
+# the hub kit's data bucket and personal data stay out of git
+data/
+
+# the app's build and tool outputs
+node_modules/
+dist/
+.wrangler/
+reports/
+coverage/
+.dev.vars
+
+# the artifact face's snapshot: the user's feed, written by tools/verb.ps1 snapshot
+artifact/snapshot.js
+.env

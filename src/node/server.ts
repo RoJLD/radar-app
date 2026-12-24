@@ -1,0 +1,152 @@
+// Radar on Node: the PWA (web/) and the API over a local SQLite store, on the hub kit's server
+// (@hub/web-kit/server/node, hub-apps ADR-017): 127.0.0.1 only, the Host check, the page's guards, /auth/* rate limited.
+//
+// Who the caller is (RADAR_AUTH):
+//   local    (default) one local user, no sign-in: the PC's own app (the hub's launch)
+//   passkey  accounts by passkey; WebAuthn needs a domain, so open it at http://localhost:<port>/ (RADAR_ORIGIN to
+//            name another origin, e.g. behind an HTTPS proxy)
+//
+//   pnpm dev                              # http://127.0.0.1:8790/
+//   pnpm dev -- --port 8791               # how the hub's launcher passes the machine's port
+//   RADAR_AUTH=passkey pnpm dev           # http://localhost:8790/, sign up with a passkey
+//   RADAR_PORT=8791 RADAR_DB=data/other.db pnpm dev
+//   RADAR_SEED=fixtures/face-seed.json    # local mode: the local user seeded at start from that invented sample when
+//                                         # they follow nothing yet (the artifact face's sandbox record, hub-apps ADR-059)
+//
+// RADAR_YOUTUBE_KEY (the owner's YouTube Data API key, set in the environment by him) offers the YouTube source.
+// RADAR_GITHUB_REPO, RADAR_GITHUB_BRANCH and RADAR_GITHUB_TOKEN (his token, set by him) turn on the private export to
+// his GitHub repo (SPEC §8.1); RADAR_GITHUB_ACCOUNT names the account it serves in passkey mode.
+//
+// The hub's bus: off without HUB_BUS_URL. On it, the reward mode's bridge with App Focus (SPEC §5.5) and the releases
+// to come published for Envies' agenda, hub/radar/etat/agenda (SPEC §5.6): the local user's, or in passkey mode the
+// account RADAR_AGENDA_ACCOUNT names (a user id).
+//   $env:HUB_BUS_URL = 'mqtt://127.0.0.1:1883'; $env:HUB_BUS_PASSWORD_RADAR = …   # as the identity « radar »
+import { DEFAULT_CSP } from "@hub/web-kit/server";
+import { buildServer as kitServer, hostAllowed, portFrom as kitPortFrom, startServer } from "@hub/web-kit/server/node";
+import type { SqlDb } from "@hub/web-kit/store";
+import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
+import type { Hono } from "hono";
+import { mkdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { createRadar, type AuthMode } from "../api/radar.ts";
+import { githubConfigFrom, type GithubConfig } from "../export/github.ts";
+import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
+import { connectFocusBridge } from "../bus/focus.ts";
+import { connectHubBus } from "../bus/hub.ts";
+import { agendaItems, MAX_AGENDA_ITEMS } from "../core/agenda.ts";
+import type { BridgeStatus } from "../core/reward.ts";
+import type { Adapter } from "../core/sources.ts";
+import { adaptersFor } from "../sources/index.ts";
+import { MIGRATIONS_DIR } from "../store/migrations.ts";
+import { SourceStore } from "../store/sources.ts";
+import { Store } from "../store/store.ts";
+import { seedFile } from "./seed.ts";
+
+export const LOCAL_USER = "local";
+const REPO = join(import.meta.dirname, "..", "..");
+export const WEB_ROOT = join(REPO, "web");
+export const DEVKIT_ROOT = join(REPO, "devkit");
+
+/** The page's policy: the kit's (its own origin only; inline styles for the radar's SVG and the devkit's panel). */
+export const CSP = DEFAULT_CSP;
+
+export function localHostAllowed(host: string | undefined, port: number): boolean {
+  return hostAllowed(host, port);
+}
+
+/** The auth mode from the environment: local by default; passkey with its origin. */
+export function authFrom(env: Record<string, string | undefined>, port: number): AuthMode {
+  const mode = env.RADAR_AUTH ?? "local";
+  if (mode === "local") return { mode: "local", userId: LOCAL_USER, displayName: "Local user" };
+  if (mode === "passkey") return { mode: "passkey", origin: env.RADAR_ORIGIN ?? `http://localhost:${port}` };
+  throw new Error(`radar: RADAR_AUTH must be local or passkey, not ${mode}`);
+}
+
+/**
+ * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
+ * /devkit, the page, and the page again for an unknown path: its router's).
+ */
+export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; webRoot?: string; devkitRoot?: string }): Hono {
+  return kitServer({
+    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }) }),
+    port,
+    webRoot,
+    mounts: [{ prefix: "/devkit", dir: devkitRoot }],
+    csp: CSP,
+    spaFallback: true,
+  });
+}
+
+/**
+ * The server's fetch, with `changed` called after each write the API took (a non-GET under /api/ or /ingest/ that
+ * succeeded): a follow, a source, a status, a report may change the releases to come (SPEC §5.6).
+ */
+export function watchWrites(fetch: (req: Request) => Response | Promise<Response>, changed: () => void): (req: Request) => Promise<Response> {
+  return async (req) => {
+    const res = await fetch(req);
+    if (req.method !== "GET" && req.method !== "HEAD" && res.ok && /^\/(api|ingest)\//.test(new URL(req.url).pathname)) changed();
+    return res;
+  };
+}
+
+/** The port: `--port N` on the command line, else RADAR_PORT, else 8790 (the kit's reading). */
+export function portFrom(argv: string[], env: Record<string, string | undefined>): number {
+  return kitPortFrom(argv, env, { envVar: "RADAR_PORT", fallback: 8790, name: "radar" });
+}
+
+export async function main(): Promise<void> {
+  const port = portFrom(process.argv.slice(2), process.env);
+  const auth = authFrom(process.env, port);
+  const dbPath = resolve(process.env.RADAR_DB ?? "data/radar.db");
+  mkdirSync(dirname(dbPath), { recursive: true });
+
+  const sqlite = openSqlite(dbPath);
+  const applied = migrate(sqlite, MIGRATIONS_DIR);
+  const db = sqliteDb(sqlite);
+  const store = new Store(db);
+  if (auth.mode === "local") await store.ensureUser(auth.userId, auth.displayName ?? "Local user");
+  // RADAR_SEED: an invented sample for the local user, when they follow nothing yet
+  const seedPath = process.env.RADAR_SEED;
+  const seeded = auth.mode === "local" && seedPath ? await seedFile(store, auth.userId, seedPath) : null;
+  // the hub's bus, one connection: a completed App Focus session unlocks the reward mode of the users who turned the
+  // bridge on; the releases to come go to Envies' agenda
+  const bus = await connectHubBus({ env: process.env, log: console.log });
+  const account = agendaAccount(auth, process.env);
+  const sources = new SourceStore(db);
+  const agenda = new AgendaPublisher({
+    bus,
+    read: "userId" in account ? async () => agendaItems(await sources.upcoming(account.userId, new Date().toISOString(), MAX_AGENDA_ITEMS)) : null,
+    ...("why" in account && { why: account.why }),
+    log: console.log,
+  }).start();
+  const focus = await connectFocusBridge({
+    bus,
+    log: console.log,
+    onSession: async (s) => {
+      const users = await store.unlockFromFocus(s);
+      console.log(`radar: App Focus session ${s.sessionId} ${s.outcome} (${s.minutes} min): ${users.length} unlocked`);
+    },
+  });
+
+  const adapters = adaptersFor(process.env);
+  const github = githubConfigFrom(process.env);
+  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github });
+  startServer({ fetch: watchWrites(app.fetch, () => agenda.poke()), port }, () => {
+    console.log(`radar: ${dbPath} (${applied.length ? `migrated ${applied.join(", ")}` : "schema current"})`);
+    if (seeded) console.log(`radar: seeded from ${seedPath}: ${seeded.follows} follows, ${seeded.items} items`);
+    console.log(
+      auth.mode === "local"
+        ? `radar: http://127.0.0.1:${port}/  (one local user)`
+        : `radar: ${auth.origin}/  (passkey accounts)`,
+    );
+    const b = focus.status();
+    console.log(`radar: App Focus bridge ${b.available ? `on (${process.env.HUB_BUS_URL})` : `off (${b.why})`}`);
+    const a = agenda.status();
+    console.log(`radar: Envies' agenda (hub/radar/etat/agenda) ${a.available ? "on" : `off (${a.why})`}`);
+    console.log(`radar: GitHub export ${github.missing.length ? `off (missing ${github.missing.join(", ")})` : `to ${github.repo} (${github.branch})`}`);
+  });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  await main();
+}

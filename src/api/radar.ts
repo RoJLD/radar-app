@@ -1,0 +1,213 @@
+// Radar's whole HTTP app: who the caller is (one local user, or passkey accounts), the account's routes, the
+// follows' sources, the ingest API and the user API, the same on Node and Workers.
+import { Hono, type Context } from "hono";
+import { InputError } from "../core/model.ts";
+import type { BridgeStatus } from "../core/reward.ts";
+import { SourceError, type Adapter, type LinkOffer } from "../core/sources.ts";
+import { Accounts } from "../auth/accounts.ts";
+import { passkeyAuth, type PasskeyConfig } from "../auth/passkeys.ts";
+import { ADAPTERS } from "../sources/index.ts";
+import type { SqlDb } from "@hub/web-kit/store";
+import { SourceStore } from "../store/sources.ts";
+import { Store } from "../store/store.ts";
+import { GithubError, githubConfigFrom, publicConfig, runExport, type GithubConfig } from "../export/github.ts";
+import { createApp, type Auth } from "./app.ts";
+import { ingestApi } from "./ingest-api.ts";
+
+export type AuthMode = { mode: "local"; userId: string; displayName?: string } | ({ mode: "passkey" } & PasskeyConfig);
+
+export interface RadarDeps {
+  db: SqlDb;
+  auth: AuthMode;
+  store?: Store;
+  accounts?: Accounts;
+  sources?: SourceStore;
+  adapters?: Record<string, Adapter>;
+  /** The ingest API's token (RADAR_INGEST_TOKEN); without one, /ingest/* answers 404. */
+  ingestToken?: string;
+  /** What a source's search by name fetches with (the tests' fixtures; the platform's fetch otherwise). */
+  fetch?: typeof fetch;
+  /** The bridge with App Focus (the hub's bus, Node only): GET /api/reward reports it. */
+  bridge?: () => BridgeStatus;
+  /** The private export to the user's GitHub repo (RADAR_GITHUB_*, SPEC §8.1); none: not configured. */
+  github?: GithubConfig;
+}
+
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+async function jsonBody(c: Context): Promise<Record<string, unknown>> {
+  try {
+    const v = await c.req.json();
+    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    /* fall through */
+  }
+  throw new InputError("body", "the body must be a JSON object");
+}
+
+export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}) }: RadarDeps): Hono {
+  const app = new Hono();
+  let who: Auth;
+  let forget: (c: Parameters<Auth>[0]) => void = () => {};
+
+  // The ingest API authenticates by its bearer token, not by a cookie: no Origin needed.
+  app.route("/", ingestApi(sources, ingestToken));
+
+  if (auth.mode === "passkey") {
+    const pk = passkeyAuth(accounts, auth);
+    // A write must come from the page's own origin (with the Lax session cookie, no other site can act for the user).
+    app.use("*", async (c, next) => {
+      if (c.req.path.startsWith("/ingest/")) return next();
+      if (MUTATING.has(c.req.method) && c.req.header("origin") !== pk.origin) return c.json({ error: "foreign origin" }, 403);
+      return next();
+    });
+    app.route("/", pk.routes);
+    who = pk.currentUser;
+    forget = pk.forget;
+  } else {
+    who = async () => auth.userId;
+    app.get("/auth/me", async (c) =>
+      c.json({ mode: "local", user: { id: auth.userId, displayName: (await accounts.displayName(auth.userId)) ?? auth.displayName ?? "Local" }, passkeys: [] }),
+    );
+  }
+
+  const signedIn = async (c: Context): Promise<string> => {
+    const userId = await who(c);
+    if (!userId) throw new HttpRefusal(401, "sign in first");
+    return userId;
+  };
+  app.onError((err, c) => {
+    if (err instanceof HttpRefusal) return c.json({ error: err.message }, err.status);
+    if (err instanceof InputError) return c.json({ error: err.message, field: err.field }, 400);
+    console.error(err);
+    return c.json({ error: "internal error" }, 500);
+  });
+
+  // --- the account: everything of the user's, as JSON; and its erasure ---
+  app.get("/api/account/export", async (c) => {
+    const userId = await signedIn(c);
+    c.header("Content-Disposition", 'attachment; filename="radar-export.json"');
+    const follows = await store.listFollows(userId);
+    return c.json({
+      format: "radar-export/1",
+      exportedAt: new Date().toISOString(),
+      user: { id: userId, displayName: await accounts.displayName(userId) },
+      follows: await Promise.all(follows.map(async (f) => ({ ...f, sources: (await sources.list(userId, f.id)).map(({ source, ref, settings }) => ({ source, ref, settings })) }))),
+      items: await store.listItems(userId, undefined, { watchlist: true }),
+      settings: await store.getSettings(userId),
+      digests: await store.listDigests(userId),
+      focusUnlocks: await store.listUnlocks(userId),
+      passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),
+    });
+  });
+
+  // --- the private export to the user's GitHub repo (SPEC §8.1): the host's token, the host's owner only ---
+  const githubState = (userId: string) => {
+    const missing = [...github.missing];
+    // in passkey mode the host's token serves one account, named by RADAR_GITHUB_ACCOUNT
+    if (auth.mode === "passkey" && !github.account) missing.push("RADAR_GITHUB_ACCOUNT");
+    const allowed = auth.mode === "local" || !github.account || github.account === userId;
+    return { ...publicConfig(github), missing, allowed, account: userId };
+  };
+
+  app.get("/api/export/github", async (c) => c.json(githubState(await signedIn(c))));
+
+  app.post("/api/export/github", async (c) => {
+    const userId = await signedIn(c);
+    const state = githubState(userId);
+    if (!state.allowed) return c.json({ error: "this host's GitHub export belongs to another account" }, 403);
+    if (state.missing.length) return c.json({ error: `the GitHub export is not configured: missing ${state.missing.join(", ")}`, missing: state.missing }, 409);
+    try {
+      return c.json(await runExport({ config: github, store, sources, userId, fetch: fetchFn }));
+    } catch (e) {
+      if (e instanceof GithubError) return c.json({ error: e.message }, 502);
+      throw e;
+    }
+  });
+
+  app.delete("/api/account", async (c) => {
+    const userId = await signedIn(c);
+    if (auth.mode === "local") return c.json({ error: "the local user cannot be deleted; delete data\\radar.db instead" }, 400);
+    await store.deleteUser(userId);
+    forget(c);
+    return c.body(null, 204);
+  });
+
+  // --- where each follow is watched (SPEC §5.1) ---
+  app.get("/api/source-kinds", async (c) => {
+    await signedIn(c);
+    return c.json(Object.values(adapters).map((a) => ({ id: a.id, label: a.label, families: a.families, hint: a.hint, fields: a.fields ?? [], search: Boolean(a.search), links: Boolean(a.links) })));
+  });
+
+  app.get("/api/sources/:source/search", async (c) => {
+    await signedIn(c);
+    const adapter = adapters[c.req.param("source")];
+    if (!adapter?.search) return c.json({ error: "this source has no search" }, 404);
+    const q = (c.req.query("q") ?? "").trim();
+    if (q.length < 2 || q.length > 100) throw new InputError("q", "q must be 2 to 100 characters");
+    try {
+      return c.json(await adapter.search(q, { fetch: fetchFn }));
+    } catch (e) {
+      if (e instanceof InputError) throw e;
+      return c.json({ error: e instanceof SourceError ? e.message : "the source did not answer" }, 502);
+    }
+  });
+
+  app.get("/api/follows/:id/sources", async (c) => {
+    const userId = await signedIn(c);
+    if (!(await store.getFollow(userId, c.req.param("id")))) return c.json({ error: "no such follow" }, 404);
+    return c.json(await sources.list(userId, c.req.param("id")));
+  });
+
+  // Where the follow's sources say it can be watched or read (AniList's streaming pages): offered as its link, on the
+  // user's click; Radar never reads those pages (ADR « A follow's link offered by its source »).
+  app.get("/api/follows/:id/links", async (c) => {
+    const userId = await signedIn(c);
+    if (!(await store.getFollow(userId, c.req.param("id")))) return c.json({ error: "no such follow" }, 404);
+    const offers: (LinkOffer & { source: string })[] = [];
+    const seen = new Set<string>();
+    let failure: string | null = null;
+    for (const s of await sources.list(userId, c.req.param("id"))) {
+      const adapter = adapters[s.source];
+      if (!adapter?.links) continue;
+      try {
+        for (const o of await adapter.links(s.ref, { fetch: fetchFn })) {
+          if (!seen.has(o.url)) offers.push({ ...o, source: s.source });
+          seen.add(o.url);
+        }
+      } catch (e) {
+        failure = e instanceof SourceError ? e.message : "the source did not answer";
+      }
+    }
+    return failure && !offers.length ? c.json({ error: failure }, 502) : c.json(offers);
+  });
+
+  app.post("/api/follows/:id/sources", async (c) => {
+    const userId = await signedIn(c);
+    const b = await jsonBody(c);
+    const adapter = typeof b.source === "string" ? adapters[b.source] : undefined;
+    if (!adapter) throw new InputError("source", `source must be one of ${Object.keys(adapters).join(", ")}`);
+    if (typeof b.ref !== "string" || !b.ref.trim()) throw new InputError("ref", "ref is required");
+    const settings = b.settings && typeof b.settings === "object" && !Array.isArray(b.settings) ? (b.settings as Record<string, unknown>) : {};
+    const n = adapter.normalise(b.ref, settings);
+    const added = await sources.add(userId, c.req.param("id"), { source: adapter.id, ...n });
+    return added ? c.json(added, 201) : c.json({ error: "no such follow" }, 404);
+  });
+
+  app.delete("/api/sources/:id", async (c) => {
+    const userId = await signedIn(c);
+    return (await sources.remove(userId, c.req.param("id"))) ? c.body(null, 204) : c.json({ error: "no such source" }, 404);
+  });
+
+  app.route("/", createApp({ store, auth: who, ...(bridge && { bridge }) }));
+  return app;
+}
+
+class HttpRefusal extends Error {
+  constructor(
+    public readonly status: 401 | 403 | 404,
+    message: string,
+  ) {
+    super(message);
+  }
+}

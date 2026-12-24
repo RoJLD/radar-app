@@ -1,0 +1,17 @@
+{
+  "data": {
+    "Media": {
+      "id": 424242,
+      "externalLinks": [
+        { "url": "https://comet-garden.example/", "site": "Official Site", "type": "INFO", "language": "Japanese", "isDisabled": false },
+        { "url": "https://www.crunchyroll.com/series/GEXAMPLE/the-comet-garden", "site": "Crunchyroll", "type": "STREAMING", "language": null, "isDisabled": false },
+        { "url": "https://www.netflix.com/title/80000000", "site": "Netflix", "type": "STREAMING", "language": "Japanese", "isDisabled": false },
+        { "url": "https://animationdigitalnetwork.com/video/1234-the-comet-garden", "site": "ADN", "type": "STREAMING", "language": "French", "isDisabled": false },
+        { "url": "https://old-stream.example/comet", "site": "Old Stream", "type": "STREAMING", "language": null, "isDisabled": true },
+        { "url": "javascript:alert(1)", "site": "Bad", "type": "STREAMING", "language": null, "isDisabled": false },
+        { "url": "https://www.crunchyroll.com/series/GEXAMPLE/the-comet-garden", "site": "Crunchyroll", "type": "STREAMING", "language": null, "isDisabled": false },
+        { "url": "https://x.example/@comet", "site": "X", "type": "SOCIAL", "language": null, "isDisabled": false }
+      ]
+    }
+  }
+}

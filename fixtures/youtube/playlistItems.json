@@ -1,0 +1,18 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "uploads-etag-1",
+  "items": [
+    {
+      "snippet": { "title": "La fusée en carton", "publishedAt": "2026-12-06T17:00:05Z", "channelTitle": "Les Petites Expériences", "resourceId": { "kind": "youtube#video", "videoId": "vid00000002" } },
+      "contentDetails": { "videoId": "vid00000002", "videoPublishedAt": "2026-12-06T17:00:00Z" }
+    },
+    {
+      "snippet": { "title": "Private video", "publishedAt": "2026-12-03T10:00:00Z", "channelTitle": "Les Petites Expériences", "resourceId": { "kind": "youtube#video", "videoId": "vid0000000p" } },
+      "contentDetails": { "videoId": "vid0000000p" }
+    },
+    {
+      "snippet": { "title": "Le volcan au bicarbonate", "publishedAt": "2026-11-29T17:00:03Z", "channelTitle": "Les Petites Expériences", "resourceId": { "kind": "youtube#video", "videoId": "vid00000001" } },
+      "contentDetails": { "videoId": "vid00000001", "videoPublishedAt": "2026-11-29T17:00:00Z" }
+    }
+  ]
+}

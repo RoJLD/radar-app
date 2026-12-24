@@ -1,0 +1,777 @@
+// Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
+import { ApiError, createApi } from './api.js';
+import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, githubExportDone, githubExportView, kindsFor, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
+
+const api = createApi();
+const $ = (id) => document.getElementById(id);
+
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null };
+const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
+let view = 'fil';
+let unlocked = false;
+let timer = null;
+let left = 1500;
+let timerDone = false; // the page's Pomodoro ran to its end: a reward earned (« Débloquer » earns none)
+let pickId = null; // the « À voir » entry the reward suggests (« Autre » moves it)
+let lastUndo = null;
+
+const visibleFollows = () => S.follows.filter((f) => !pendingDeletes.has(f.id));
+const fol = (id) => visibleFollows().find((f) => f.id === id);
+
+function banner(text) {
+  const b = $('banner');
+  b.hidden = !text;
+  b.textContent = text || '';
+}
+
+function toast(msg, undo) {
+  const t = $('toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button class="btn" id="undo" style="min-height:36px">Annuler</button>' : ''}`;
+  t.classList.add('on');
+  lastUndo = undo || null;
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('on'), 4000);
+}
+
+const failure = (e) =>
+  e instanceof ApiError && e.status === 0 ? 'Hors ligne : réessaie quand la connexion revient' : e && e.message ? `Refusé : ${e.message}` : 'Une erreur est survenue';
+
+function failed(e) {
+  toast(failure(e));
+}
+
+// --- screens ---
+
+function renderScope() {
+  const follows = visibleFollows();
+  const u = unseen(S.items, follows);
+  let g = '<circle cx="84" cy="84" r="80" fill="#0a1a44" stroke="#2c4a8f"/>';
+  [60, 40, 20].forEach((r) => (g += `<circle cx="84" cy="84" r="${r}" fill="none" stroke="#2c4a8f"/>`));
+  g += '<path d="M84 4V164M4 84H164" stroke="#2c4a8f"/>';
+  g += '<g class="sweep"><path d="M84 84L84 4A80 80 0 0 1 140.6 27.4Z" fill="#4d8bff" opacity=".28"/><path d="M84 84L84 4" stroke="#7fb0ff" stroke-width="1.5"/></g>';
+  for (const b of blips(S.items, follows)) g += `<circle class="blip" style="animation-delay:${b.delay}s" cx="${b.x}" cy="${b.y}" r="5" fill="${b.color}"/>`;
+  $('scope').innerHTML = g;
+  $('count').textContent = u.length;
+  $('legend').innerHTML = Object.keys(CATS)
+    .map((k) => `<span><i style="background:${CATS[k].hex}"></i>${CATS[k].n} ${u.filter((n) => fol(n.followId).category === k).length}</span>`)
+    .join('');
+}
+
+const itemCard = (n) => {
+  const f = fol(n.followId);
+  const title = n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
+  const detail = n.detail || `${f.name} · ${f.kind || CATS[f.category].n}`;
+  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(detail)}</small></div><div style="display:flex;gap:4px">${openLink(f)}<button class="btn" data-seen="${esc(n.id)}">${n.seen ? 'Revoir' : 'Vu'}</button></div></div>`;
+};
+
+/** « Ouvrir »: where the user reads or watches a follow, opened on their click (Radar never reads it). */
+const openLink = (f) =>
+  f.link ? `<a class="btn" href="${esc(f.link)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(resumeLabel(f))} : ${esc(f.name)}, là où tu le suis">${esc(resumeLabel(f))}</a>` : '';
+
+function renderFeed() {
+  const filter = S.settings.filter;
+  $('filters').innerHTML = [['all', 'Tout'], ...Object.keys(CATS).map((k) => [k, CATS[k].n])]
+    .map(([k, n]) => `<button class="chip" data-f="${k}" aria-pressed="${filter === k}">${n}</button>`)
+    .join('');
+  const follows = visibleFollows();
+  const lock = rewardLock(S.settings, S.reward, unlocked);
+  if (lock.locked) {
+    const waiting = `${unseen(S.items, follows).length} nouveautés t’attendent`;
+    const note = lock.note ? `<div class="tag" style="color:#b9c6e6">${esc(lock.note)}</div>` : '';
+    $('feed').innerHTML =
+      lock.mode === 'focus'
+        ? `<div class="lock"><b>Mode récompense actif</b><div class="tag" style="color:#b9c6e6">${waiting} : termine une session dans App Focus.</div>${note}<div class="row"><button class="btn" id="skip">Débloquer</button></div></div>`
+        : `<div class="lock"><b>Mode récompense actif</b><div class="tag" style="color:#b9c6e6">${waiting} après ta session.</div>${note}<div class="timer" id="clock">${fmtClock(left)}</div><div class="row"><button class="btn primary" id="go">${timer ? 'Pause' : 'Lancer le Pomodoro'}</button><button class="btn" id="skip">Débloquer</button></div></div>`;
+    return;
+  }
+  const gift = rewardCard(follows);
+  const v = feedView(S.items, follows, filter);
+  if (v.empty) {
+    $('feed').innerHTML =
+      gift +
+      (follows.length
+        ? '<div class="empty">Rien de neuf ici. Le radar continue de balayer.</div>'
+        : '<div class="empty">Tu ne suis rien pour l’instant : ajoute un premier élément dans Suivis.</div>');
+    return;
+  }
+  let h = gift + (v.allSeen ? '<div class="empty">Tout est vu. Bravo.</div>' : '');
+  for (const g of v.groups) h += `<h3 class="group">${g.label}</h3>` + g.items.map(itemCard).join('');
+  if (v.seen.length) h += '<h3 class="group">Déjà vu</h3>' + v.seen.map(itemCard).join('');
+  $('feed').innerHTML = h;
+}
+
+/**
+ * The reward (ADR « Radar's watchlist »): once a session earned it, one « À voir » entry on top of the feed, the
+ * oldest first, with « Commencer », « Ouvrir » and « Autre » for the next. Empty otherwise.
+ */
+function rewardCard(follows) {
+  if (!rewardEarned(S.settings, S.reward, timerDone)) return '';
+  const f = rewardPick(follows, pickId);
+  if (!f) return '';
+  pickId = f.id;
+  const more = watchlist(follows).length > 1 ? '<button class="btn" id="pick-next">Autre</button>' : '';
+  return `<div class="lock gift"><b>Ta récompense : ${esc(f.name)}</b><div class="tag" style="color:#b9c6e6">${esc(f.kind || CATS[f.category].n)} · de ta liste « À voir »</div><div class="row">${openLink(f)}<button class="btn primary" data-start="${esc(f.id)}">Commencer</button>${more}</div></div>`;
+}
+
+const followCard = (f) => {
+  const line = followLine(f);
+  const bar = line.percent === null ? '' : `<div class="bar"><span style="width:${line.percent}%;background:${CATS[f.category].c}"></span></div>`;
+  const plus = line.behind ? `<button class="btn" data-plus="${esc(f.id)}" aria-label="Un de plus vu">+1</button>` : '';
+  const start = f.status === 'watchlist' ? `<button class="btn" data-start="${esc(f.id)}" aria-label="Commencer ${esc(f.name)}">Commencer</button>` : '';
+  const src = `<button class="btn" data-source="${esc(f.id)}" aria-label="Les sources de ${esc(f.name)}">Sources</button>`;
+  return `<div class="card"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${esc(f.name)}</b><small>${esc(line.text)}</small>${bar}</div><div style="display:flex;gap:4px">${openLink(f)}${start}${plus}${src}<button class="x" data-del="${esc(f.id)}" aria-label="Ne plus suivre ${esc(f.name)}">×</button></div></div>`;
+};
+
+function renderFollows() {
+  const follows = visibleFollows();
+  if (!follows.length) {
+    $('follows').innerHTML = '<div class="empty">Tu ne suis rien pour l’instant. Ajoute un premier élément.</div>';
+    return;
+  }
+  const later = watchlist(follows);
+  $('follows').innerHTML =
+    following(follows).map(followCard).join('') +
+    (later.length ? `<h3 class="group">À voir</h3><p class="tag">Pas encore commencés : une session terminée t’en propose un.</p>${later.map(followCard).join('')}` : '');
+}
+
+function renderDigest() {
+  // The stored digest of the last period; without one (frequency off, an old offline copy), the unseen items now.
+  const stored = storedDigestView(S.digest, S.items, visibleFollows());
+  const d = stored || digestView(S.items, visibleFollows(), S.settings.digestFrequency);
+  $('dg-h').textContent = stored ? stored.heading : S.settings.digestFrequency === 'off' ? 'Tes nouveautés' : 'Ton digest de la semaine';
+  $('dg-all').hidden = !stored || !stored.list.length;
+  if (stored) {
+    $('dg-list-h').textContent = stored.listTitle;
+    $('dg-list').innerHTML = stored.list.map(itemCard).join('');
+  }
+  $('dg-freq').value = S.settings.digestFrequency || 'weekly';
+  $('dg-big').textContent = d.title;
+  $('dg-sub').textContent = d.sub;
+  $('dg-prio').innerHTML = PRIO_ORDER.map((p) => `<div><strong>${d.counts[p]}</strong><span class="tag">${PRIO[p]}</span></div>`).join('');
+  $('dg-top').innerHTML = d.top.length ? d.top.map(itemCard).join('') : '<div class="empty">Rien d’urgent : profite.</div>';
+  $('reward').checked = S.settings.reward;
+  $('focus-bridge').checked = Boolean(S.settings.focusBridge);
+}
+
+/** The reward state from the server (GET /api/reward); null when it does not answer (the page's timer then). */
+async function refreshReward() {
+  const was = rewardLock(S.settings, S.reward, unlocked).locked;
+  try {
+    S.reward = await api.reward();
+  } catch {
+    S.reward = null;
+  }
+  const lock = rewardLock(S.settings, S.reward, unlocked);
+  if (was !== lock.locked) {
+    render();
+    if (!lock.locked && lock.mode === 'focus') toast(rewardPick(visibleFollows(), pickId) ? 'Session App Focus terminée : ton fil est débloqué, et une récompense t’attend' : 'Session App Focus terminée : ton fil est débloqué');
+  }
+}
+
+// While the bridge is on, the page asks every 15 s whether App Focus ended a session (or an unlock ran out).
+setInterval(() => {
+  if (S.settings.reward && S.settings.focusBridge && document.visibilityState === 'visible') refreshReward();
+}, 15000);
+
+function renderAccount() {
+  const me = S.me;
+  if (!me) {
+    $('account').innerHTML = '<p class="tag">Hors ligne : le compte revient avec la connexion.</p>';
+    return;
+  }
+  if (me.mode === 'local') {
+    $('account').innerHTML = `<p><b>Mode local</b> : un seul utilisateur, sur ce PC, sans connexion.</p><button class="btn" id="export">Exporter mes données</button>`;
+    return;
+  }
+  const keys = (me.passkeys || [])
+    .map((p) => `<li>${esc(p.deviceLabel || 'Passkey')} · créée le ${new Date(p.createdAt).toLocaleDateString('fr-FR')}${p.lastUsedAt ? `, utilisée le ${new Date(p.lastUsedAt).toLocaleDateString('fr-FR')}` : ''}</li>`)
+    .join('');
+  $('account').innerHTML =
+    `<p>Connecté : <b>${esc(me.user.displayName)}</b></p><ul>${keys}</ul>` +
+    '<button class="btn" id="add-passkey">Ajouter une passkey (cet appareil)</button>' +
+    '<button class="btn" id="export">Exporter mes données</button>' +
+    '<button class="btn" id="logout">Se déconnecter</button>' +
+    '<button class="btn danger" id="delete-account">Supprimer mon compte</button>';
+}
+
+function renderGithubExport() {
+  const v = githubExportView(S.offline ? null : S.github);
+  $('github-export').innerHTML =
+    `<p class="tag">${esc(v.text)}</p>` + (v.can ? '<button class="btn" id="github-run">Exporter vers GitHub</button>' : '');
+}
+
+function render() {
+  renderScope();
+  renderFeed();
+  renderFollows();
+  renderDigest();
+  renderAccount();
+  renderGithubExport();
+  banner(S.offline ? `Hors ligne : dernière copie du ${new Date(S.savedAt).toLocaleString('fr-FR')}.` : '');
+}
+
+/** Signed out: the sign-in screen only. */
+function showSignin(note = '') {
+  document.querySelector('.tabs').hidden = true;
+  ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = true));
+  $('v-signin').hidden = false;
+  const ok = passkeysAvailable();
+  $('signin').disabled = !ok;
+  $('signup').querySelector('button').disabled = !ok;
+  $('signin-note').textContent = ok ? note : 'Ce navigateur ou cette adresse ne permet pas les passkeys : ouvre Radar en https (ou sur localhost).';
+  banner('');
+  $('count').textContent = '0';
+}
+
+function showApp() {
+  document.querySelector('.tabs').hidden = false;
+  $('v-signin').hidden = true;
+  ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = v !== view));
+}
+
+// --- data ---
+
+async function load() {
+  try {
+    S.me = await api.me();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return showSignin();
+    S.me = null; // offline: the last copy below, if there is one
+  }
+  showApp();
+  try {
+    Object.assign(S, await api.load());
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return showSignin();
+    banner('Radar ne joint pas son serveur et n’a pas encore de copie hors ligne.');
+    $('feed').innerHTML = '';
+    return;
+  }
+  try {
+    S.reward = await api.reward();
+  } catch {
+    S.reward = null; // offline, or an older server: the page's own timer
+  }
+  try {
+    S.github = await api.githubExport();
+  } catch {
+    S.github = null; // offline, or an older server
+  }
+  render();
+}
+
+async function signedIn(promise, done) {
+  try {
+    await promise;
+    toast(done);
+    await load();
+  } catch (e) {
+    if (e && e.name === 'NotAllowedError') toast('Passkey annulée');
+    else if (e && e.name === 'InvalidStateError') toast('Cet appareil a déjà une passkey pour ce compte');
+    else failed(e);
+  }
+}
+
+async function setSeen(item, seen) {
+  try {
+    Object.assign(item, await api.setSeen(item.id, seen));
+    // seeing an episode or a chapter moves its follow's progress on the server: read the follows again
+    if (seen && /:(ep|ch)\d/.test(item.externalId || '')) S.follows = await api.follows();
+    render();
+    if (seen) toast('Marqué comme vu', () => setSeen(item, false));
+  } catch (e) {
+    failed(e);
+  }
+}
+
+/** « Commencer »: an « À voir » entry becomes a follow; its items join the feed. */
+async function startFollow(f) {
+  try {
+    Object.assign(f, await api.patchFollow(f.id, { status: 'active' }));
+    if (pickId === f.id) pickId = null;
+    S.items = await api.items();
+    render();
+    toast(`${f.name} commencé : le radar le suit`, async () => {
+      try {
+        Object.assign(f, await api.patchFollow(f.id, { status: 'watchlist' }));
+        S.items = await api.items();
+        render();
+      } catch (err) {
+        failed(err);
+      }
+    });
+  } catch (e) {
+    failed(e);
+  }
+}
+
+function deleteFollow(f) {
+  const t = setTimeout(async () => {
+    pendingDeletes.delete(f.id);
+    try {
+      await api.deleteFollow(f.id);
+      S.follows = S.follows.filter((x) => x.id !== f.id);
+      S.items = S.items.filter((i) => i.followId !== f.id);
+    } catch (e) {
+      failed(e);
+    }
+    render();
+  }, 4000);
+  pendingDeletes.set(f.id, t);
+  render();
+  toast(`${f.name} n’est plus suivi`, () => {
+    clearTimeout(pendingDeletes.get(f.id));
+    pendingDeletes.delete(f.id);
+    render();
+  });
+}
+
+// --- where a follow is watched: a source kind, its reference (or a search by name), its settings ---
+
+let srcFollow = null;
+let srcKinds = null;
+let srcList = [];
+/** The source « Modifier » put in the form: « Remplacer » swaps it for what the form holds. */
+let srcEdit = null;
+const srcKind = () => srcKinds.find((k) => k.id === $('src-kind').value);
+
+async function openSource(f) {
+  try {
+    srcKinds = srcKinds || (await api.sourceKinds());
+  } catch (err) {
+    return failed(err);
+  }
+  srcFollow = f;
+  $('src-title').textContent = `Sources de « ${f.name} »`;
+  $('src-kind').innerHTML = kindsFor(srcKinds, f.category).map((k) => `<option value="${esc(k.id)}">${esc(k.label)}</option>`).join('');
+  $('src-list').innerHTML = '<div class="tag">Chargement…</div>';
+  $('src-link').value = f.link || '';
+  $('src-link-ok').textContent = '';
+  $('src-offers-box').hidden = true;
+  $('src-offers').innerHTML = '';
+  $('src-at').value = f.progress ? String(f.progress.done) : '';
+  $('src-unit').value = unitFor(f, S.items);
+  editSource(null);
+  $('src-dlg').showModal();
+  await loadSources();
+}
+
+/** « Où tu en es »: the follow's progress set by hand (« Vu » on an episode or a chapter moves it too). */
+async function saveProgress() {
+  const f = srcFollow;
+  srcError(null);
+  const n = Number($('src-at').value);
+  if (!Number.isInteger(n) || n < 0) return srcError({ message: 'Un nombre entier, 0 ou plus' });
+  try {
+    Object.assign(f, await api.patchFollow(f.id, { progress: progressAt(f, S.items, n, $('src-unit').value) }));
+    $('src-link-ok').textContent = `Tu en es à ${f.progress.done} ${f.progress.unit} sur ${f.progress.total}`;
+    render();
+  } catch (err) {
+    srcError(err);
+  }
+}
+
+/** The follow's link (« Ouvrir »): saved on its own, empty to remove it. */
+/**
+ * « Proposer depuis les sources »: where the follow's sources say it can be watched or read (AniList's streaming
+ * pages); a click on one makes it the follow's link. Radar never reads those pages.
+ */
+async function findOffers() {
+  const f = srcFollow;
+  srcError(null);
+  $('src-offers').innerHTML = '<div class="tag">Recherche…</div>';
+  try {
+    const offers = await api.followLinks(f.id);
+    if (srcFollow !== f) return;
+    $('src-offers').innerHTML = offers.length
+      ? offers
+          .map((o) => `<button type="button" role="listitem" aria-pressed="${o.url === f.link}" data-offer="${esc(o.url)}"><b>${esc(offerLabel(o))}</b><small>${esc(o.url)}</small></button>`)
+          .join('')
+      : '<div class="tag">Ses sources ne disent pas où le regarder ou le lire.</div>';
+  } catch (err) {
+    $('src-offers').innerHTML = '';
+    srcError(err);
+  }
+}
+
+async function saveLink() {
+  const f = srcFollow;
+  srcError(null);
+  try {
+    const next = await api.patchFollow(f.id, { link: $('src-link').value.trim() });
+    Object.assign(f, next);
+    $('src-link').value = f.link || '';
+    $('src-link-ok').textContent = f.link ? 'Lien enregistré' : 'Lien retiré';
+    render();
+  } catch (err) {
+    srcError(err);
+  }
+}
+
+/** Puts a source in the form to change it (« Remplacer » confirms), or back to adding one (null). */
+function editSource(s) {
+  srcEdit = s;
+  if (s) $('src-kind').value = s.source;
+  pickKind();
+  if (s) {
+    $('src-ref').value = s.ref;
+    $('src-fields').querySelectorAll('[data-setting]').forEach((i) => (i.value = String((s.settings || {})[i.dataset.setting] ?? '')));
+  }
+  $('src-add-h').textContent = s ? `Modifier la source ${s.ref} : change-la, puis « Remplacer »` : 'Ajouter une source';
+  $('src-submit').textContent = s ? 'Remplacer' : 'Ajouter';
+  $('src-cancel').textContent = s ? 'Ne pas modifier' : 'Fermer';
+}
+
+/** The follow's sources, each with its last check and a « × » that removes it. */
+async function loadSources() {
+  const f = srcFollow;
+  try {
+    const list = await api.listSources(f.id);
+    if (srcFollow !== f) return;
+    srcList = list;
+    $('src-offers-box').hidden = !offersLinks(list, srcKinds);
+    $('src-list').innerHTML = list.length
+      ? list
+          .map((s) => {
+            const l = sourceLine(s, srcKinds);
+            return `<div class="src-item${l.failing ? ' failing' : ''}" role="listitem"><div><b>${esc(l.label)}</b><small>${esc(l.ref)}</small><small>${esc(l.status)}</small></div><button type="button" class="btn" data-edit-source="${esc(s.id)}" aria-label="Modifier la source ${esc(l.ref)}">Modifier</button><button type="button" class="x" data-unsource="${esc(s.id)}" aria-label="Retirer la source ${esc(l.ref)}">×</button></div>`;
+          })
+          .join('')
+      : '<div class="tag">Aucune source : ce suivi n’est pas encore surveillé.</div>';
+  } catch (err) {
+    $('src-list').innerHTML = '';
+    srcError(err);
+  }
+}
+
+/** « × » asks first: it turns into « Retirer ? », and a second click removes the source. */
+async function removeSource(b) {
+  if (!b.dataset.armed) {
+    b.dataset.armed = '1';
+    b.className = 'btn danger';
+    b.textContent = 'Retirer ?';
+    b.setAttribute('aria-label', 'Confirmer le retrait de la source');
+    return;
+  }
+  srcError(null);
+  try {
+    await api.removeSource(b.dataset.unsource);
+    if (srcEdit && srcEdit.id === b.dataset.unsource) editSource(null);
+    await loadSources();
+  } catch (err) {
+    srcError(err);
+  }
+}
+
+/** « Remplacer »: the edited source swapped for the form's, the old one put back if the new one is refused. */
+async function replaceSource(old, body) {
+  if (replacePlan(old, body) === 'add-first') {
+    await api.addSource(srcFollow.id, body);
+    await api.removeSource(old.id);
+    return;
+  }
+  await api.removeSource(old.id);
+  try {
+    await api.addSource(srcFollow.id, body);
+  } catch (err) {
+    await api.addSource(srcFollow.id, { source: old.source, ref: old.ref, settings: old.settings || {} }).catch(() => {});
+    throw err;
+  }
+}
+
+/** A refusal shown in the dialog itself: a toast would sit under the modal. */
+function srcError(err) {
+  $('src-error').hidden = !err;
+  $('src-error').textContent = err ? failure(err) : '';
+}
+
+function pickKind() {
+  const k = srcKind();
+  srcError(null);
+  $('src-hint').textContent = k.hint;
+  $('src-ref').value = '';
+  $('src-search').hidden = !k.search;
+  $('src-q').value = k.search ? srcFollow.name : '';
+  $('src-hits').innerHTML = '';
+  $('src-fields').innerHTML = (k.fields || [])
+    .map((fl) => `<label class="field"><span>${esc(fl.label)}</span><input data-setting="${esc(fl.key)}" placeholder="${esc(fl.placeholder || '')}" maxlength="200"${fl.required ? ' required' : ''}></label>`)
+    .join('');
+}
+
+async function searchSource() {
+  const q = $('src-q').value.trim();
+  if (q.length < 2) return;
+  $('src-hits').innerHTML = '<div class="tag">Recherche…</div>';
+  srcError(null);
+  try {
+    const hits = await api.searchSource(srcKind().id, q);
+    $('src-hits').innerHTML = hits.length
+      ? hits.map((h) => `<button type="button" role="listitem" aria-pressed="false" data-hit="${esc(h.ref)}"><b>${esc(h.title)}</b><small>${esc(h.detail || h.ref)}</small></button>`).join('')
+      : '<div class="tag">Rien trouvé sous ce nom.</div>';
+  } catch (err) {
+    $('src-hits').innerHTML = '';
+    srcError(err);
+  }
+}
+
+$('src-kind').addEventListener('change', pickKind);
+$('src-q').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  searchSource();
+});
+$('src-link').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  saveLink();
+});
+$('src-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const values = {};
+  $('src-fields').querySelectorAll('[data-setting]').forEach((i) => (values[i.dataset.setting] = i.value));
+  try {
+    const body = sourceBody(srcKind(), $('src-ref').value, values);
+    if (srcEdit) await replaceSource(srcEdit, body);
+    else await api.addSource(srcFollow.id, body);
+    editSource(null);
+    await loadSources();
+  } catch (err) {
+    srcError(err);
+  }
+});
+
+// --- events ---
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.v) {
+    view = b.dataset.v;
+    document.querySelectorAll('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = v !== view));
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (b.dataset.f) {
+    S.settings.filter = b.dataset.f;
+    render();
+    api.patchSettings({ filter: b.dataset.f }).catch(() => {}); // a filter not saved offline is no loss
+    return;
+  }
+  if (b.dataset.seen) {
+    const n = S.items.find((x) => x.id === b.dataset.seen);
+    if (n) await setSeen(n, !n.seen);
+    return;
+  }
+  if (b.dataset.plus) {
+    const f = fol(b.dataset.plus);
+    if (!f || !f.progress) return;
+    try {
+      Object.assign(f, await api.patchFollow(f.id, { progress: { ...f.progress, done: Math.min(f.progress.total, f.progress.done + 1) } }));
+      render();
+    } catch (err) {
+      failed(err);
+    }
+    return;
+  }
+  if (b.dataset.source) {
+    const f = fol(b.dataset.source);
+    if (f) await openSource(f);
+    return;
+  }
+  if (b.dataset.start) {
+    const f = fol(b.dataset.start);
+    if (f) await startFollow(f);
+    return;
+  }
+  if (b.id === 'pick-next') {
+    const f = rewardPick(visibleFollows(), pickId, true);
+    pickId = f ? f.id : null;
+    renderFeed();
+    return;
+  }
+  if (b.dataset.hit !== undefined) {
+    $('src-ref').value = b.dataset.hit;
+    $('src-hits').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    return;
+  }
+  if (b.id === 'src-find') return searchSource();
+  if (b.id === 'src-link-save') return saveLink();
+  if (b.id === 'src-offers-find') return findOffers();
+  if (b.dataset.offer) {
+    $('src-link').value = b.dataset.offer;
+    $('src-offers').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    return saveLink();
+  }
+  if (b.id === 'src-at-save') return saveProgress();
+  if (b.dataset.unsource) return removeSource(b);
+  if (b.dataset.editSource) {
+    const s = srcList.find((x) => x.id === b.dataset.editSource);
+    if (s) editSource(s);
+    return;
+  }
+  if (b.id === 'src-cancel') {
+    if (srcEdit) editSource(null);
+    else $('src-dlg').close();
+    return;
+  }
+  if (b.dataset.del) {
+    const f = fol(b.dataset.del);
+    if (f) deleteFollow(f);
+    return;
+  }
+  if (b.id === 'undo' && lastUndo) {
+    const undo = lastUndo;
+    lastUndo = null;
+    $('toast').classList.remove('on');
+    undo();
+    return;
+  }
+  if (b.id === 'go') {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+      renderFeed();
+      return;
+    }
+    timer = setInterval(() => {
+      left--;
+      const c = $('clock');
+      if (c) c.textContent = fmtClock(left);
+      if (left <= 0) {
+        clearInterval(timer);
+        timer = null;
+        unlocked = true;
+        timerDone = true;
+        left = 1500;
+        render();
+        toast(rewardPick(visibleFollows(), pickId) ? 'Session terminée : ton fil est débloqué, et une récompense t’attend' : 'Session terminée : ton fil est débloqué');
+      }
+    }, 1000);
+    renderFeed();
+    return;
+  }
+  if (b.id === 'skip') {
+    clearInterval(timer);
+    timer = null;
+    unlocked = true;
+    render();
+    return;
+  }
+  if (b.id === 'signin') return signedIn(signInWithPasskey(api), 'Connecté');
+  if (b.id === 'add-passkey') return signedIn(registerPasskey(api, { deviceLabel: deviceLabel() }), 'Passkey ajoutée');
+  if (b.id === 'export') {
+    window.location.assign('/api/account/export');
+    return;
+  }
+  if (b.id === 'github-run') {
+    b.disabled = true;
+    b.textContent = 'Export en cours…';
+    try {
+      toast(githubExportDone(await api.runGithubExport()));
+    } catch (err) {
+      failed(err);
+    } finally {
+      b.disabled = false;
+      b.textContent = 'Exporter vers GitHub';
+    }
+    return;
+  }
+  if (b.id === 'logout') {
+    try {
+      await api.authPost('logout');
+      api.forget();
+      showSignin('Déconnecté.');
+    } catch (err) {
+      failed(err);
+    }
+    return;
+  }
+  if (b.id === 'delete-account') {
+    if (!window.confirm('Supprimer ton compte, tes suivis, tes nouveautés et tes passkeys ? C’est définitif.')) return;
+    try {
+      await api.deleteAccount();
+      api.forget();
+      showSignin('Compte supprimé.');
+    } catch (err) {
+      failed(err);
+    }
+  }
+});
+
+$('signup').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const displayName = $('signup-name').value.trim();
+  if (displayName) signedIn(registerPasskey(api, { displayName, deviceLabel: deviceLabel() }), `Bienvenue, ${displayName}`);
+});
+
+$('add-cat').innerHTML = Object.keys(CATS).map((k) => `<option value="${k}">${CATS[k].n}</option>`).join('');
+
+$('add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('add-name').value.trim();
+  if (!name) return;
+  // « À voir » adds it to the watchlist (not started yet); « Suivre » follows it now
+  const status = e.submitter && e.submitter.dataset.status === 'watchlist' ? 'watchlist' : 'active';
+  try {
+    S.follows.unshift(await api.addFollow({ name, category: $('add-cat').value, status }));
+    $('add-name').value = '';
+    render();
+    toast(status === 'watchlist' ? `${name} ajouté à ta liste « À voir »` : `${name} ajouté : le radar surveille`);
+  } catch (err) {
+    failed(err);
+  }
+});
+
+$('reward').addEventListener('change', async (e) => {
+  const reward = e.target.checked;
+  try {
+    S.settings = await api.patchSettings({ reward });
+    unlocked = false;
+    timerDone = false;
+    render();
+    toast(reward ? 'Mode récompense activé' : 'Mode récompense désactivé');
+  } catch (err) {
+    e.target.checked = !reward;
+    failed(err);
+  }
+});
+
+$('focus-bridge').addEventListener('change', async (e) => {
+  const focusBridge = e.target.checked;
+  try {
+    S.settings = await api.patchSettings({ focusBridge });
+    unlocked = false;
+    await refreshReward();
+    render();
+    const lock = rewardLock(S.settings, S.reward, false);
+    toast(!focusBridge ? 'Le minuteur de la page débloque le fil' : lock.mode === 'focus' ? 'App Focus débloque le fil' : 'App Focus indisponible ici : le minuteur de la page reste');
+  } catch (err) {
+    e.target.checked = !focusBridge;
+    failed(err);
+  }
+});
+
+$('dg-freq').addEventListener('change', async (e) => {
+  const digestFrequency = e.target.value;
+  try {
+    S.settings = await api.patchSettings({ digestFrequency });
+    S.digest = await api.digest();
+    render();
+    toast(digestFrequency === 'off' ? 'Digest désactivé' : digestFrequency === 'daily' ? 'Un digest chaque jour' : 'Un digest chaque lundi');
+  } catch (err) {
+    e.target.value = S.settings.digestFrequency || 'weekly';
+    failed(err);
+  }
+});
+
+window.addEventListener('online', load);
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {
+    /* no service worker (an http page that is not localhost): the app still works online */
+  });
+}
+
+load();
