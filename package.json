@@ -35,9 +35,9 @@
     "@hub/web-kit": "file:vendor/hub-web-kit",
     "@simplewebauthn/server": "^14.1.0",
     "fast-xml-parser": "^5.12.1",
-    "hono": "^4.13.23",
+    "hono": "^4.13.26",
     "mqtt": "5.17.0",
-    "node-html-parser": "9.0.7"
+    "node-html-parser": "9.0.23"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
