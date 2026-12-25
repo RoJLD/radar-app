@@ -1,6 +1,6 @@
 # Radar
 
-One feed for everything you follow: series, anime, films, YouTube channels, venues and news topics, sorted by priority and summed up in a digest. An installable web app, in French.
+One feed for everything you follow: series, anime, films, YouTube channels, venues and news topics, sorted by priority and summed up in a digest. A page without a feed can be followed too: Radar says what was added to it or removed. An installable web app, in French.
 
 ## Run it
 
@@ -38,6 +38,12 @@ Optional. Set these variables in the environment that starts the server, never i
 | `RADAR_MAIL_ACCOUNT` | with passkey accounts only: the id of the account whose reports are sent |
 
 Gmail gives a password for applications once the account has two-step verification. Then choose « L'envoyer par e-mail » in a follow's sources, and try it from the Rapports tab.
+
+### A company, a right or a grant
+
+In the Suivis tab, « Suivre une entreprise, un droit ou une aide » asks for a name and adds the news of the last month, sorted by relevance. The search goes to Google News, with the name you typed. The pages you give are watched for their changes. Job offers are not collected.
+
+The limits written on watched pages (« dépôt avant le 30 juin 2027 ») appear above the feed, with the line that says them. They are read by rules, in French: check the page before you rely on one.
 
 ### Your own algorithm
 

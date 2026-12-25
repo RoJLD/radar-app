@@ -2,6 +2,7 @@
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { setupRecipes } from './recipes.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
@@ -621,6 +622,7 @@ async function load() {
   await loadSharing();
   renderPush();
   render();
+  recipes.refresh();
 }
 
 async function signedIn(promise, done) {
@@ -1296,6 +1298,17 @@ $('dg-freq').addEventListener('change', async (e) => {
     e.target.value = S.settings.digestFrequency || 'weekly';
     failed(err);
   }
+});
+
+const recipes = setupRecipes({
+  api,
+  toast,
+  failed,
+  added(follows) {
+    const ids = new Set(follows.map((f) => f.id));
+    S.follows = [...follows, ...S.follows.filter((f) => !ids.has(f.id))];
+    render();
+  },
 });
 
 window.addEventListener('online', load);
