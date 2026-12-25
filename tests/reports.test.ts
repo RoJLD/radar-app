@@ -16,7 +16,7 @@ import { reportEvery, reportLine, reported } from "../web/logic.js";
 
 const item = (id: string, title: string, more: Partial<Item & { summary: string }> = {}) => ({
   id, followId: "f", source: "rss", externalId: id, title, detail: "Journal", url: `https://x.example/${id}`, audioUrl: null, publishedAt: "2026-12-10T08:00:00.000Z",
-  priority: "later" as const, score: 5, seen: false, createdAt: "2026-12-10T09:00:00.000Z", summary: "", ...more,
+  priority: "later" as const, score: 5, feedback: null, savedAt: null, seen: false, createdAt: "2026-12-10T09:00:00.000Z", summary: "", ...more,
 });
 
 describe("a report's period", () => {
@@ -103,7 +103,7 @@ async function world() {
   const [store, sources, reports] = [new Store(db, now), new SourceStore(db, now), new ReportStore(db, now)];
   await store.ensureUser(ALICE, "Alice");
   await store.ensureUser(BOB, "Bob");
-  const follow = await store.createFollow(ALICE, { name: "Teams", category: "theme", kind: null, progress: null, report: { every: "monthly", email: false, notify: false } });
+  const follow = await store.createFollow(ALICE, { name: "Teams", category: "theme", kind: null, progress: null, report: { every: "monthly", email: false, notify: false, summary: false } });
   const app = (userId: string) => createRadar({ db, auth: { mode: "local", userId }, store, sources, reports });
   return { db, store, sources, reports, follow, app, at: (iso: string) => (t = Date.parse(iso)) };
 }

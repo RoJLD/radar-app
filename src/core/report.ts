@@ -14,6 +14,8 @@ export interface ReportSettings {
   email: boolean;
   /** A notification on the user's devices when it is ready. */
   notify: boolean;
+  /** Opened by a few lines an AI writes, when the host has one (core/report-summary.ts). */
+  summary: boolean;
 }
 
 export interface ReportEntry {
@@ -39,6 +41,10 @@ export interface ReportContent {
   /** The topics in more titles than the period before. */
   rising: { word: string; count: number; before: number }[];
   silent: { name: string; why: string }[];
+  /** A source to discover for this follow, when one waits. */
+  discovery?: { title: string; url: string | null; why: string };
+  /** An AI's few lines, when asked. */
+  summary?: string;
 }
 
 export interface Report extends Period {
@@ -66,12 +72,13 @@ const DAY_MS = 86_400_000;
 
 export function parseReportSettings(v: unknown): ReportSettings | null {
   if (v === undefined || v === null) return null;
-  if (typeof v !== "object" || Array.isArray(v)) throw new InputError("report", "report must be an object {every, email, notify}");
-  const { every, email = false, notify = false } = v as Record<string, unknown>;
+  if (typeof v !== "object" || Array.isArray(v)) throw new InputError("report", "report must be an object {every, email, notify, summary}");
+  const { every, email = false, notify = false, summary = false } = v as Record<string, unknown>;
   if (!REPORT_FREQUENCIES.includes(every as ReportFrequency)) throw new InputError("report.every", `report.every must be one of ${REPORT_FREQUENCIES.join(", ")}`);
   if (typeof email !== "boolean") throw new InputError("report.email", "report.email must be a boolean");
   if (typeof notify !== "boolean") throw new InputError("report.notify", "report.notify must be a boolean");
-  return { every: every as ReportFrequency, email, notify };
+  if (typeof summary !== "boolean") throw new InputError("report.summary", "report.summary must be a boolean");
+  return { every: every as ReportFrequency, email, notify, summary };
 }
 
 /** The week (from Monday) or the month under way at `now`, `back` periods earlier, in the zone's calendar. */
@@ -117,8 +124,11 @@ const toEntry = (i: Item & { summary: string }): ReportEntry => ({
   score: i.score,
 });
 
+/** What ranks an item in a report: its relevance, and what the user said of it. */
+const rankOf = (i: Item): number => (i.score ?? 0) + (i.feedback === "useful" || i.savedAt ? 3 : 0);
+
 /** A keyword as the titles write it (« coopérati » gives « coopération »), its most frequent form. */
-function wordIn(keyword: string, titles: string[]): string {
+export function wordIn(keyword: string, titles: string[]): string {
   const forms = new Map<string, number>();
   for (const title of titles) {
     const t = title.normalize("NFC").toLowerCase();
@@ -146,8 +156,9 @@ export function buildReport({
   topics: readonly string[];
   silent: ReportContent["silent"];
 }): ReportContent {
-  const ranked = [...items].sort(
-    (a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || (b.score ?? 0) - (a.score ?? 0) || dateOf(b).localeCompare(dateOf(a)),
+  // « pas pour moi » leaves the report
+  const ranked = items.filter((i) => i.feedback !== "not").sort(
+    (a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || rankOf(b) - rankOf(a) || dateOf(b).localeCompare(dateOf(a)),
   );
   const favourite = ranked[0] ?? null;
   const perPublisher = new Map<string, number>();
@@ -172,7 +183,7 @@ export function buildReport({
     .map((t) => ({ word: wordIn(t.topic, items.map((i) => i.title)), count: t.count, before: t.before }));
   return {
     name,
-    found: items.length,
+    found: ranked.length,
     favourite: favourite && toEntry(favourite),
     podcasts: pick(rest.filter((i) => i.audioUrl)),
     articles: pick(rest.filter((i) => !i.audioUrl)),

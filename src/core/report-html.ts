@@ -41,13 +41,16 @@ h1{font-size:28px;line-height:1.2;margin:0 0 4px}h2{font-size:18px;margin:28px 0
 p{margin:0}a{color:#0a4fd6}ul{margin:0;padding-left:20px}ul.e{list-style:none;padding:0}ul.e li{padding:10px 0;border-top:1px solid #dfe3ea;break-inside:avoid}
 .m{color:#5b6472;font-size:14px}.t{font-weight:600}.s{font-size:15px;margin-top:4px}
 .fav{background:#f3f5f9;border-radius:12px;padding:16px 18px;break-inside:avoid}.fav .t{font-size:19px;line-height:1.3}
+.ai{margin-top:18px;font-size:17px}
 @media print{body{padding:0;max-width:none;font-size:11pt}}
 </style></head><body>
 <h1>${esc(reportTitle(r))}</h1>
 <p class="m">${plural(c.found, "contenu retenu", "contenus retenus")}${r.final ? "" : ` · période en cours, au ${day(r.createdAt)}`}</p>
+${c.summary ? `<p class="ai">${esc(c.summary)}</p><p class="m">Synthèse écrite par une IA à partir des titres et des extraits.</p>` : ""}
 ${c.favourite ? `<h2>Le coup de cœur</h2><div class="fav">${entry(c.favourite)}</div>` : "<h2>Rien de nouveau</h2><p>Aucun contenu n’a passé le tri sur cette période.</p>"}
 ${section("Podcasts", c.podcasts)}${section("Articles", c.articles)}
 ${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
+${c.discovery ? `<h2>Une source à découvrir</h2><p class="t">${c.discovery.url ? `<a href="${esc(c.discovery.url)}">${esc(c.discovery.title)}</a>` : esc(c.discovery.title)}</p><p class="m">${esc(c.discovery.why)}</p>` : ""}
 ${silent ? `<h2>Les sources muettes</h2><ul>${silent}</ul>` : ""}
 </body></html>`;
 }
@@ -60,6 +63,7 @@ export function reportText(r: Report): string {
   const more = (title: string, list: ReportEntry[]) => (list.length ? [`${title}\n${list.slice(0, 3).map((e) => `- ${line(e)}`).join("\n")}`] : []);
   return [
     reportTitle(r),
+    ...(c.summary ? [c.summary] : []),
     `Coup de cœur : ${line(c.favourite)}`,
     ...more("À écouter", c.podcasts),
     ...more("À lire", c.articles),

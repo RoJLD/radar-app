@@ -1,5 +1,6 @@
 // Radar's data model (SPEC.md §4), shared by the API, the ingestor and the page. No runtime dependency.
 import { parseRelevance, type Relevance } from "./relevance.ts";
+import { parseAlgorithm, type Algorithm } from "./algorithm.ts";
 import { parseReportSettings, type ReportSettings } from "./report.ts";
 
 export const CATEGORIES = ["oeuvre", "personne", "lieu", "theme"] as const;
@@ -45,6 +46,9 @@ export interface Follow {
   createdAt: string;
 }
 
+export const FEEDBACKS = ["useful", "not"] as const;
+export type Feedback = (typeof FEEDBACKS)[number];
+
 export interface Item {
   id: string;
   followId: string;
@@ -59,6 +63,10 @@ export interface Item {
   priority: Priority;
   /** Its relevance when it was kept; null when its follow does not sort by relevance. */
   score: number | null;
+  /** What the user said of it, on their click. */
+  feedback: Feedback | null;
+  /** When they kept it in their library; null: not kept. */
+  savedAt: string | null;
   seen: boolean;
   createdAt: string;
 }
@@ -69,9 +77,13 @@ export interface Settings {
   digestFrequency: DigestFrequency;
   /** the reward mode unlocked by App Focus's completed sessions (the hub's bus) rather than the page's own timer */
   focusBridge: boolean;
+  /** Their feed's algorithm; null: never set. */
+  algorithm: Algorithm | null;
+  /** Looks for things to follow, from what they follow (core/suggest.ts); off until they ask. */
+  discover: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { filter: "all", reward: false, digestFrequency: "weekly", focusBridge: false };
+export const DEFAULT_SETTINGS: Settings = { filter: "all", reward: false, digestFrequency: "weekly", focusBridge: false, algorithm: null, discover: false };
 
 /** A refusal of the input, with the field it is about: the API answers it as HTTP 400. */
 export class InputError extends Error {
@@ -171,6 +183,31 @@ export function parseFollowPatch(body: unknown): FollowPatch {
   return patch;
 }
 
+export interface ItemPatch {
+  seen?: boolean;
+  feedback?: Feedback | null;
+  saved?: boolean;
+}
+
+/** What the user does of an item: seen, useful or not, kept. Saying something of it makes it seen. */
+export function parseItemPatch(body: unknown): ItemPatch {
+  const b = isObject(body) ? body : {};
+  const patch: ItemPatch = {};
+  if ("feedback" in b) {
+    if (b.feedback !== null && !FEEDBACKS.includes(b.feedback as Feedback)) throw new InputError("feedback", `feedback must be null or one of ${FEEDBACKS.join(", ")}`);
+    patch.feedback = b.feedback as Feedback | null;
+  }
+  if ("saved" in b) {
+    if (typeof b.saved !== "boolean") throw new InputError("saved", "saved must be a boolean");
+    patch.saved = b.saved;
+  }
+  if ("seen" in b || !Object.keys(patch).length) {
+    if (typeof b.seen !== "boolean") throw new InputError("seen", "seen must be a boolean");
+    patch.seen = b.seen;
+  } else if (patch.feedback || patch.saved) patch.seen = true;
+  return patch;
+}
+
 export function parseSettingsPatch(body: unknown): Partial<Settings> {
   if (!isObject(body)) throw new InputError("body", "the body must be a JSON object");
   const patch: Partial<Settings> = {};
@@ -192,6 +229,11 @@ export function parseSettingsPatch(body: unknown): Partial<Settings> {
     if (typeof body.focusBridge !== "boolean") throw new InputError("focusBridge", "focusBridge must be a boolean");
     patch.focusBridge = body.focusBridge;
   }
-  if (!Object.keys(patch).length) throw new InputError("body", "nothing to change: filter, reward, digestFrequency or focusBridge");
+  if ("algorithm" in body) patch.algorithm = parseAlgorithm(body.algorithm);
+  if ("discover" in body) {
+    if (typeof body.discover !== "boolean") throw new InputError("discover", "discover must be a boolean");
+    patch.discover = body.discover;
+  }
+  if (!Object.keys(patch).length) throw new InputError("body", "nothing to change: filter, reward, digestFrequency, focusBridge, algorithm or discover");
   return patch;
 }

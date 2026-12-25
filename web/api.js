@@ -110,6 +110,9 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     mail: () => call('GET', '/api/mail'),
     testMail: () => call('POST', '/api/mail/test', {}, 45000),
     reportPage: (id, download = false) => `/api/reports/${encodeURIComponent(id)}/page${download ? '?download' : ''}`,
+    /** What Radar proposes to follow; action: follow, watchlist, dismiss or restore. */
+    suggestions: () => call('GET', '/api/suggestions'),
+    answerSuggestion: (id, action) => call('POST', `/api/suggestions/${encodeURIComponent(id)}`, { action }),
     /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
     packs: () => call('GET', '/api/packs'),
     addPack: (id) => call('POST', `/api/packs/${encodeURIComponent(id)}`, {}),
@@ -118,6 +121,10 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     followLinks: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/links`),
     patchFollow: (id, patch) => call('PATCH', `/api/follows/${encodeURIComponent(id)}`, patch),
     deleteFollow: (id) => call('DELETE', `/api/follows/${encodeURIComponent(id)}`),
+    /** What the user says of an item: {feedback: 'useful'|'not'|null, saved}; and all of it forgotten. */
+    rate: (id, patch) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, patch),
+    forgetFeedback: () => call('DELETE', '/api/feedback'),
+    ai: () => call('GET', '/api/ai'),
     setSeen: (id, seen) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, { seen }),
     patchSettings: (patch) => call('PATCH', '/api/settings', patch),
     /** The reward mode: {reward, focusBridge, bridge: {available, connected, why}, unlocked, until, session} (SPEC §5.5). */

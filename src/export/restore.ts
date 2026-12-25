@@ -10,7 +10,7 @@
 //   store has unseen is marked seen. A second restore of the same files plans nothing.
 //
 // Portable (no node:fs): the CLI reads a folder, `readGithubExport` reads the repo through the export's client.
-import { CATEGORIES, FOLLOW_STATUSES, InputError, parseLink, parseProgress, type Category, type FollowStatus, type Progress } from "../core/model.ts";
+import { CATEGORIES, FEEDBACKS, FOLLOW_STATUSES, InputError, parseLink, parseProgress, type Category, type Feedback, type FollowStatus, type Progress } from "../core/model.ts";
 import { parseRelevance, type Relevance } from "../core/relevance.ts";
 import { parseReportSettings, type ReportSettings } from "../core/report.ts";
 import type { SqlDb, Statement } from "@hub/web-kit/store";
@@ -51,6 +51,9 @@ export interface ExportedSeen {
   url: string | null;
   publishedAt: string | null;
   createdAt: string;
+  feedback: Feedback | null;
+  savedAt: string | null;
+  audioUrl: string | null;
 }
 
 export interface ExportData {
@@ -140,6 +143,8 @@ export function parseExport(followsText: string, historyText: string): ExportDat
   });
   const seen = document(HISTORY_FILE, historyText, "seen").map((raw, i): ExportedSeen => {
     const s = fields(HISTORY_FILE, `seen[${i}]`, raw);
+    const feedback = (s.o.feedback ?? null) as Feedback | null;
+    if (feedback && !FEEDBACKS.includes(feedback)) s.bad("feedback", `must be one of ${FEEDBACKS.join(", ")}`);
     return {
       id: s.str("id", 200),
       followId: s.str("followId", 200),
@@ -150,6 +155,9 @@ export function parseExport(followsText: string, historyText: string): ExportDat
       url: s.optional("url"),
       publishedAt: s.optional("publishedAt", 40),
       createdAt: s.str("createdAt", 40),
+      feedback,
+      savedAt: s.optional("savedAt", 40),
+      audioUrl: s.optional("audioUrl"),
     };
   });
   return { follows, seen };
@@ -340,8 +348,8 @@ export async function planRestore(
   }
 
   // the seen history, by the store's own key
-  const items = await db.all<{ id: string; follow_id: string; source: string; external_id: string; seen: number }>(
-    "SELECT id, follow_id, source, external_id, seen FROM items WHERE user_id = ?",
+  const items = await db.all<{ id: string; follow_id: string; source: string; external_id: string; seen: number; feedback: string | null; saved_at: string | null }>(
+    "SELECT id, follow_id, source, external_id, seen, feedback, saved_at FROM items WHERE user_id = ?",
     [userId],
   );
   const known = new Map(items.map((i) => [itemKey(i.follow_id, i.source, i.external_id), i]));
@@ -356,6 +364,10 @@ export async function planRestore(
     if (planned.has(key)) continue;
     planned.add(key);
     const have = known.get(key);
+    // what the store does not say is filled from the export
+    if (have && ((s.feedback && !have.feedback) || (s.savedAt && !have.saved_at))) {
+      plan.statements.push({ sql: "UPDATE items SET feedback = COALESCE(feedback, ?), saved_at = COALESCE(saved_at, ?) WHERE user_id = ? AND id = ?", params: [s.feedback, s.savedAt, userId, have.id] });
+    }
     if (have?.seen === 1) plan.seen.kept++;
     else if (have) {
       plan.seen.marked++;
@@ -366,9 +378,9 @@ export async function planRestore(
       plan.seen.added++;
       plan.statements.push({
         sql: `INSERT OR IGNORE INTO items
-                (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, published_at, priority, seen, created_at)
-              VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'later', 1, ?)`,
-        params: [id, userId, followId, s.source, s.externalId, s.title, s.detail, s.url, s.publishedAt, s.createdAt],
+                (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, audio_url, published_at, priority, seen, feedback, saved_at, created_at)
+              VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'later', 1, ?, ?, ?)`,
+        params: [id, userId, followId, s.source, s.externalId, s.title, s.detail, s.url, s.audioUrl, s.publishedAt, s.feedback, s.savedAt, s.createdAt],
       });
     }
   }

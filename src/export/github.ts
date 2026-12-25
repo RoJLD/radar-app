@@ -128,6 +128,10 @@ export function exportFiles({ follows, items }: ExportInput): ExportFiles {
     url: i.url,
     publishedAt: i.publishedAt,
     createdAt: i.createdAt,
+    // optional in the format: what the user said of it, and when they kept it
+    ...(i.feedback && { feedback: i.feedback }),
+    ...(i.savedAt && { savedAt: i.savedAt }),
+    ...(i.audioUrl && { audioUrl: i.audioUrl }),
   }));
   const counts: ExportCounts = {
     follows: follows.length,

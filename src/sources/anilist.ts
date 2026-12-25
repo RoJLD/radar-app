@@ -59,6 +59,29 @@ export function streamingLinksOf(data: LinksAnswer): LinkOffer[] {
   return out.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i).map((x) => x.o);
 }
 
+/** What AniList's members recommend beside an anime, the most recommended first. */
+const RECOMMENDATIONS_QUERY = `query ($id: Int, $n: Int) {
+  Media(id: $id, type: ANIME) { id recommendations(sort: RATING_DESC, perPage: $n) { nodes { rating mediaRecommendation { id type isAdult format seasonYear episodes title { romaji english } } } } }
+}`;
+const RECOMMENDATIONS = 8;
+
+interface RecommendationsAnswer {
+  Media: {
+    id: number;
+    recommendations: { nodes: ({ rating: number | null; mediaRecommendation: { id: number; type: string | null; isAdult: boolean | null; format: string | null; seasonYear: number | null; episodes: number | null; title: Title } | null } | null)[] | null } | null;
+  } | null;
+}
+
+export async function recommendationsOf(id: number, fetchFn: typeof fetch): Promise<{ url: string; title: string; detail: string; rating: number }[]> {
+  const data = await ask<RecommendationsAnswer>(fetchFn, RECOMMENDATIONS_QUERY, { id, n: RECOMMENDATIONS });
+  if (!data.Media) throw new SourceError("AniList knows no such anime");
+  return (data.Media.recommendations?.nodes ?? []).flatMap((n) => {
+    const m = n?.mediaRecommendation;
+    if (!m || m.type !== "ANIME" || m.isAdult || !n.rating || n.rating < 1 || !titleOf(m.title)) return [];
+    return [{ url: animeUrl(m.id), title: titleOf(m.title), detail: detailOf(m), rating: n.rating }];
+  });
+}
+
 interface Title {
   romaji?: string | null;
   english?: string | null;
@@ -92,6 +115,9 @@ interface Cursor {
 
 const titleOf = (t: Title): string => t.english || t.romaji || "";
 const animeUrl = (id: number | string) => `https://anilist.co/anime/${id}`;
+
+const detailOf = (m: { format: string | null; seasonYear: number | null; episodes: number | null }): string =>
+  [m.format, m.seasonYear, m.episodes ? `${m.episodes} épisode${m.episodes > 1 ? "s" : ""}` : null].filter(Boolean).join(" · ");
 
 /** The AniList id of a reference: a number, or an anilist.co/anime/<id> address. */
 export function anilistId(ref: string): number {
@@ -182,7 +208,7 @@ export const anilist: Adapter = {
     return data.Page.media.map((m): SearchHit => ({
       ref: animeUrl(m.id),
       title: titleOf(m.title),
-      detail: [m.format, m.seasonYear, m.episodes ? `${m.episodes} épisode${m.episodes > 1 ? "s" : ""}` : null].filter(Boolean).join(" · "),
+      detail: detailOf(m),
       url: m.siteUrl || animeUrl(m.id),
     }));
   },

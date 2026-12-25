@@ -103,7 +103,7 @@ async function world(email = true) {
   const store = new Store(db, now);
   const reports = new ReportStore(db, now);
   await store.ensureUser(ALICE, "Alice");
-  const follow = await store.createFollow(ALICE, { name: "Teams", category: "theme", kind: null, progress: null, report: { every: "monthly", email, notify: true } });
+  const follow = await store.createFollow(ALICE, { name: "Teams", category: "theme", kind: null, progress: null, report: { every: "monthly", email, notify: true, summary: false } });
   await store.addItem(ALICE, { followId: follow.id, source: "rss", externalId: "1", title: "Un titre", priority: "later", publishedAt: "2026-12-12T00:00:00.000Z" });
   t = Date.parse("2027-01-01T06:00:00Z");
   return { reports, follow, hours: (h: number) => (t += h * 3_600_000) };

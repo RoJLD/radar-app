@@ -84,7 +84,7 @@ describe("items", () => {
 describe("settings", () => {
   it("default, then keep each user's own", async () => {
     const s = await memoryStore();
-    expect(await s.getSettings(ALICE)).toEqual({ filter: "all", reward: false, digestFrequency: "weekly", focusBridge: false });
+    expect(await s.getSettings(ALICE)).toEqual({ filter: "all", reward: false, digestFrequency: "weekly", focusBridge: false, algorithm: null, discover: false });
     await s.updateSettings(ALICE, { filter: "lieu", reward: true });
     expect(await s.getSettings(ALICE)).toMatchObject({ filter: "lieu", reward: true });
     expect((await s.getSettings(BOB)).filter).toBe("all");

@@ -14,6 +14,7 @@ import { createPush, type PushSend } from "@hub/web-kit/push";
 import { REPORT_CSP, reportHtml, reportText, reportTitle } from "../core/report-html.ts";
 import { ReportStore } from "../store/reports.ts";
 import type { Report } from "../core/report.ts";
+import { SuggestionStore } from "../store/suggestions.ts";
 import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
 import { GithubError, githubConfigFrom, publicConfig, runExport, type GithubConfig } from "../export/github.ts";
@@ -29,6 +30,7 @@ export interface RadarDeps {
   accounts?: Accounts;
   sources?: SourceStore;
   reports?: ReportStore;
+  suggestions?: SuggestionStore;
   adapters?: Record<string, Adapter>;
   /** The ingest API's token (RADAR_INGEST_TOKEN); without one, /ingest/* answers 404. */
   ingestToken?: string;
@@ -40,6 +42,8 @@ export interface RadarDeps {
   github?: GithubConfig;
   /** The reports by e-mail (src/mail/mail.ts, Node only). */
   mailer?: Mailer;
+  /** Whether the host has an AI for the reports' summaries (src/node/ai.ts). */
+  ai?: boolean;
   /** The notifications (Web Push): the server's public key and its sender; none: off. */
   push?: { publicKey: string | null; send: PushSend | null; offReason?: string };
 }
@@ -56,7 +60,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -237,6 +241,16 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
     return c.json({ follow, added }, existing ? 200 : 201);
   });
 
+  // --- what Radar proposes to follow (core/suggest.ts) ---
+  app.get("/api/suggestions", async (c) => c.json(await suggestions.list(await signedIn(c))));
+
+  app.post("/api/suggestions/:id", async (c) => {
+    const userId = await signedIn(c);
+    const { action } = await jsonBody(c);
+    if (action !== "follow" && action !== "watchlist" && action !== "dismiss" && action !== "restore") throw new InputError("action", "action must be follow, watchlist, dismiss or restore");
+    return (await suggestions.answer(userId, c.req.param("id"), action)) ? c.body(null, 204) : c.json({ error: "no such suggestion waiting" }, 404);
+  });
+
   // --- the reports (core/report.ts) ---
   app.get("/api/reports", async (c) => c.json((await reports.list(await signedIn(c))).map(withText)));
 
@@ -245,6 +259,8 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
     const report = await reports.buildNow(await signedIn(c), c.req.param("id"));
     return report ? c.json(withText(report), 201) : c.json({ error: "no such follow, or it wants no report" }, 404);
   });
+
+  app.get("/api/ai", async (c) => (await signedIn(c), c.json({ available: ai })));
 
   // The e-mails go to the address the host names: the page sees it and may ask for a trial, never change it.
   const mailState = (userId: string) => {

@@ -3,6 +3,7 @@
 import type { PushMessage, PushReport } from "@hub/web-kit/push";
 import type { Mailer } from "../core/delivery.ts";
 import { reportHtml, reportText, reportTitle } from "../core/report-html.ts";
+import type { Summarise } from "../core/report-summary.ts";
 import type { ReportStore } from "../store/reports.ts";
 
 export interface DeliverDeps {
@@ -12,14 +13,24 @@ export interface DeliverDeps {
   mayMail: (userId: string) => boolean;
   /** Null when the host has no push. */
   notify: ((userId: string, m: PushMessage) => Promise<PushReport>) | null;
+  /** The AI's opening lines; none: the host offers none. */
+  summarise?: Summarise;
   log: (line: string) => void;
 }
 
 /** Builds the reports due and delivers them; how many were built. */
-export async function buildAndDeliver({ reports, mailer, mayMail, notify, log }: DeliverDeps): Promise<number> {
+export async function buildAndDeliver({ reports, mailer, mayMail, notify, summarise, log }: DeliverDeps): Promise<number> {
   const built = await reports.buildDue();
-  for (const { userId, report, notify: wanted } of built) {
-    if (!wanted || !notify) continue;
+  for (const { userId, report, settings } of built) {
+    if (settings.summary && summarise) {
+      try {
+        const text = await summarise(userId, report.content);
+        if (text) await reports.addSummary(report, text);
+      } catch (e) {
+        log(`radar: a report's summary failed, the report goes without: ${(e as Error).message}`);
+      }
+    }
+    if (!settings.notify || !notify) continue;
     try {
       const n = report.content.found;
       await notify(userId, { title: reportTitle(report), body: n ? `Ton rapport est prêt : ${n} contenu${n > 1 ? "s" : ""} retenu${n > 1 ? "s" : ""}.` : "Rien de nouveau cette fois.", url: "/?v=rapports", tag: `report-${report.id}` });

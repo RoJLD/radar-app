@@ -9,10 +9,12 @@ import {
   type Follow,
   type FollowPatch,
   type Item,
+  type ItemPatch,
   type NewFollow,
   type Settings,
 } from "../core/model.ts";
 import type { Relevance } from "../core/relevance.ts";
+import type { Algorithm } from "../core/algorithm.ts";
 import type { ReportSettings } from "../core/report.ts";
 import { NO_BRIDGE, unlocks, unlockUntil, type BridgeStatus, type FocusSession, type RewardState } from "../core/reward.ts";
 import type { SqlDb } from "@hub/web-kit/store";
@@ -47,6 +49,8 @@ export interface ItemRow {
   published_at: string | null;
   priority: Item["priority"];
   score: number | null;
+  feedback: Item["feedback"];
+  saved_at: string | null;
   seen: number;
   created_at: string;
 }
@@ -79,6 +83,8 @@ export const toItem = (r: ItemRow): Item => ({
   publishedAt: r.published_at,
   priority: r.priority,
   score: r.score,
+  feedback: r.feedback,
+  savedAt: r.saved_at,
   seen: r.seen === 1,
   createdAt: r.created_at,
 });
@@ -281,6 +287,28 @@ export class Store {
     return r ? toItem(r) : null;
   }
 
+  /** What the user does of an item (parseItemPatch): seen, useful or not, kept. */
+  async updateItem(userId: string, id: string, p: ItemPatch): Promise<Item | null> {
+    if (p.feedback !== undefined) await this.db.run("UPDATE items SET feedback = ? WHERE user_id = ? AND id = ?", [p.feedback, userId, id]);
+    if (p.saved !== undefined) await this.db.run(`UPDATE items SET saved_at = ${p.saved ? "COALESCE(saved_at, ?)" : "?"} WHERE user_id = ? AND id = ?`, [p.saved ? this.stamp() : null, userId, id]);
+    if (p.seen !== undefined) return this.setSeen(userId, id, p.seen);
+    const r = await this.db.first<ItemRow>("SELECT * FROM items WHERE user_id = ? AND id = ?", [userId, id]);
+    return r ? toItem(r) : null;
+  }
+
+  async forgetFeedback(userId: string): Promise<void> {
+    await this.db.run("UPDATE items SET feedback = NULL WHERE user_id = ? AND feedback IS NOT NULL", [userId]);
+  }
+
+  /** The items the user kept, newest kept first, with their follow's name and what their source says of them. */
+  async library(userId: string): Promise<(Item & { follow: string; summary: string })[]> {
+    const rows = await this.db.all<ItemRow & { follow: string; summary: string }>(
+      "SELECT i.*, f.name AS follow FROM items i JOIN follows f ON f.id = i.follow_id WHERE i.user_id = ? AND i.saved_at IS NOT NULL ORDER BY i.saved_at DESC, i.rowid DESC",
+      [userId],
+    );
+    return rows.map((r) => ({ ...toItem(r), follow: r.follow, summary: r.summary }));
+  }
+
   private async progressFromSeen(userId: string, item: ItemRow): Promise<void> {
     const e = entryNumber(item.external_id);
     const follow = e && (await this.getFollow(userId, item.follow_id));
@@ -293,8 +321,8 @@ export class Store {
   // --- settings ---
 
   async getSettings(userId: string): Promise<Settings> {
-    const r = await this.db.first<{ filter: Settings["filter"]; reward: number; digest_frequency: string; focus_bridge: number }>(
-      "SELECT filter, reward, digest_frequency, focus_bridge FROM settings WHERE user_id = ?",
+    const r = await this.db.first<{ filter: Settings["filter"]; reward: number; digest_frequency: string; focus_bridge: number; algorithm: string | null; discover: number }>(
+      "SELECT filter, reward, digest_frequency, focus_bridge, algorithm, discover FROM settings WHERE user_id = ?",
       [userId],
     );
     if (!r) return { ...DEFAULT_SETTINGS };
@@ -302,16 +330,17 @@ export class Store {
     const digestFrequency = DIGEST_FREQUENCIES.includes(r.digest_frequency as DigestFrequency)
       ? (r.digest_frequency as DigestFrequency)
       : DEFAULT_SETTINGS.digestFrequency;
-    return { filter: r.filter, reward: r.reward === 1, digestFrequency, focusBridge: r.focus_bridge === 1 };
+    return { filter: r.filter, reward: r.reward === 1, digestFrequency, focusBridge: r.focus_bridge === 1, algorithm: r.algorithm ? (JSON.parse(r.algorithm) as Algorithm) : null, discover: r.discover === 1 };
   }
 
   async updateSettings(userId: string, patch: Partial<Settings>): Promise<Settings> {
     const next = { ...(await this.getSettings(userId)), ...patch };
     await this.db.run(
-      `INSERT INTO settings (user_id, filter, reward, digest_frequency, focus_bridge) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO settings (user_id, filter, reward, digest_frequency, focus_bridge, algorithm, discover) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id) DO UPDATE SET filter = excluded.filter, reward = excluded.reward,
-         digest_frequency = excluded.digest_frequency, focus_bridge = excluded.focus_bridge`,
-      [userId, next.filter, next.reward ? 1 : 0, next.digestFrequency, next.focusBridge ? 1 : 0],
+         digest_frequency = excluded.digest_frequency, focus_bridge = excluded.focus_bridge, algorithm = excluded.algorithm,
+         discover = excluded.discover`,
+      [userId, next.filter, next.reward ? 1 : 0, next.digestFrequency, next.focusBridge ? 1 : 0, next.algorithm && JSON.stringify(next.algorithm), next.discover ? 1 : 0],
     );
     return next;
   }

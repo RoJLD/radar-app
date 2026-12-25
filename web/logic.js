@@ -108,6 +108,20 @@ const EVERY = { weekly: 'chaque semaine', monthly: 'chaque mois' };
 /** The report's choice as the form shows it. */
 export const reportEvery = (f) => (f.report ? f.report.every : 'off');
 
+/** The library: the items kept, newest kept first, those whose title or source has every word asked. */
+export function libraryView(items, follows, query = '') {
+  const flat = (s) => String(s).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const words = flat(query).split(/\s+/).filter(Boolean);
+  const byId = followIndex(follows);
+  return items
+    .filter((i) => i.savedAt && byId.has(i.followId))
+    .filter((i) => {
+      const text = flat(`${i.title} ${i.detail} ${byId.get(i.followId).name}`);
+      return words.every((w) => text.includes(w));
+    })
+    .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+}
+
 /** A report in the list: its follow, its period, how much it holds. */
 export function reportLine(r) {
   const o = { timeZone: 'Europe/Paris' };

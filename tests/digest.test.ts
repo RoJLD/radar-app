@@ -53,6 +53,8 @@ describe("the digest of a period", () => {
     detail: "",
     audioUrl: null,
     score: null,
+    feedback: null,
+    savedAt: null,
     url: null,
     publishedAt: null,
     priority,

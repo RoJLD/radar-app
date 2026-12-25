@@ -65,7 +65,7 @@ describe("the API", () => {
 
   it("reads and changes the settings", async () => {
     const { call } = await testApp();
-    expect(await (await call("GET", "/api/settings")).json()).toEqual({ filter: "all", reward: false, digestFrequency: "weekly", focusBridge: false });
+    expect(await (await call("GET", "/api/settings")).json()).toEqual({ filter: "all", reward: false, digestFrequency: "weekly", focusBridge: false, algorithm: null, discover: false });
     const r = await call("PATCH", "/api/settings", undefined, { reward: true, filter: "theme" });
     expect(await r.json()).toMatchObject({ reward: true, filter: "theme" });
   });

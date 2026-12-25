@@ -3,6 +3,7 @@ import type { SqlDb } from "@hub/web-kit/store";
 import { MAIL_TRIES, mailDueAt } from "../core/delivery.ts";
 import type { Relevance } from "../core/relevance.ts";
 import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
+import type { Reason } from "../core/suggest.ts";
 import { toItem, type ItemRow } from "./store.ts";
 import type { Period } from "../core/digest.ts";
 
@@ -68,17 +69,25 @@ export class ReportStore {
   }
 
   /** Builds every user's reports whose period ended and that are not built yet; those built. */
-  async buildDue(): Promise<{ userId: string; report: Report; notify: boolean }[]> {
+  async buildDue(): Promise<{ userId: string; report: Report; settings: ReportSettings }[]> {
     const now = this.now();
-    const built: { userId: string; report: Report; notify: boolean }[] = [];
+    const built: { userId: string; report: Report; settings: ReportSettings }[] = [];
     for (const f of await this.db.all<FollowRow>(`${FOLLOW} WHERE report IS NOT NULL AND status = 'active'`)) {
-      const { every, notify } = JSON.parse(f.report) as ReportSettings;
+      const settings = JSON.parse(f.report) as ReportSettings;
+      const { every } = settings;
       const last = reportPeriod(now, every, 1);
       if (f.created_at >= last.end || now.getTime() < Date.parse(last.end) + REPORT_DELAY_MS) continue;
       const done = await this.db.first("SELECT id FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, last.start]);
-      if (!done) built.push({ userId: f.user_id, report: await this.build(f, 1), notify });
+      if (!done) built.push({ userId: f.user_id, report: await this.build(f, 1), settings });
     }
     return built;
+  }
+
+  /** Adds the AI's lines to a report. */
+  async addSummary(r: Report, summary: string): Promise<Report> {
+    const content = { ...r.content, summary };
+    await this.db.run("UPDATE reports SET content = ? WHERE id = ?", [JSON.stringify(content), r.id]);
+    return { ...r, content };
   }
 
   /** The final reports to send by e-mail now: not sent yet, and their next try due. */
@@ -112,6 +121,13 @@ export class ReportStore {
       topics: f.relevance ? (JSON.parse(f.relevance) as Relevance).topics : [],
       silent: await this.silent(f.id, now),
     });
+    const waiting = await this.db.all<{ title: string; url: string | null; reasons: string }>("SELECT title, url, reasons FROM suggestions WHERE user_id = ? AND kind = 'feed' AND state = 'new' ORDER BY created_at DESC", [f.user_id]);
+    for (const s of waiting) {
+      const reason = (JSON.parse(s.reasons) as Reason[]).find((r) => r.followId === f.id);
+      if (!reason) continue;
+      content.discovery = { title: s.title, url: s.url, why: reason.why[0]! };
+      break;
+    }
     const id = this.newId();
     // the running period's report is replaced each time, and at last by the final one
     await this.db.run(
