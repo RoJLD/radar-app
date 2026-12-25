@@ -9,6 +9,9 @@ import { priorityOf } from "../core/priority.ts";
 import { ENTRY_KINDS, type EntryKind, type Upcoming } from "../core/sources.ts";
 import type { SourceStore } from "../store/sources.ts";
 
+/** A cursor may hold a watched page's text (sources/page.ts: 60 000 characters, more once written as JSON). */
+export const MAX_CURSOR = 200_000;
+
 const str = (v: unknown, field: string, max: number, optional = false): string | null => {
   if (optional && (v === undefined || v === null || v === "")) return null;
   if (typeof v !== "string" || !v || v.length > max) throw new InputError(field, `${field} must be a string of 1 to ${max} characters`);
@@ -54,7 +57,7 @@ export function parseReport(body: unknown): Report {
     ...(upcoming && { upcoming }),
     ...(name && { name }),
     sourceId: str(b.sourceId, "sourceId", 100)!,
-    cursor: str(b.cursor, "cursor", 2000, true),
+    cursor: str(b.cursor, "cursor", MAX_CURSOR, true),
     error: str(b.error, "error", 1000, true),
     entries: b.entries.map((e: Record<string, unknown>, i: number) => {
       const kind = kindOf(e?.kind, `entries[${i}].kind`);

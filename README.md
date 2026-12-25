@@ -1,6 +1,6 @@
 # Radar
 
-One feed for everything you follow: series, anime, films, YouTube channels, venues and news topics, sorted by priority and summed up in a digest. An installable web app, in French.
+One feed for everything you follow: series, anime, films, YouTube channels, venues and news topics, sorted by priority and summed up in a digest. A page without a feed can be followed too: Radar says what was added to it or removed. An installable web app, in French.
 
 ## Run it
 
