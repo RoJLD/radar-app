@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "kind": "hubui.look/v1",
+  "id": "radar",
+  "name": "Radar",
+  "palettes": [{ "id": "nuit", "name": "Nuit et ambre" }]
+}

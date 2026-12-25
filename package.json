@@ -33,7 +33,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@hub/web-kit": "file:vendor/hub-web-kit",
-    "@simplewebauthn/server": "^14.1.0",
+    "@simplewebauthn/server": "^14.2.1",
     "fast-xml-parser": "^5.12.1",
     "hono": "^4.13.26",
     "mqtt": "5.17.0",

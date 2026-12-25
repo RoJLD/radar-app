@@ -1,8 +1,8 @@
 {
   "name": "@hub/web-kit",
-  "version": "0.7.0",
+  "version": "0.29.1",
   "private": true,
-  "description": "The hub kit's shared web code: the store (SqlDb over SQLite and D1, migrations, an atomic batch), the server (the Node server's guards and static files, the Workers entry), the AI entry (POST /api/ai/sample, the artifact's sample contract, the Claude API and claude -p runners, a daily cap, a JSON shape check), the page's offline outbox, the devkit's backlog route (GET /api/hub/dev, the brain's reads on 127.0.0.1), Web Push (the devices' subscriptions, the routes, the sender on node:crypto, the VAPID keys, the page's helper) the sign-in routes' rate limit (per client, loopback-aware) and the ingest contract (a runner over a sink of due sources, the ingest API behind a token, its HTTP sink). Copied read-only into each app's vendor/hub-web-kit by hub.ps1 kit-update (ADR-017, ADR-027, ADR-028, ADR-032, ADR-038, ADR-043, ADR-046).",
+  "description": "The hub kit's shared web code: the store (SqlDb over SQLite and D1, migrations, an atomic batch), the server (the Node server's guards and static files, the Workers entry), the AI entry (POST /api/ai/sample, the artifact's sample contract, the Claude API and claude -p runners, a daily cap, a JSON shape check), the page's offline outbox and its last reads, the devkit's backlog route (GET /api/hub/dev, the brain's reads on 127.0.0.1), Web Push (the devices' subscriptions, the routes, the sender on node:crypto, the VAPID keys, the page's helper) the sign-in routes' rate limit (per client, loopback-aware) the ingest contract (a runner over a sink of due sources, the ingest API behind a token, its HTTP sink) and the artifact faces' fixture and masking (a fixture recorded from the app's API and replayed read-only by the page, the masking and leak check of a face) and the outbox's state for the kit's status chip (status, subscribe) and the app's own switch to stay on (/api/hub/keep, through hub.ps1 keep, on this PC only) and the switch between hubs (/api/hub/hubs, the list and its states, and /api/hub/open, the way back to Hub d'apps through hub.ps1 open) and whose writes the outbox holds (each write's author, a sign-out that sends, keeps or drops them, never one sent in another person's session) and Lieux, the places the apps share (lieux/v1: its check, its geometry, its 3D view with the app's three.js, plain or dressed with floors, walls and furniture, Maison there and back) and the sign-in by passkey (accounts, sessions listed and closed one by one, a trace of sign-ins and refusals, the page's helper) and a common account as one more way into it (joined and left by each person) and the access to a space (memberships with their roles, links stored hashed with an end, the guard, a family of apps) and the setting that opens an app to other people while it runs (this computer alone, a private network, the internet, by invitation) and an app that lives without the hub, its kit committed or not, and links to it (open, stop, copy, update with a way back, link, unlink) and the refusal of a write another site's page sent and a request's largest size, the visitor's address and HTTPS only and the other ways to tell someone (ntfy, Telegram, a mail, each asked for and proven) and the owner's choice of an AI provider. Copied read-only into each app's vendor/hub-web-kit by hub.ps1 kit-update (ADR-017, ADR-027, ADR-028, ADR-032, ADR-038, ADR-043, ADR-046, ADR-059, ADR-084, ADR-2026-12-16-keep-on-switch, ADR-2026-12-20-hubs-way-back, ADR-2026-12-24-outbox-owner, ADR-2026-12-25-lieux-place-format, ADR-2026-12-25-lieux-dressed-view, ADR-2026-12-25-kit-access-piece, ADR-2026-12-25-kit-alone, ADR-2026-12-25-kit-writes-same-site, ADR-2026-12-25-kit-alone-installed, ADR-2026-12-25-kit-common-account, ADR-2026-12-25-kit-opening-setting, ADR-2026-12-25-kit-small-guards, ADR-2026-12-25-kit-alerts-and-ai-choice, ADR-2026-12-25-kit-sessions-and-trace).",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -19,36 +19,85 @@
     "./server/node": "./src/server/node.ts",
     "./server/worker": "./src/server/worker.ts",
     "./server/limit": "./src/server/limit.ts",
+    "./server/writes": "./src/server/writes.ts",
+    "./server/body": "./src/server/body.ts",
+    "./accounts": "./src/accounts/index.ts",
+    "./accounts/common": "./src/accounts/common.ts",
+    "./access": "./src/access/index.ts",
+    "./access/family": "./src/access/family.ts",
     "./ai": "./src/ai/index.ts",
     "./ai/node": "./src/ai/node.ts",
     "./ingest": "./src/ingest/index.ts",
     "./dev/node": "./src/dev/node.ts",
+    "./hub/node": "./src/hub/node.ts",
+    "./hub/switch": "./src/hub/switch.ts",
+    "./opening": "./src/opening/index.ts",
+    "./client/opening": "./src/client/opening.js",
+    "./alone": "./src/alone/index.ts",
+    "./alone/private": "./src/alone/private.ts",
     "./testing": "./src/testing.ts",
     "./client/outbox": "./src/client/outbox.js",
+    "./client/reads": "./src/client/reads.js",
     "./push": "./src/push/index.ts",
     "./push/node": "./src/push/node.ts",
-    "./client/push": "./src/client/push.js"
+    "./client/push": "./src/client/push.js",
+    "./alerts": "./src/alerts/index.ts",
+    "./alerts/node": "./src/alerts/node.ts",
+    "./secrets/node": "./src/secrets/node.ts",
+    "./client/alerts": "./src/client/alerts.js",
+    "./client/ai-choice": "./src/client/ai-choice.js",
+    "./client/passkey": "./src/client/passkey.js",
+    "./client/account": "./src/client/account.js",
+    "./client/common-account": "./src/client/common-account.js",
+    "./client/fixture": "./src/client/fixture.js",
+    "./client/hubs": "./src/client/hubs.js",
+    "./client/lieux": "./src/client/lieux.js",
+    "./client/lieux-dress": "./src/client/lieux-dress.js",
+    "./client/lieux-matter": "./src/client/lieux-matter.js",
+    "./client/lieux-objects": "./src/client/lieux-objects.js",
+    "./client/lieux-polygon": "./src/client/lieux-polygon.js",
+    "./client/lieux-stage": "./src/client/lieux-stage.js",
+    "./client/lieux-sun": "./src/client/lieux-sun.js",
+    "./client/lieux-things": "./src/client/lieux-things.js",
+    "./client/lieux-view": "./src/client/lieux-view.js",
+    "./face": "./src/face/mask.js"
   },
   "scripts": {
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.app.json",
+    "trial": "node --no-warnings trial/start.ts"
   },
   "peerDependencies": {
     "@hono/node-server": "^2.1.11",
-    "hono": "^4.13.23"
+    "@simplewebauthn/server": "^14.2.1",
+    "hono": "^4.13.23",
+    "oauth4webapi": "^3.8.9"
   },
   "peerDependenciesMeta": {
     "@hono/node-server": {
+      "optional": true
+    },
+    "@simplewebauthn/server": {
+      "optional": true
+    },
+    "oauth4webapi": {
       "optional": true
     }
   },
   "devDependencies": {
     "@hono/node-server": "^2.1.11",
+    "@simplewebauthn/server": "^14.2.1",
     "@types/node": "^26.6.11",
+    "@types/three": "~0.187.0",
     "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
     "hono": "^4.13.23",
+    "oauth4webapi": "^3.8.9",
+    "three": "0.187.0",
     "typescript": "^6.0.3",
+    "uqr": "^0.1.3",
     "vitest": "^5.1.2"
   }
 }

@@ -4,8 +4,10 @@
 //
 // The client is its address, loopback-aware: the app's server listens on 127.0.0.1 only (ADR-017), so a request whose
 // peer is the loopback came from this machine or through a local proxy or tunnel (Caddy, cloudflared) in front of it;
-// then the client the proxy names is taken (CF-Connecting-IP, else the last X-Forwarded-For entry, the one the proxy
-// itself added), else the bucket `loopback`. A peer that is not the loopback is taken as it is, its headers ignored.
+// then the client is the last X-Forwarded-For entry that is not the loopback: each proxy adds its own peer at the end
+// (Caddy, Tailscale, Cloudflare), so a visitor can write the first entries, never the last. CF-Connecting-IP is not
+// read there: a proxy that is not Cloudflare's passes on whatever the visitor wrote in it. No entry: the bucket
+// `loopback`. A peer that is not the loopback is taken as it is, its headers ignored.
 // On Workers (no peer), CF-Connecting-IP, which Cloudflare sets.
 import type { Context, MiddlewareHandler } from "hono";
 
@@ -50,12 +52,10 @@ function named(value: string | undefined): string | undefined {
 export function clientAddress(c: Context): string {
   const peer = peerAddress(c);
   if (peer !== undefined && !isLoopback(peer)) return peer;
-  const cf = named(c.req.header("cf-connecting-ip"));
-  if (cf) return cf;
-  if (peer === undefined) return "unknown";
-  const forwarded = c.req.header("x-forwarded-for")?.split(",");
-  const last = named(forwarded?.[forwarded.length - 1]);
-  return last ?? "loopback";
+  if (peer === undefined) return named(c.req.header("cf-connecting-ip")) ?? "unknown";
+  const forwarded = c.req.header("x-forwarded-for")?.split(",").map(named) ?? [];
+  while (isLoopback(forwarded.at(-1))) forwarded.pop();
+  return forwarded.at(-1) ?? "loopback";
 }
 
 interface Bucket {

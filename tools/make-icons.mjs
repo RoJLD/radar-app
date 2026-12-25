@@ -24,11 +24,11 @@ function shapes(maskable) {
       const qy = Math.max(R - y, 0, y - (512 - R));
       return Math.hypot(qx, qy) <= R;
     }],
-    [hex('#0a1a44'), (x, y) => dist(x, y, s(256), s(256)) <= r(196)],
-    [hex('#2c4a8f'), ring(196, 8)],
-    [hex('#2c4a8f'), ring(130, 8)],
-    [hex('#2c4a8f'), ring(64, 8)],
-    [hex('#4d8bff', 0.45), (x, y) => {
+    [hex('#1d3573'), (x, y) => dist(x, y, s(256), s(256)) <= r(196)],
+    [hex('#586694'), ring(196, 8)],
+    [hex('#586694'), ring(130, 8)],
+    [hex('#586694'), ring(64, 8)],
+    [hex('#ffbf2e', 0.45), (x, y) => {
       // the sweep: from straight up, 45 degrees clockwise
       const dx = x - s(256), dy = y - s(256);
       if (Math.hypot(dx, dy) > r(196)) return false;
@@ -36,7 +36,7 @@ function shapes(maskable) {
       return a >= 0 && a <= Math.PI / 4;
     }],
     [hex('#7fb0ff'), (x, y) => Math.abs(x - s(256)) <= r(5) && y <= s(256) && y >= s(60)],
-    [hex('#ffb400'), (x, y) => dist(x, y, s(340), s(180)) <= r(20)],
+    [hex('#ffffff'), (x, y) => dist(x, y, s(340), s(180)) <= r(20)],
   ];
 }
 

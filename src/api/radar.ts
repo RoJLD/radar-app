@@ -5,8 +5,8 @@ import { InputError } from "../core/model.ts";
 import type { Pack } from "../core/packs.ts";
 import type { BridgeStatus } from "../core/reward.ts";
 import { SourceError, type Adapter, type LinkOffer } from "../core/sources.ts";
-import { Accounts } from "../auth/accounts.ts";
-import { passkeyAuth, type PasskeyConfig } from "../auth/passkeys.ts";
+import type { Accounts } from "@hub/web-kit/accounts";
+import { accountsOf, type PasskeyConfig, signInBy } from "../auth/sign-in.ts";
 import { ADAPTERS } from "../sources/index.ts";
 import type { SqlDb } from "@hub/web-kit/store";
 import { NO_MAILER, type Mailer } from "../core/delivery.ts";
@@ -68,7 +68,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), shareOrigin, packs = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), shareOrigin, packs = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -77,7 +77,7 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
   app.route("/", ingestApi(sources, ingestToken));
 
   if (auth.mode === "passkey") {
-    const pk = passkeyAuth(accounts, auth);
+    const pk = signInBy(accounts, auth);
     // A write must come from the page's own origin (with the Lax session cookie, no other site can act for the user).
     app.use("*", async (c, next) => {
       if (c.req.path.startsWith("/ingest/")) return next();
@@ -278,6 +278,13 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
     (await sharing.channels(userId)).map((ch) => ({ ...ch, publications: ch.publications.map((p) => ({ id: p.id, visibility: p.visibility, reportId: p.report.id })) }));
 
   app.get("/api/channels", async (c) => c.json(await channels(await signedIn(c))));
+
+  // The same, brought up to date first: a read never writes.
+  app.post("/api/channels", async (c) => {
+    const userId = await signedIn(c);
+    await sharing.refresh(userId);
+    return c.json(await channels(userId));
+  });
 
   // Shared with those who hold the channel's link, or private again. Always the user's own act.
   app.patch("/api/publications/:id", async (c) => {

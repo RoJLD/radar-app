@@ -10,7 +10,7 @@ const serviceWorker = { ...browser, self: "readonly", caches: "readonly", client
 const node = Object.fromEntries(["process", "Buffer", "console", "URL"].map((g) => [g, "readonly"]));
 
 export default tseslint.config(
-  { ignores: ["node_modules/", "dist/", "coverage/", "reports/", "plugins/", ".claude-plugin/", "devkit/", "bus/", "vendor/", "data/"] },
+  { ignores: ["node_modules/", "dist/", "coverage/", "reports/", "plugins/", ".claude-plugin/", "devkit/", "bus/", "vendor/", "web/ui/", "data/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ["web/**/*.js"], languageOptions: { globals: browser } },

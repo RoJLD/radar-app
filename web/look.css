@@ -1,0 +1,37 @@
+/* Radar's look, « Nuit et ambre »: the night blue of a radar screen, the amber of its counter on the buttons.
+   Its colours are written here and nowhere else, under the hub kit's names, each by day then by night
+   (wi-brain-app-looks). The titles' face, Figtree, is kept beside the app: nothing is asked of the network. */
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/figtree-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/figtree-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/figtree-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+:root, [data-palette="nuit"] {
+  --ui-font-title: "Figtree", system-ui, sans-serif;
+  --ui-bg: light-dark(#ffffff, #0d1017);
+  --ui-panel: light-dark(#f1f4fb, #1a1e26);
+  --ui-ink: light-dark(#191f2c, #e9effa);
+  --ui-mute: light-dark(#555b68, #b2b7c2);
+  --ui-line: light-dark(#d5dbe7, #363b43);
+  --ui-rule: light-dark(#878fa1, #70757e);
+  --ui-accent: light-dark(#1c4fc4, #8fb2ff);
+  --ui-on-accent: light-dark(#ffffff, #0d1017);
+  --ui-bar: light-dark(#0a1e4d, #0b1a3f);
+  --ui-bar-deep: light-dark(#1d3573, #1b2f66);
+  --ui-on-bar: #ffffff;
+  --ui-primary: #ffbf2e;
+  --ui-on-primary: #241900;
+}

@@ -1,7 +1,7 @@
 // A runner answers one sample: the Claude API with the host's key (api.ts, any host), or the Claude CLI on the owner's
 // PC (node.ts, `claude -p`). The handler checks the request, the cap and the guard first (handler.ts).
 // No Node import here.
-import { AiError, mergeTurns, MODEL_TIERS, type ModelTier, type SampleMessage, type WireImage } from "./contract.ts";
+import { AiError, mergeTurns, MODEL_TIERS, type ModelTier, type SampleMessage, type Shape, type WireImage } from "./contract.ts";
 
 /** What a page may send as images, when a runner takes them. */
 export interface ImageLimits {
@@ -18,6 +18,8 @@ export interface RunnerRequest {
   model?: string;
   effort?: "low" | "medium" | "high";
   images: WireImage[];
+  /** For a json call that says its shape: a runner whose provider has a JSON mode may ask for it. */
+  shape?: Shape;
 }
 
 export interface RunnerAnswer {

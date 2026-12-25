@@ -33,7 +33,7 @@ async function world() {
   const finish = async () => {
     t = Date.parse("2027-01-01T08:00:00Z");
     await reports.buildDue();
-    return ((await (await as(app)("GET", "/api/channels")).json()) as { id: string; name: string; publications: { id: string; visibility: string; reportId: string }[] }[])[0]!;
+    return ((await (await as(app)("POST", "/api/channels")).json()) as { id: string; name: string; publications: { id: string; visibility: string; reportId: string }[] }[])[0]!;
   };
   const door = shareDoor({ store, sharing, origin: "https://share.example", now });
   return { db, store, sharing, reports, follow, add, call: as(app), bob: as(bob), open, finish, door, at: (iso: string) => (t = Date.parse(iso)) };
@@ -106,10 +106,11 @@ describe("a channel", () => {
     const w = await world();
     await w.add("one");
     await w.reports.buildNow(ALICE, w.follow.id);
-    expect(await (await w.call("GET", "/api/channels")).json()).toEqual([{ id: expect.any(String), name: "Teams & co", publications: [] }]); // the running one is not there
+    expect(await (await w.call("POST", "/api/channels")).json()).toEqual([{ id: expect.any(String), name: "Teams & co", publications: [] }]); // the running one is not there
     const ch = await w.finish();
     expect(ch.publications).toEqual([{ id: expect.any(String), visibility: "private", reportId: expect.any(String) }]);
     expect(await w.finish()).toEqual(ch); // the ids stay
+    expect(await (await w.call("GET", "/api/channels")).json()).toEqual([ch]);
     const { token } = await w.open({ channelId: ch.id });
     const [p] = ch.publications;
     const page = (path = "") => w.door.request(`/api/flux/${token}${path}`);
