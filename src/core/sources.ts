@@ -14,7 +14,7 @@ export interface Entry {
   url?: string | null;
   /** The audio of a podcast's episode. */
   audioUrl?: string | null;
-  /** What the source says of it, as plain text: read by the sort by relevance, not kept. */
+  /** What the source says of it, as plain text: read by the sort by relevance and the reports. */
   summary?: string;
   publishedAt?: string | null;
   contentHash?: string | null;
@@ -46,6 +46,8 @@ export interface FetchContext {
 
 export interface FetchResult {
   entries: Entry[];
+  /** What the source calls itself (a feed's title), when it says. */
+  name?: string;
   cursor?: string | null;
   /** The releases to come, when the adapter read them: the source's whole list then. Absent: the last list stays. */
   upcoming?: Upcoming[];

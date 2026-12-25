@@ -78,7 +78,7 @@ describe("the export's files", () => {
   });
 
   it("are the same text for the same data, whatever the order the store gives", () => {
-    const f = (id: string, createdAt: string) => ({ id, name: id, category: "theme" as const, kind: null, progress: null, link: null, status: "active" as const, relevance: null, createdAt, sources: [] });
+    const f = (id: string, createdAt: string) => ({ id, name: id, category: "theme" as const, kind: null, progress: null, link: null, status: "active" as const, relevance: null, report: null, createdAt, sources: [] });
     const a: ExportInput = { follows: [f("b", "2026-01-02"), f("a", "2026-01-01")], items: [] };
     const b: ExportInput = { follows: [f("a", "2026-01-01"), f("b", "2026-01-02")], items: [] };
     expect(exportFiles(a).files).toEqual(exportFiles(b).files);

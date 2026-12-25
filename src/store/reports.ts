@@ -1,0 +1,119 @@
+// The reports in the store: those due built from the items, kept as they were built, and read back by their user.
+import type { SqlDb } from "@hub/web-kit/store";
+import type { Relevance } from "../core/relevance.ts";
+import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
+import { toItem, type ItemRow } from "./store.ts";
+import type { Period } from "../core/digest.ts";
+
+interface FollowRow {
+  id: string;
+  user_id: string;
+  name: string;
+  relevance: string | null;
+  report: string;
+  created_at: string;
+}
+
+interface ReportRow {
+  id: string;
+  follow_id: string;
+  period_start: string;
+  period_end: string;
+  every: ReportFrequency;
+  final: number;
+  content: string;
+  created_at: string;
+}
+
+const toReport = (r: ReportRow): Report => ({
+  id: r.id,
+  followId: r.follow_id,
+  start: r.period_start,
+  end: r.period_end,
+  every: r.every,
+  final: r.final === 1,
+  content: JSON.parse(r.content) as ReportContent,
+  createdAt: r.created_at,
+});
+
+const FOLLOW = "SELECT id, user_id, name, relevance, report, created_at FROM follows";
+
+export class ReportStore {
+  constructor(
+    private readonly db: SqlDb,
+    private readonly now: () => Date = () => new Date(),
+    private readonly newId: () => string = () => crypto.randomUUID(),
+  ) {}
+
+  /** The user's reports, newest period first. */
+  async list(userId: string): Promise<Report[]> {
+    return (await this.db.all<ReportRow>("SELECT * FROM reports WHERE user_id = ? ORDER BY period_start DESC, created_at DESC", [userId])).map(toReport);
+  }
+
+  async get(userId: string, id: string): Promise<Report | null> {
+    const r = await this.db.first<ReportRow>("SELECT * FROM reports WHERE user_id = ? AND id = ?", [userId, id]);
+    return r && toReport(r);
+  }
+
+  /** The report of the period under way, as it stands; null when the follow is not the user's or wants no report. */
+  async buildNow(userId: string, followId: string): Promise<Report | null> {
+    const f = await this.db.first<FollowRow>(`${FOLLOW} WHERE user_id = ? AND id = ? AND report IS NOT NULL`, [userId, followId]);
+    return f && this.build(f, 0);
+  }
+
+  /** Builds every user's reports whose period ended and that are not built yet; those built. */
+  async buildDue(): Promise<{ userId: string; report: Report }[]> {
+    const now = this.now();
+    const built: { userId: string; report: Report }[] = [];
+    for (const f of await this.db.all<FollowRow>(`${FOLLOW} WHERE report IS NOT NULL AND status = 'active'`)) {
+      const { every } = JSON.parse(f.report) as ReportSettings;
+      const last = reportPeriod(now, every, 1);
+      if (f.created_at >= last.end || now.getTime() < Date.parse(last.end) + REPORT_DELAY_MS) continue;
+      const done = await this.db.first("SELECT id FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, last.start]);
+      if (!done) built.push({ userId: f.user_id, report: await this.build(f, 1) });
+    }
+    return built;
+  }
+
+  private async build(f: FollowRow, back: 0 | 1): Promise<Report> {
+    const now = this.now();
+    const { every } = JSON.parse(f.report) as ReportSettings;
+    const period = reportPeriod(now, every, back);
+    const before = reportPeriod(now, every, back + 1);
+    const previous = await this.db.first<{ created_at: string }>("SELECT created_at FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, before.start]);
+    const rows = await this.db.all<ItemRow & { summary: string }>("SELECT * FROM items WHERE follow_id = ?", [f.id]);
+    const items = rows.map((r) => ({ ...toItem(r), summary: r.summary }));
+    const content = buildReport({
+      name: f.name,
+      items: itemsOf(items, period, previous?.created_at ?? null),
+      before: items.filter((i) => inPeriod(dateOf(i), before)),
+      topics: f.relevance ? (JSON.parse(f.relevance) as Relevance).topics : [],
+      silent: await this.silent(f.id, now),
+    });
+    const id = this.newId();
+    // the running period's report is replaced each time, and at last by the final one
+    await this.db.run(
+      `INSERT INTO reports (id, user_id, follow_id, period_start, period_end, every, final, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (follow_id, every, period_start) DO UPDATE SET final = excluded.final, content = excluded.content, created_at = excluded.created_at`,
+      [id, f.user_id, f.id, period.start, period.end, every, back, JSON.stringify(content), now.toISOString()],
+    );
+    return toReport((await this.db.first<ReportRow>("SELECT * FROM reports WHERE follow_id = ? AND every = ? AND period_start = ?", [f.id, every, period.start]))!);
+  }
+
+  /** The follow's sources that fail, or gave nothing new for SILENT_DAYS. */
+  private async silent(followId: string, now: Date): Promise<ReportContent["silent"]> {
+    const rows = await this.db.all<{ name: string | null; ref: string; last_error: string | null; last_checked_at: string | null; last_entry_at: string | null }>(
+      "SELECT name, ref, last_error, last_checked_at, last_entry_at FROM follow_sources WHERE follow_id = ? ORDER BY rowid",
+      [followId],
+    );
+    const since = new Date(now.getTime() - SILENT_DAYS * 86_400_000).toISOString();
+    return rows.flatMap((s) => {
+      const name = s.name ?? s.ref;
+      if (s.last_error) return [{ name, why: "ne répond plus" }];
+      if (!s.last_checked_at || (s.last_entry_at && s.last_entry_at >= since)) return [];
+      return [{ name, why: s.last_entry_at ? `rien depuis le ${new Date(s.last_entry_at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" })}` : "n’a encore rien donné" }];
+    });
+  }
+}
+
+const inPeriod = (d: string, p: Period): boolean => d >= p.start && d < p.end;

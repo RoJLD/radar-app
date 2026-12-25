@@ -111,6 +111,7 @@ export function exportFiles({ follows, items }: ExportInput): ExportFiles {
     progress: f.progress,
     link: f.link,
     ...(f.relevance && { relevance: f.relevance }), // optional in the format: absent, the follow keeps everything
+    ...(f.report && { report: f.report }),
     createdAt: f.createdAt,
     sources: [...f.sources]
       .sort((a, b) => a.source.localeCompare(b.source) || a.ref.localeCompare(b.ref))

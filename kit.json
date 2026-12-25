@@ -17,6 +17,7 @@
         "RADAR_SEED": "fixtures/face-seed.json",
         "RADAR_YOUTUBE_KEY": "",
         "RADAR_INGEST_TOKEN": "",
+        "RADAR_ROUTINE": "off",
         "RADAR_GITHUB_REPO": "",
         "RADAR_GITHUB_TOKEN": "",
         "RADAR_GITHUB_ACCOUNT": ""
@@ -28,6 +29,7 @@
         "/api/items",
         "/api/settings",
         "/api/digest",
+        "/api/reports",
         "/api/reward",
         "/api/source-kinds",
         "/api/packs",

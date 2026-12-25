@@ -11,6 +11,8 @@ export interface FollowSource {
   followId: string;
   source: string;
   ref: string;
+  /** What it calls itself, once read. */
+  name: string | null;
   settings: Record<string, unknown>;
   lastCheckedAt: string | null;
   nextDueAt: string | null;
@@ -23,6 +25,7 @@ interface Row {
   follow_id: string;
   source: string;
   ref: string;
+  name: string | null;
   settings: string;
   cursor: string | null;
   last_checked_at: string | null;
@@ -36,6 +39,7 @@ const toSource = (r: Row): FollowSource => ({
   followId: r.follow_id,
   source: r.source,
   ref: r.ref,
+  name: r.name,
   settings: JSON.parse(r.settings) as Record<string, unknown>,
   lastCheckedAt: r.last_checked_at,
   nextDueAt: r.next_due_at,
@@ -155,7 +159,7 @@ export class SourceStore {
    * recent ones unseen, and applies the new keywords to the items the sources still give.
    */
   async report(r: Report): Promise<{ added: number }> {
-    const src = await this.db.first<Row & { user_id: string; relevance: string | null }>(
+    const src = await this.db.first<Row & { user_id: string; relevance: string | null; last_entry_at: string | null }>(
       "SELECT s.*, f.user_id, f.relevance FROM follow_sources s JOIN follows f ON f.id = s.follow_id WHERE s.id = ?",
       [r.sourceId],
     );
@@ -171,9 +175,9 @@ export class SourceStore {
       for (const e of kept) {
         writes.push({
           sql: `INSERT OR IGNORE INTO items
-             (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, audio_url, published_at, priority, score, seen, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          params: [this.newId(), src.user_id, src.follow_id, src.source, e.externalId, e.contentHash ?? null, e.title, e.detail ?? "", e.url ?? null, e.audioUrl ?? null, e.publishedAt ?? null, e.priority, e.score, unseen.has(e.externalId) ? 0 : 1, this.iso()],
+             (id, user_id, follow_id, source, external_id, content_hash, title, detail, summary, url, audio_url, published_at, priority, score, seen, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [this.newId(), src.user_id, src.follow_id, src.source, e.externalId, e.contentHash ?? null, e.title, e.detail ?? "", e.summary ?? "", e.url ?? null, e.audioUrl ?? null, e.publishedAt ?? null, e.priority, e.score, unseen.has(e.externalId) ? 0 : 1, this.iso()],
         });
       }
       if (baseline && relevance) {
@@ -194,10 +198,11 @@ export class SourceStore {
         }
       }
     }
+    const newest = r.entries.reduce((max, e) => (e.publishedAt && e.publishedAt > max ? e.publishedAt : max), src.last_entry_at ?? "");
     const errors = r.error ? src.error_count + 1 : 0;
     writes.push({
-      sql: `UPDATE follow_sources SET cursor = ?, last_checked_at = ?, next_due_at = ?, last_error = ?, error_count = ? WHERE id = ?`,
-      params: [r.error ? src.cursor : r.cursor, this.iso(), this.iso(r.error ? backoffMs(errors) : this.everyMs), r.error ? r.error.slice(0, 300) : null, errors, src.id],
+      sql: `UPDATE follow_sources SET cursor = ?, last_checked_at = ?, next_due_at = ?, last_error = ?, error_count = ?, name = COALESCE(?, name), last_entry_at = ? WHERE id = ?`,
+      params: [r.error ? src.cursor : r.cursor, this.iso(), this.iso(r.error ? backoffMs(errors) : this.everyMs), r.error ? r.error.slice(0, 300) : null, errors, r.name ?? null, newest || null, src.id],
     });
     const changes = await this.db.batch(writes);
     return { added: kept.filter((e, i) => changes[i]! > 0 && unseen.has(e.externalId)).length };

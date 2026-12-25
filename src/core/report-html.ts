@@ -1,0 +1,53 @@
+// A report as a page of its own: what the app shows, prints to PDF, gives to download and sends by e-mail. No script
+// and nothing loaded from elsewhere.
+import { DIGEST_TIME_ZONE } from "./digest.ts";
+import type { Report, ReportEntry } from "./report.ts";
+
+export const REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'";
+
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const fmt = (iso: string, o: Intl.DateTimeFormatOptions): string => new Date(iso).toLocaleDateString("fr-FR", { timeZone: DIGEST_TIME_ZONE, ...o });
+const day = (iso: string): string => fmt(iso, { day: "numeric", month: "long" });
+
+/** « décembre 2026 », or « semaine du 7 décembre 2026 ». */
+export function periodName(r: Pick<Report, "every" | "start">): string {
+  return r.every === "monthly" ? fmt(r.start, { month: "long", year: "numeric" }) : `semaine du ${fmt(r.start, { day: "numeric", month: "long", year: "numeric" })}`;
+}
+
+export const reportTitle = (r: Report): string => `${r.content.name} : ${periodName(r)}`;
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n > 1 ? many : one}`;
+
+function entry(e: ReportEntry): string {
+  const title = e.url ? `<a href="${esc(e.url)}">${esc(e.title)}</a>` : esc(e.title);
+  const listen = e.audioUrl && e.audioUrl !== e.url ? ` · <a href="${esc(e.audioUrl)}">Écouter</a>` : "";
+  const line = [e.detail, day(e.date)].filter(Boolean).map(esc).join(" · ");
+  return `<p class="t">${title}</p><p class="m">${line}${listen}</p>${e.summary ? `<p class="s">${esc(e.summary)}</p>` : ""}`;
+}
+
+const section = (title: string, entries: ReportEntry[]): string =>
+  entries.length ? `<h2>${title}</h2><ul class="e">${entries.map((e) => `<li>${entry(e)}</li>`).join("")}</ul>` : "";
+
+export function reportHtml(r: Report): string {
+  const c = r.content;
+  const rising = c.rising.map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "titre")}, contre ${t.before} la période précédente</li>`).join("");
+  const silent = c.silent.map((s) => `<li>${esc(s.name)} : ${esc(s.why)}</li>`).join("");
+  return `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(reportTitle(r))}</title><base target="_blank">
+<style>
+body{margin:0 auto;max-width:680px;padding:28px 24px 40px;background:#fff;color:#14161a;font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font-size:28px;line-height:1.2;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px;break-after:avoid}
+p{margin:0}a{color:#0a4fd6}ul{margin:0;padding-left:20px}ul.e{list-style:none;padding:0}ul.e li{padding:10px 0;border-top:1px solid #dfe3ea;break-inside:avoid}
+.m{color:#5b6472;font-size:14px}.t{font-weight:600}.s{font-size:15px;margin-top:4px}
+.fav{background:#f3f5f9;border-radius:12px;padding:16px 18px;break-inside:avoid}.fav .t{font-size:19px;line-height:1.3}
+@media print{body{padding:0;max-width:none;font-size:11pt}}
+</style></head><body>
+<h1>${esc(reportTitle(r))}</h1>
+<p class="m">${plural(c.found, "contenu retenu", "contenus retenus")}${r.final ? "" : ` · période en cours, au ${day(r.createdAt)}`}</p>
+${c.favourite ? `<h2>Le coup de cœur</h2><div class="fav">${entry(c.favourite)}</div>` : "<h2>Rien de nouveau</h2><p>Aucun contenu n’a passé le tri sur cette période.</p>"}
+${section("Podcasts", c.podcasts)}${section("Articles", c.articles)}
+${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
+${silent ? `<h2>Les sources muettes</h2><ul>${silent}</ul>` : ""}
+</body></html>`;
+}

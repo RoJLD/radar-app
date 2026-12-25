@@ -1,6 +1,7 @@
 // Ready-made themes: a name, its sort by relevance and its sources, added in one go (POST /api/packs/:id). Once added
 // it is a follow like any other, whose keywords and sources the user changes.
 import type { Relevance } from "./relevance.ts";
+import type { ReportSettings } from "./report.ts";
 
 export interface Pack {
   id: string;
@@ -8,6 +9,7 @@ export interface Pack {
   /** Shown by the page (French, the page's language). */
   description: string;
   relevance: Relevance;
+  report: ReportSettings;
   /** Addresses of RSS or Atom feeds. */
   feeds: string[];
 }
@@ -20,7 +22,7 @@ export const PACKS: readonly Pack[] = [
   {
     id: "management",
     name: "Veille managériale",
-    description: "8 podcasts et 7 recherches d’actualité sur le management collaboratif, l’intelligence collective et les émotions au travail, triés par pertinence.",
+    description: "8 podcasts et 7 recherches d’actualité sur le management collaboratif, l’intelligence collective et les émotions au travail, triés par pertinence, avec un rapport chaque mois.",
     feeds: [
       "https://feeds.acast.com/public/shows/a36b5d2a-020f-478e-a88f-dd70bd93c620", // Émotions (au travail)
       "https://feed.ausha.co/odl7MrcRAD79", // Les intelligences collectives
@@ -38,6 +40,7 @@ export const PACKS: readonly Pack[] = [
       news("site:revuegestion.ca (gestion OR équipe OR leadership)"),
       news("site:courriercadres.com management"),
     ],
+    report: { every: "monthly" },
     relevance: {
       topics: [
         "management collaborati", "management participati", "intelligence collective", "intelligence émotionnelle",

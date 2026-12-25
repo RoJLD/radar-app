@@ -1,13 +1,14 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
-import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, packsToAdd, relevanceBody, relevanceForm, githubExportDone, githubExportView, kindsFor, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
+const VIEWS = ['fil', 'suivis', 'digest', 'rapports'];
 let view = 'fil';
 let unlocked = false;
 let timer = null;
@@ -157,6 +158,39 @@ function renderDigest() {
   $('focus-bridge').checked = Boolean(S.settings.focusBridge);
 }
 
+function renderReports() {
+  const with_ = reported(visibleFollows());
+  $('rp-follows').innerHTML = with_.length
+    ? with_.map((f) => `<div class="card"><span class="dot" style="background:${CATS.theme.c}"></span><div><b>${esc(f.name)}</b><small>Un rapport ${f.when}</small></div><button class="btn" data-report-now="${esc(f.id)}">Voir où on en est</button></div>`).join('')
+    : '<div class="empty">Aucun rapport demandé : choisis « Chaque semaine » ou « Chaque mois » dans les Sources d’un suivi.</div>';
+  $('rp-list').innerHTML = (S.reports || [])
+    .map((r) => {
+      const l = reportLine(r);
+      return `<div class="card"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div><button class="btn" data-report="${esc(r.id)}">Lire</button></div>`;
+    })
+    .join('');
+}
+
+/** A report shown in its own frame: the page the server makes, which prints and downloads as it is. */
+function openReport(r) {
+  $('rp-title').textContent = reportLine(r).title;
+  $('rp-frame').src = api.reportPage(r.id);
+  $('rp-download').href = api.reportPage(r.id, true);
+  $('rp-dlg').showModal();
+}
+
+/** « Voir où on en est »: the report of the period under way, built now. */
+async function reportNow(followId) {
+  try {
+    const r = await api.buildReport(followId);
+    S.reports = [r, ...(S.reports || []).filter((x) => x.id !== r.id)];
+    renderReports();
+    openReport(r);
+  } catch (err) {
+    failed(err);
+  }
+}
+
 /** The reward state from the server (GET /api/reward); null when it does not answer (the page's timer then). */
 async function refreshReward() {
   const was = rewardLock(S.settings, S.reward, unlocked).locked;
@@ -209,6 +243,7 @@ function render() {
   renderFeed();
   renderFollows();
   renderDigest();
+  renderReports();
   renderAccount();
   renderGithubExport();
   banner(S.offline ? `Hors ligne : dernière copie du ${new Date(S.savedAt).toLocaleString('fr-FR')}.` : '');
@@ -217,7 +252,7 @@ function render() {
 /** Signed out: the sign-in screen only. */
 function showSignin(note = '') {
   document.querySelector('.tabs').hidden = true;
-  ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = true));
+  VIEWS.forEach((v) => ($('v-' + v).hidden = true));
   $('v-signin').hidden = false;
   const ok = passkeysAvailable();
   $('signin').disabled = !ok;
@@ -230,7 +265,7 @@ function showSignin(note = '') {
 function showApp() {
   document.querySelector('.tabs').hidden = false;
   $('v-signin').hidden = true;
-  ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = v !== view));
+  VIEWS.forEach((v) => ($('v-' + v).hidden = v !== view));
 }
 
 // --- data ---
@@ -265,6 +300,11 @@ async function load() {
     S.packs = await api.packs();
   } catch {
     S.packs = null; // offline, or an older server
+  }
+  try {
+    S.reports = await api.reports();
+  } catch {
+    S.reports = null; // offline, or an older server
   }
   render();
 }
@@ -359,6 +399,7 @@ async function openSource(f) {
   $('rel-box').hidden = f.category !== 'theme' && !f.relevance;
   $('rel-box').open = false;
   showRelevance();
+  $('rp-every').value = reportEvery(f);
   $('src-offers-box').hidden = true;
   $('src-offers').innerHTML = '';
   $('src-at').value = f.progress ? String(f.progress.done) : '';
@@ -563,6 +604,17 @@ async function searchSource() {
 }
 
 $('src-kind').addEventListener('change', pickKind);
+$('rp-every').addEventListener('change', async (e) => {
+  const every = e.target.value;
+  srcError(null);
+  try {
+    Object.assign(srcFollow, await api.patchFollow(srcFollow.id, { report: every === 'off' ? null : { ...srcFollow.report, every } }));
+    render();
+  } catch (err) {
+    e.target.value = reportEvery(srcFollow);
+    srcError(err);
+  }
+});
 $('src-q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
@@ -596,7 +648,7 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.v) {
     view = b.dataset.v;
     document.querySelectorAll('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-    ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = v !== view));
+    VIEWS.forEach((v) => ($('v-' + v).hidden = v !== view));
     window.scrollTo(0, 0);
     return;
   }
@@ -643,6 +695,14 @@ document.addEventListener('click', async (e) => {
     $('src-hits').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     return;
   }
+  if (b.dataset.report) {
+    const r = (S.reports || []).find((x) => x.id === b.dataset.report);
+    if (r) openReport(r);
+    return;
+  }
+  if (b.dataset.reportNow) return reportNow(b.dataset.reportNow);
+  if (b.id === 'rp-close') return $('rp-dlg').close();
+  if (b.id === 'rp-print') return $('rp-frame').contentWindow.print();
   if (b.id === 'src-find') return searchSource();
   if (b.id === 'src-link-save') return saveLink();
   if (b.dataset.pack) return addPack(b);

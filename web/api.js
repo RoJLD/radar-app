@@ -103,6 +103,10 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addSource: (followId, body) => call('POST', `/api/follows/${encodeURIComponent(followId)}/sources`, body),
     /** Where a follow is watched: [{id, source, ref, settings, lastCheckedAt, nextDueAt, lastError, errorCount}]. */
     listSources: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/sources`),
+    /** The reports, newest period first; the one of the period under way, built now; a report as a page. */
+    reports: () => call('GET', '/api/reports'),
+    buildReport: (followId) => call('POST', `/api/follows/${encodeURIComponent(followId)}/report`, {}),
+    reportPage: (id, download = false) => `/api/reports/${encodeURIComponent(id)}/page${download ? '?download' : ''}`,
     /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
     packs: () => call('GET', '/api/packs'),
     addPack: (id) => call('POST', `/api/packs/${encodeURIComponent(id)}`, {}),

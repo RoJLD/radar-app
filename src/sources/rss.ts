@@ -82,12 +82,23 @@ function rssEntry(it: Record<string, unknown>, kind: EntryKind, feedTitle: strin
 /** Newest first, those without a date last: a check keeps the first ones only, and a search's feed is not in order. */
 const newestFirst = (entries: Entry[]): Entry[] => [...entries].sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
 
+const read = (xml: string) => new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", processEntities: true, htmlEntities: true }).parse(xml) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const titleOf = (doc: ReturnType<typeof read>): string => text(asArray((doc.rss?.channel ?? doc["rdf:RDF"]?.channel ?? doc.feed)?.title)[0]).slice(0, 300);
+
+/** A feed's name and its entries (parseFeed). */
+export function parseFeedNamed(xml: string, kind: EntryKind): { name: string; entries: Entry[] } {
+  const doc = read(xml);
+  return { name: titleOf(doc), entries: entriesOf(doc, kind) };
+}
+
 /** A feed's entries, in the feed's order; throws SourceError on what is not RSS nor Atom. */
-export function parseFeed(xml: string, kind: EntryKind): Entry[] {
-  const doc = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", processEntities: true, htmlEntities: true }).parse(xml) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+export const parseFeed = (xml: string, kind: EntryKind): Entry[] => parseFeedNamed(xml, kind).entries;
+
+function entriesOf(doc: ReturnType<typeof read>, kind: EntryKind): Entry[] {
   if (doc.rss?.channel || doc["rdf:RDF"]) {
     const items = asArray(doc.rss?.channel?.item ?? doc["rdf:RDF"]?.item);
-    const feedTitle = text(asArray(doc.rss?.channel?.title)[0]);
+    const feedTitle = titleOf(doc);
     return items.flatMap((it: Record<string, unknown>) => rssEntry(it, kind, feedTitle));
   }
   if (doc.feed) {
@@ -125,12 +136,12 @@ export const rss: Adapter = {
     const res = await fetch(ref, { headers, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (res.status === 304) return { entries: [], cursor: cursor };
     if (!res.ok) throw new SourceError(`the feed answered HTTP ${res.status}`);
-    const entries = newestFirst(parseFeed(await readCapped(res, MAX_BYTES, "the feed"), (settings.kind as EntryKind) ?? "article"));
+    const { name, entries } = parseFeedNamed(await readCapped(res, MAX_BYTES, "the feed"), (settings.kind as EntryKind) ?? "article");
     const next: Cursor = {};
     const etag = res.headers.get("etag");
     const lm = res.headers.get("last-modified");
     if (etag) next.etag = etag;
     if (lm) next.lastModified = lm;
-    return { entries, cursor: Object.keys(next).length ? JSON.stringify(next) : null };
+    return { entries: newestFirst(entries), ...(name && { name }), cursor: Object.keys(next).length ? JSON.stringify(next) : null };
   },
 };

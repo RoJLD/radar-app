@@ -9,6 +9,8 @@ import { Accounts } from "../auth/accounts.ts";
 import { passkeyAuth, type PasskeyConfig } from "../auth/passkeys.ts";
 import { ADAPTERS } from "../sources/index.ts";
 import type { SqlDb } from "@hub/web-kit/store";
+import { REPORT_CSP, reportHtml, reportTitle } from "../core/report-html.ts";
+import { ReportStore } from "../store/reports.ts";
 import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
 import { GithubError, githubConfigFrom, publicConfig, runExport, type GithubConfig } from "../export/github.ts";
@@ -23,6 +25,7 @@ export interface RadarDeps {
   store?: Store;
   accounts?: Accounts;
   sources?: SourceStore;
+  reports?: ReportStore;
   adapters?: Record<string, Adapter>;
   /** The ingest API's token (RADAR_INGEST_TOKEN); without one, /ingest/* answers 404. */
   ingestToken?: string;
@@ -46,7 +49,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}) }: RadarDeps): Hono {
+export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}) }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -97,6 +100,7 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
       items: await store.listItems(userId, undefined, { watchlist: true }),
       settings: await store.getSettings(userId),
       digests: await store.listDigests(userId),
+      reports: await reports.list(userId),
       focusUnlocks: await store.listUnlocks(userId),
       passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),
     });
@@ -211,7 +215,7 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
     if (!pack || !adapter) return c.json({ error: "no such pack" }, 404);
     const existing = await packFollow(userId, pack.name);
     const follow = !existing
-      ? await store.createFollow(userId, { name: pack.name, category: "theme", kind: null, progress: null, relevance: pack.relevance })
+      ? await store.createFollow(userId, { name: pack.name, category: "theme", kind: null, progress: null, relevance: pack.relevance, report: pack.report })
       : existing.relevance
         ? existing
         : (await store.updateFollow(userId, existing.id, { relevance: pack.relevance }))!;
@@ -224,6 +228,24 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
       added++;
     }
     return c.json({ follow, added }, existing ? 200 : 201);
+  });
+
+  // --- the reports (core/report.ts) ---
+  app.get("/api/reports", async (c) => c.json(await reports.list(await signedIn(c))));
+
+  // The period under way, as it stands; the final report comes by itself (src/node/routine.ts).
+  app.post("/api/follows/:id/report", async (c) => {
+    const report = await reports.buildNow(await signedIn(c), c.req.param("id"));
+    return report ? c.json(report, 201) : c.json({ error: "no such follow, or it wants no report" }, 404);
+  });
+
+  // The report as a page: shown and printed by the app, or downloaded (?download).
+  app.get("/api/reports/:id/page", async (c) => {
+    const report = await reports.get(await signedIn(c), c.req.param("id"));
+    if (!report) return c.json({ error: "no such report" }, 404);
+    c.header("Content-Security-Policy", REPORT_CSP);
+    if (c.req.query("download") !== undefined) c.header("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(reportTitle(report).replace(/[\\/:*?"<>|]+/g, "-"))}.html`);
+    return c.html(reportHtml(report));
   });
 
   app.delete("/api/sources/:id", async (c) => {

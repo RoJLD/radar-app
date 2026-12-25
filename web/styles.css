@@ -89,6 +89,16 @@ form.add input,form.add select{min-height:44px;font-size:16px;border:1px solid v
 form#signup{grid-template-columns:minmax(0,1fr) auto}
 .toast .btn{color:var(--ink)}
 
+/* reports */
+dialog#rp-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(760px,calc(100% - 24px));height:calc(100% - 24px);padding:16px}
+dialog#rp-dlg[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+dialog#rp-dlg::backdrop{background:rgb(0 0 0/.45)}
+#rp-frame{width:100%;height:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+.rp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rp-head h3{margin:0}
+#rp-dlg .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:560px){.tabs-in{padding:0 4px}.tabs button{font-size:14px;padding:0 2px}}
+
 /* attaching a source to a follow */
 dialog#src-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
 dialog#src-dlg::backdrop{background:rgb(0 0 0/.45)}

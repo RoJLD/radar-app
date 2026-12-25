@@ -13,6 +13,9 @@
 //   RADAR_SEED=fixtures/face-seed.json    # local mode: the local user seeded at start from that invented sample when
 //                                         # they follow nothing yet (the artifact face's sandbox record, hub-apps ADR-059)
 //
+// While it runs, the server reads the sources due and builds the reports (routine.ts); RADAR_ROUTINE=off leaves both to
+// `pnpm ingest` and to another host.
+//
 // RADAR_YOUTUBE_KEY (the owner's YouTube Data API key, set in the environment by him) offers the YouTube source.
 // RADAR_GITHUB_REPO, RADAR_GITHUB_BRANCH and RADAR_GITHUB_TOKEN (his token, set by him) turn on the private export to
 // his GitHub repo (SPEC §8.1); RADAR_GITHUB_ACCOUNT names the account it serves in passkey mode.
@@ -30,6 +33,9 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createRadar, type AuthMode } from "../api/radar.ts";
 import { githubConfigFrom, type GithubConfig } from "../export/github.ts";
+import { runIngest } from "../core/ingest.ts";
+import { startRoutine } from "./routine.ts";
+import { ReportStore } from "../store/reports.ts";
 import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
 import { connectFocusBridge } from "../bus/focus.ts";
 import { connectHubBus } from "../bus/hub.ts";
@@ -131,7 +137,25 @@ export async function main(): Promise<void> {
   const adapters = adaptersFor(process.env);
   const github = githubConfigFrom(process.env);
   const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github });
-  startServer({ fetch: watchWrites(app.fetch, () => agenda.poke()), port }, () => {
+  const reports = new ReportStore(db);
+  const routine =
+    process.env.RADAR_ROUTINE === "off"
+      ? null
+      : startRoutine({
+          log: console.log,
+          turn: async () => {
+            const r = await runIngest({ sink: sources.sink(), adapters });
+            if (r.added) agenda.poke();
+            for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
+            const built = await reports.buildDue();
+            if (r.checked || built.length) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s), ${built.length} report(s) built`);
+          },
+        });
+  const changed = () => {
+    agenda.poke();
+    routine?.poke();
+  };
+  startServer({ fetch: watchWrites(app.fetch, changed), port }, () => {
     console.log(`radar: ${dbPath} (${applied.length ? `migrated ${applied.join(", ")}` : "schema current"})`);
     if (seeded) console.log(`radar: seeded from ${seedPath}: ${seeded.follows} follows, ${seeded.items} items`);
     console.log(

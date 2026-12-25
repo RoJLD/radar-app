@@ -26,6 +26,8 @@ export interface Report {
   entries: ReportedEntry[];
   cursor: string | null;
   error: string | null;
+  /** What the source calls itself, when the check read it. */
+  name?: string;
   /** The source's releases to come, when its adapter read them (its whole list); absent, the stored list stays. */
   upcoming?: Upcoming[];
 }
@@ -51,6 +53,7 @@ export async function checkSource(
     entries,
     cursor: r.cursor === undefined ? s.cursor : r.cursor,
     error: null,
+    ...(r.name && { name: r.name }),
     ...(r.upcoming && { upcoming: r.upcoming.slice(0, MAX_UPCOMING) }),
   };
 }

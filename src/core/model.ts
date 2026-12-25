@@ -1,5 +1,6 @@
 // Radar's data model (SPEC.md §4), shared by the API, the ingestor and the page. No runtime dependency.
 import { parseRelevance, type Relevance } from "./relevance.ts";
+import { parseReportSettings, type ReportSettings } from "./report.ts";
 
 export const CATEGORIES = ["oeuvre", "personne", "lieu", "theme"] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -39,6 +40,8 @@ export interface Follow {
   status: FollowStatus;
   /** Its sort by relevance (core/relevance.ts); null keeps everything its sources give. */
   relevance: Relevance | null;
+  /** The reports it wants (core/report.ts); null for none. */
+  report: ReportSettings | null;
   createdAt: string;
 }
 
@@ -112,6 +115,7 @@ export interface NewFollow {
   link?: string | null;
   status?: FollowStatus;
   relevance?: Relevance | null;
+  report?: ReportSettings | null;
 }
 
 function parseStatus(v: unknown): FollowStatus {
@@ -147,10 +151,11 @@ export function parseNewFollow(body: unknown): NewFollow {
     link: parseLink(body.link),
     status: body.status === undefined ? "active" : parseStatus(body.status),
     relevance: parseRelevance(body.relevance),
+    report: parseReportSettings(body.report),
   };
 }
 
-export type FollowPatch = Partial<Pick<NewFollow, "name" | "kind" | "progress" | "link" | "status" | "relevance">>;
+export type FollowPatch = Partial<Pick<NewFollow, "name" | "kind" | "progress" | "link" | "status" | "relevance" | "report">>;
 
 export function parseFollowPatch(body: unknown): FollowPatch {
   if (!isObject(body)) throw new InputError("body", "the body must be a JSON object");
@@ -161,7 +166,8 @@ export function parseFollowPatch(body: unknown): FollowPatch {
   if ("link" in body) patch.link = parseLink(body.link);
   if ("status" in body) patch.status = parseStatus(body.status);
   if ("relevance" in body) patch.relevance = parseRelevance(body.relevance);
-  if (!Object.keys(patch).length) throw new InputError("body", "nothing to change: name, kind, progress, link, status or relevance");
+  if ("report" in body) patch.report = parseReportSettings(body.report);
+  if (!Object.keys(patch).length) throw new InputError("body", "nothing to change: name, kind, progress, link, status, relevance or report");
   return patch;
 }
 

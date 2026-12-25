@@ -33,6 +33,7 @@
   <button role="tab" data-v="fil" aria-selected="true">Fil</button>
   <button role="tab" data-v="suivis" aria-selected="false">Suivis</button>
   <button role="tab" data-v="digest" aria-selected="false">Digest</button>
+  <button role="tab" data-v="rapports" aria-selected="false">Rapports</button>
 </div></nav>
 
 <main class="wrap">
@@ -96,7 +97,19 @@
     <h3 class="group">Sauvegarde GitHub</h3>
     <div class="account-box" id="github-export"></div>
   </section>
+
+  <section id="v-rapports" hidden>
+    <h2>Tes rapports</h2>
+    <div id="rp-follows"></div>
+    <div id="rp-list" style="margin-top:12px"></div>
+  </section>
 </main>
+
+<dialog id="rp-dlg" aria-labelledby="rp-title">
+  <div class="rp-head"><h3 id="rp-title"></h3><button class="x" id="rp-close" aria-label="Fermer le rapport">×</button></div>
+  <iframe id="rp-frame" title="Le rapport"></iframe>
+  <div class="row end"><a class="btn" id="rp-download" download>Page web</a><button class="btn" id="rp-print">Imprimer ou PDF</button></div>
+</dialog>
 
 <dialog id="src-dlg" aria-labelledby="src-title">
   <form id="src-form" class="src-form">
@@ -120,6 +133,8 @@
       <div class="row end"><button type="button" class="btn" id="rel-off">Ne plus trier</button><button type="button" class="btn" id="rel-save">Enregistrer le tri</button></div>
       <p class="tag" id="rel-ok" role="status"></p>
     </details>
+    <label class="field"><span>Rapport automatique (dans l’onglet « Rapports »)</span>
+      <select id="rp-every"><option value="off">Aucun</option><option value="weekly">Chaque semaine</option><option value="monthly">Chaque mois</option></select></label>
     <div id="src-list" class="src-list" role="list" aria-label="Où ce suivi est surveillé"></div>
     <p class="tag" id="src-add-h">Ajouter une source</p>
     <label class="field"><span>Type de source</span><select id="src-kind"></select></label>

@@ -104,6 +104,24 @@ export function relevanceBody(v) {
   return { topics: keywordsOf(v.topics), context: keywordsOf(v.context), excluded: keywordsOf(v.excluded), minimum: Number(v.minimum) };
 }
 
+const EVERY = { weekly: 'chaque semaine', monthly: 'chaque mois' };
+/** The report's choice as the form shows it. */
+export const reportEvery = (f) => (f.report ? f.report.every : 'off');
+
+/** A report in the list: its follow, its period, how much it holds. */
+export function reportLine(r) {
+  const o = { timeZone: 'Europe/Paris' };
+  const when =
+    r.every === 'monthly'
+      ? new Date(r.start).toLocaleDateString('fr-FR', { ...o, month: 'long', year: 'numeric' })
+      : `semaine du ${new Date(r.start).toLocaleDateString('fr-FR', { ...o, day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const n = r.content.found;
+  return { title: `${r.content.name} : ${when}`, text: `${n} contenu${n > 1 ? 's' : ''} retenu${n > 1 ? 's' : ''}${r.final ? '' : ' · période en cours'}` };
+}
+
+/** The follows that have reports, with when they come. */
+export const reported = (follows) => following(follows).filter((f) => f.report).map((f) => ({ id: f.id, name: f.name, when: EVERY[f.report.every] }));
+
 /** A follow's line under its name: its progress, or its kind and « alertes actives ». */
 export function followLine(f) {
   if (f.status === 'watchlist') return { text: `À voir · ${f.kind || CATS[f.category].n}`, percent: null, behind: 0 };
@@ -242,7 +260,7 @@ export function sourceLine(src, kinds, now = Date.now()) {
     : src.lastCheckedAt
       ? `Vérifiée ${ago(src.lastCheckedAt, now)}`
       : 'Pas encore vérifiée';
-  return { label: kind ? kind.label : src.source, ref: src.ref, status, failing: Boolean(src.lastError) };
+  return { label: src.name || (kind ? kind.label : src.source), ref: src.ref, status, failing: Boolean(src.lastError) };
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   type Settings,
 } from "../core/model.ts";
 import type { Relevance } from "../core/relevance.ts";
+import type { ReportSettings } from "../core/report.ts";
 import { NO_BRIDGE, unlocks, unlockUntil, type BridgeStatus, type FocusSession, type RewardState } from "../core/reward.ts";
 import type { SqlDb } from "@hub/web-kit/store";
 
@@ -30,10 +31,11 @@ interface FollowRow {
   link: string | null;
   status: string | null;
   relevance: string | null;
+  report: string | null;
   created_at: string;
 }
 
-interface ItemRow {
+export interface ItemRow {
   id: string;
   follow_id: string;
   source: string;
@@ -61,10 +63,11 @@ const toFollow = (r: FollowRow): Follow => ({
   link: r.link ?? null,
   status: r.status === "watchlist" ? "watchlist" : "active",
   relevance: r.relevance ? (JSON.parse(r.relevance) as Relevance) : null,
+  report: r.report ? (JSON.parse(r.report) as ReportSettings) : null,
   createdAt: r.created_at,
 });
 
-const toItem = (r: ItemRow): Item => ({
+export const toItem = (r: ItemRow): Item => ({
   id: r.id,
   followId: r.follow_id,
   source: r.source,
@@ -161,8 +164,8 @@ export class Store {
   async createFollow(userId: string, f: NewFollow): Promise<Follow> {
     const id = this.newId();
     await this.db.run(
-      `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, relevance, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, relevance, report, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         userId,
@@ -175,6 +178,7 @@ export class Store {
         f.link ?? null,
         f.status ?? "active",
         f.relevance ? JSON.stringify(f.relevance) : null,
+        f.report ? JSON.stringify(f.report) : null,
         this.stamp(),
       ],
     );
@@ -186,7 +190,7 @@ export class Store {
     if (!current) return null;
     const next = { ...current, ...patch };
     await this.db.run(
-      `UPDATE follows SET name = ?, kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ?, relevance = ?
+      `UPDATE follows SET name = ?, kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ?, relevance = ?, report = ?
        WHERE user_id = ? AND id = ?`,
       [
         next.name,
@@ -197,6 +201,7 @@ export class Store {
         next.link ?? null,
         next.status,
         next.relevance ? JSON.stringify(next.relevance) : null,
+        next.report ? JSON.stringify(next.report) : null,
         userId,
         id,
       ],

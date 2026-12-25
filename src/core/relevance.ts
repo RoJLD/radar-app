@@ -27,8 +27,10 @@ const REPEATS = ["rediff", "best of"];
 /** The text as it is compared: lower case, without accents, straight apostrophes. */
 export const plain = (s: string): string => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'");
 
-function found(text: string, words: readonly string[], whole = false): string[] {
-  return words.filter((w) => new RegExp(`(?<![\\p{L}\\p{N}_])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${whole ? "(?![\\p{L}\\p{N}_])" : ""}`, "u").test(text));
+export const escapeRe = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function found(text: string, words: readonly string[], whole = false): string[] {
+  return words.filter((w) => new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRe(w)}${whole ? "(?![\\p{L}\\p{N}_])" : ""}`, "u").test(text));
 }
 
 /** An entry's score; 0 sets it aside whatever the minimum. */
