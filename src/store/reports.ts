@@ -1,5 +1,6 @@
 // The reports in the store: those due built from the items, kept as they were built, and read back by their user.
 import type { SqlDb } from "@hub/web-kit/store";
+import { MAIL_TRIES, mailDueAt } from "../core/delivery.ts";
 import type { Relevance } from "../core/relevance.ts";
 import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
 import { toItem, type ItemRow } from "./store.ts";
@@ -23,6 +24,10 @@ interface ReportRow {
   final: number;
   content: string;
   created_at: string;
+  email: number;
+  mail_tries: number;
+  mailed_at: string | null;
+  mail_error: string | null;
 }
 
 const toReport = (r: ReportRow): Report => ({
@@ -34,6 +39,7 @@ const toReport = (r: ReportRow): Report => ({
   final: r.final === 1,
   content: JSON.parse(r.content) as ReportContent,
   createdAt: r.created_at,
+  mail: r.email === 1 ? { sentAt: r.mailed_at, error: r.mail_error } : null,
 });
 
 const FOLLOW = "SELECT id, user_id, name, relevance, report, created_at FROM follows";
@@ -62,22 +68,38 @@ export class ReportStore {
   }
 
   /** Builds every user's reports whose period ended and that are not built yet; those built. */
-  async buildDue(): Promise<{ userId: string; report: Report }[]> {
+  async buildDue(): Promise<{ userId: string; report: Report; notify: boolean }[]> {
     const now = this.now();
-    const built: { userId: string; report: Report }[] = [];
+    const built: { userId: string; report: Report; notify: boolean }[] = [];
     for (const f of await this.db.all<FollowRow>(`${FOLLOW} WHERE report IS NOT NULL AND status = 'active'`)) {
-      const { every } = JSON.parse(f.report) as ReportSettings;
+      const { every, notify } = JSON.parse(f.report) as ReportSettings;
       const last = reportPeriod(now, every, 1);
       if (f.created_at >= last.end || now.getTime() < Date.parse(last.end) + REPORT_DELAY_MS) continue;
       const done = await this.db.first("SELECT id FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, last.start]);
-      if (!done) built.push({ userId: f.user_id, report: await this.build(f, 1) });
+      if (!done) built.push({ userId: f.user_id, report: await this.build(f, 1), notify });
     }
     return built;
   }
 
+  /** The final reports to send by e-mail now: not sent yet, and their next try due. */
+  async mailDue(): Promise<{ userId: string; report: Report }[]> {
+    const rows = await this.db.all<ReportRow & { user_id: string }>("SELECT * FROM reports WHERE email = 1 AND final = 1 AND mailed_at IS NULL AND mail_tries < ? ORDER BY created_at", [MAIL_TRIES]);
+    const now = this.now().getTime();
+    return rows.filter((r) => now >= mailDueAt(r.created_at, r.mail_tries)).map((r) => ({ userId: r.user_id, report: toReport(r) }));
+  }
+
+  /** Counts a try before it is made: a crash in the middle never sends for ever. */
+  async mailTried(id: string): Promise<void> {
+    await this.db.run("UPDATE reports SET mail_tries = mail_tries + 1 WHERE id = ?", [id]);
+  }
+
+  async mailEnded(id: string, error: string | null): Promise<void> {
+    await this.db.run("UPDATE reports SET mailed_at = ?, mail_error = ? WHERE id = ?", [error ? null : this.now().toISOString(), error?.slice(0, 300) ?? null, id]);
+  }
+
   private async build(f: FollowRow, back: 0 | 1): Promise<Report> {
     const now = this.now();
-    const { every } = JSON.parse(f.report) as ReportSettings;
+    const { every, email } = JSON.parse(f.report) as ReportSettings;
     const period = reportPeriod(now, every, back);
     const before = reportPeriod(now, every, back + 1);
     const previous = await this.db.first<{ created_at: string }>("SELECT created_at FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, before.start]);
@@ -93,9 +115,9 @@ export class ReportStore {
     const id = this.newId();
     // the running period's report is replaced each time, and at last by the final one
     await this.db.run(
-      `INSERT INTO reports (id, user_id, follow_id, period_start, period_end, every, final, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (follow_id, every, period_start) DO UPDATE SET final = excluded.final, content = excluded.content, created_at = excluded.created_at`,
-      [id, f.user_id, f.id, period.start, period.end, every, back, JSON.stringify(content), now.toISOString()],
+      `INSERT INTO reports (id, user_id, follow_id, period_start, period_end, every, final, content, email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (follow_id, every, period_start) DO UPDATE SET final = excluded.final, content = excluded.content, email = excluded.email, created_at = excluded.created_at`,
+      [id, f.user_id, f.id, period.start, period.end, every, back, JSON.stringify(content), back && email ? 1 : 0, now.toISOString()],
     );
     return toReport((await this.db.first<ReportRow>("SELECT * FROM reports WHERE follow_id = ? AND every = ? AND period_start = ?", [f.id, every, period.start]))!);
   }

@@ -86,7 +86,7 @@ describe("a report's content", () => {
 
   it("shows on a page that escapes what the sources say", () => {
     const c = buildReport({ name: "Teams", items: [item("1", "<script>x</script>", { summary: "a & b" })], before: [], topics: [], silent: [{ name: "Un <flux>", why: "ne répond plus" }] });
-    const r: Report = { id: "r", followId: "f", every: "monthly", final: true, start: "2026-11-30T23:00:00.000Z", end: "2026-12-31T23:00:00.000Z", content: c, createdAt: "2027-01-01T06:00:00.000Z" };
+    const r: Report = { id: "r", followId: "f", every: "monthly", final: true, start: "2026-11-30T23:00:00.000Z", end: "2026-12-31T23:00:00.000Z", content: c, createdAt: "2027-01-01T06:00:00.000Z", mail: null };
     const html = reportHtml(r);
     expect(html).toContain("<h1>Teams : décembre 2026</h1>");
     expect(html).toContain("&lt;script&gt;x");
@@ -103,7 +103,7 @@ async function world() {
   const [store, sources, reports] = [new Store(db, now), new SourceStore(db, now), new ReportStore(db, now)];
   await store.ensureUser(ALICE, "Alice");
   await store.ensureUser(BOB, "Bob");
-  const follow = await store.createFollow(ALICE, { name: "Teams", category: "theme", kind: null, progress: null, report: { every: "monthly" } });
+  const follow = await store.createFollow(ALICE, { name: "Teams", category: "theme", kind: null, progress: null, report: { every: "monthly", email: false, notify: false } });
   const app = (userId: string) => createRadar({ db, auth: { mode: "local", userId }, store, sources, reports });
   return { db, store, sources, reports, follow, app, at: (iso: string) => (t = Date.parse(iso)) };
 }

@@ -20,6 +20,9 @@
 // RADAR_GITHUB_REPO, RADAR_GITHUB_BRANCH and RADAR_GITHUB_TOKEN (his token, set by him) turn on the private export to
 // his GitHub repo (SPEC §8.1); RADAR_GITHUB_ACCOUNT names the account it serves in passkey mode.
 //
+// RADAR_SMTP_* and RADAR_MAIL_TO (src/mail/mail.ts) send the reports by e-mail. The notifications need nothing: their keys
+// are made at the first start, beside the store.
+//
 // The hub's bus: off without HUB_BUS_URL. On it, the reward mode's bridge with App Focus (SPEC §5.5) and the releases
 // to come published for Envies' agenda, hub/radar/etat/agenda (SPEC §5.6): the local user's, or in passkey mode the
 // account RADAR_AGENDA_ACCOUNT names (a user id).
@@ -31,10 +34,15 @@ import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
 import type { Hono } from "hono";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { createRadar, type AuthMode } from "../api/radar.ts";
+import { createRadar, mayMail, type AuthMode } from "../api/radar.ts";
 import { githubConfigFrom, type GithubConfig } from "../export/github.ts";
 import { runIngest } from "../core/ingest.ts";
 import { startRoutine } from "./routine.ts";
+import { createPush } from "@hub/web-kit/push";
+import type { Mailer } from "../core/delivery.ts";
+import { mailerFrom } from "../mail/mail.ts";
+import { buildAndDeliver } from "./deliver.ts";
+import { pushSetup, type PushSetup } from "./push-keys.ts";
 import { ReportStore } from "../store/reports.ts";
 import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
 import { connectFocusBridge } from "../bus/focus.ts";
@@ -51,6 +59,7 @@ import { seedFile } from "./seed.ts";
 export const LOCAL_USER = "local";
 const REPO = join(import.meta.dirname, "..", "..");
 export const WEB_ROOT = join(REPO, "web");
+const KIT_CLIENT = join(REPO, "vendor", "hub-web-kit", "src", "client");
 export const DEVKIT_ROOT = join(REPO, "devkit");
 
 /** The page's policy: the kit's (its own origin only; inline styles for the radar's SVG and the devkit's panel). */
@@ -72,12 +81,15 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }) }),
+    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }) }),
     port,
     webRoot,
-    mounts: [{ prefix: "/devkit", dir: devkitRoot }],
+    mounts: [
+      { prefix: "/devkit", dir: devkitRoot },
+      { prefix: "/kit", dir: KIT_CLIENT }, // the kit's page modules: push.js
+    ],
     csp: CSP,
     spaFallback: true,
   });
@@ -136,7 +148,9 @@ export async function main(): Promise<void> {
 
   const adapters = adaptersFor(process.env);
   const github = githubConfigFrom(process.env);
-  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github });
+  const mailer = mailerFrom(process.env);
+  const push = pushSetup(dirname(dbPath));
+  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push });
   const reports = new ReportStore(db);
   const routine =
     process.env.RADAR_ROUTINE === "off"
@@ -147,8 +161,8 @@ export async function main(): Promise<void> {
             const r = await runIngest({ sink: sources.sink(), adapters });
             if (r.added) agenda.poke();
             for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
-            const built = await reports.buildDue();
-            if (r.checked || built.length) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s), ${built.length} report(s) built`);
+            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, log: console.log });
+            if (r.checked || built) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s), ${built} report(s) built`);
           },
         });
   const changed = () => {
@@ -168,6 +182,7 @@ export async function main(): Promise<void> {
     const a = agenda.status();
     console.log(`radar: Envies' agenda (hub/radar/etat/agenda) ${a.available ? "on" : `off (${a.why})`}`);
     console.log(`radar: GitHub export ${github.missing.length ? `off (missing ${github.missing.join(", ")})` : `to ${github.repo} (${github.branch})`}`);
+    console.log(`radar: e-mail ${mailer.send ? "on" : `off (missing ${mailer.missing.join(", ")})`}, notifications ${push.send ? "on" : `off (${push.offReason})`}`);
   });
 }
 

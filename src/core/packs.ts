@@ -40,7 +40,7 @@ export const PACKS: readonly Pack[] = [
       news("site:revuegestion.ca (gestion OR équipe OR leadership)"),
       news("site:courriercadres.com management"),
     ],
-    report: { every: "monthly" },
+    report: { every: "monthly", email: false, notify: true },
     relevance: {
       topics: [
         "management collaborati", "management participati", "intelligence collective", "intelligence émotionnelle",

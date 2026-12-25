@@ -143,7 +143,11 @@ export class Store {
 
   /** Erasure: the user and every row of theirs (ON DELETE CASCADE). */
   async deleteUser(userId: string): Promise<boolean> {
-    return (await this.db.run("DELETE FROM users WHERE id = ?", [userId])).changes > 0;
+    const [, users] = await this.db.batch([
+      { sql: "DELETE FROM push_subscriptions WHERE user = ?", params: [userId] }, // the kit's table, without a foreign key
+      { sql: "DELETE FROM users WHERE id = ?", params: [userId] },
+    ]);
+    return users! > 0;
   }
 
   // --- follows ---

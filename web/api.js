@@ -12,9 +12,9 @@ export class ApiError extends Error {
 const SNAPSHOT = 'radar:snapshot';
 
 export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage = globalThis.localStorage, base = '', timeoutMs = 5000, now = () => new Date() } = {}) {
-  async function call(method, path, body) {
+  async function call(method, path, body, wait = timeoutMs) {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    const timer = setTimeout(() => ctl.abort(), wait);
     let res;
     try {
       res = await fetch(base + path, {
@@ -106,6 +106,9 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The reports, newest period first; the one of the period under way, built now; a report as a page. */
     reports: () => call('GET', '/api/reports'),
     buildReport: (followId) => call('POST', `/api/follows/${encodeURIComponent(followId)}/report`, {}),
+    /** Where the reports' e-mails go: {to, missing, allowed}; and a trial. */
+    mail: () => call('GET', '/api/mail'),
+    testMail: () => call('POST', '/api/mail/test', {}, 45000),
     reportPage: (id, download = false) => `/api/reports/${encodeURIComponent(id)}/page${download ? '?download' : ''}`,
     /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
     packs: () => call('GET', '/api/packs'),

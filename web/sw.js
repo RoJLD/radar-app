@@ -1,6 +1,6 @@
 // Radar's service worker: the app shell from its cache, so the app opens offline; the API is never cached here
 // (web/api.js keeps the last feed). Raise VERSION with any change of the shell's files.
-const VERSION = 'radar-shell-v14';
+const VERSION = 'radar-shell-v15';
 const SHELL = [
   '/',
   '/index.html',
@@ -14,6 +14,7 @@ const SHELL = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/devkit/devkit.js',
+  '/kit/push.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -45,5 +46,28 @@ self.addEventListener('fetch', (event) => {
       .catch(() =>
         caches.match(event.request).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('/') : Response.error())),
       ),
+  );
+});
+
+// A notification (Web Push): shown as the server wrote it; a tap opens its page, in Radar's window when there is one.
+self.addEventListener('push', (event) => {
+  let m = {};
+  try {
+    m = event.data.json();
+  } catch {
+    /* no data: the default title */
+  }
+  event.waitUntil(self.registration.showNotification(m.title || 'Radar', { body: m.body || '', tag: m.tag, icon: '/icons/icon-192.png', data: { url: m.url || '/' } }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data.url, self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const open = windows[0];
+      return open ? open.navigate(url.href).then((w) => (w || open).focus()) : clients.openWindow(url.href);
+    }),
   );
 });

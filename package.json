@@ -37,11 +37,13 @@
     "fast-xml-parser": "^5.12.1",
     "hono": "^4.13.26",
     "mqtt": "5.17.0",
-    "node-html-parser": "9.0.23"
+    "node-html-parser": "9.0.23",
+    "nodemailer": "^11.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
     "@vitest/coverage-v8": "5.1.2",
     "aedes": "1.2.0",
     "eslint": "^10.16.0",

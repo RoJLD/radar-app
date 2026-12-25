@@ -116,7 +116,16 @@ export function reportLine(r) {
       ? new Date(r.start).toLocaleDateString('fr-FR', { ...o, month: 'long', year: 'numeric' })
       : `semaine du ${new Date(r.start).toLocaleDateString('fr-FR', { ...o, day: 'numeric', month: 'long', year: 'numeric' })}`;
   const n = r.content.found;
-  return { title: `${r.content.name} : ${when}`, text: `${n} contenu${n > 1 ? 's' : ''} retenu${n > 1 ? 's' : ''}${r.final ? '' : ' · période en cours'}` };
+  const mail = r.mail ? (r.mail.sentAt ? ' · envoyé par e-mail' : r.mail.error ? ` · e-mail refusé : ${r.mail.error}` : ' · e-mail à venir') : '';
+  return { title: `${r.content.name} : ${when}`, text: `${n} contenu${n > 1 ? 's' : ''} retenu${n > 1 ? 's' : ''}${r.final ? '' : ' · période en cours'}${mail}` };
+}
+
+/** The e-mail's state in words (GET /api/mail); `can`: a trial may be asked. */
+export function mailView(state) {
+  if (!state) return { text: 'Indisponible hors ligne.', can: false };
+  if (!state.allowed) return { text: 'Les e-mails de ce serveur sont ceux d’un autre compte.', can: false };
+  if (state.missing.length) return { text: `Pas encore configuré : il manque ${state.missing.join(', ')}. Voir le README de Radar.`, can: false };
+  return { text: `Les rapports qui le demandent partent vers ${state.to}, et vers aucune autre adresse.`, can: true };
 }
 
 /** The follows that have reports, with when they come. */

@@ -1,15 +1,17 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
-import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports'];
-let view = 'fil';
+// a notification opens /?v=rapports
+const asked = new URLSearchParams(window.location.search).get('v');
+let view = VIEWS.includes(asked) ? asked : 'fil';
 let unlocked = false;
 let timer = null;
 let left = 1500;
@@ -159,6 +161,9 @@ function renderDigest() {
 }
 
 function renderReports() {
+  const mail = mailView(S.offline ? null : S.mail);
+  $('mail-state').textContent = mail.text;
+  $('mail-test').hidden = !mail.can;
   const with_ = reported(visibleFollows());
   $('rp-follows').innerHTML = with_.length
     ? with_.map((f) => `<div class="card"><span class="dot" style="background:${CATS.theme.c}"></span><div><b>${esc(f.name)}</b><small>Un rapport ${f.when}</small></div><button class="btn" data-report-now="${esc(f.id)}">Voir où on en est</button></div>`).join('')
@@ -171,8 +176,63 @@ function renderReports() {
     .join('');
 }
 
+/** The notifications on this device: the kit's push helper, loaded from this server (/kit/push.js). */
+async function renderPush() {
+  let text;
+  let on = false;
+  let can = false;
+  try {
+    const push = await import('/kit/push.js');
+    const state = await push.pushState();
+    can = Boolean(state.publicKey) && push.pushSupported() && push.permission() !== 'denied';
+    on = can && Boolean(await push.currentSubscription());
+    text = !state.publicKey
+      ? `Indisponibles : ${state.why || 'ce serveur n’a pas de clés'}`
+      : !push.pushSupported()
+        ? 'Ce navigateur ou cette adresse ne les permet pas : ouvre Radar en https, ou sur ce PC.'
+        : push.permission() === 'denied'
+          ? 'Refusées pour Radar dans ce navigateur : autorise-les dans ses réglages.'
+          : on
+            ? 'Actives sur cet appareil.'
+            : 'Un message quand un rapport est prêt. Il passe par le service du navigateur, chiffré.';
+  } catch {
+    text = 'Indisponibles hors ligne.';
+  }
+  $('push-state').textContent = text;
+  $('push-on').hidden = !can || on;
+  $('push-off').hidden = $('push-test').hidden = !on;
+}
+
+async function pushAction(id) {
+  try {
+    const push = await import('/kit/push.js');
+    if (id === 'push-on') await push.subscribe({ label: deviceLabel() });
+    else if (id === 'push-off') await push.unsubscribe();
+    else {
+      const r = await push.sendTest();
+      toast(r.sent ? 'Notification envoyée' : 'Le service de notification ne l’a pas prise : réessaie plus tard');
+    }
+  } catch (err) {
+    toast(err && err.code === 'refused' ? 'Notifications refusées dans ce navigateur' : 'Les notifications ne marchent pas ici');
+  }
+  await renderPush();
+}
+
+async function copyReport() {
+  try {
+    await navigator.clipboard.writeText(shownReport.text);
+    $('rp-copy').textContent = 'Copié';
+  } catch {
+    $('rp-copy').textContent = 'Copie refusée par le navigateur';
+  }
+}
+
+let shownReport = null;
+
 /** A report shown in its own frame: the page the server makes, which prints and downloads as it is. */
 function openReport(r) {
+  shownReport = r;
+  $('rp-copy').textContent = 'Copier pour Teams';
   $('rp-title').textContent = reportLine(r).title;
   $('rp-frame').src = api.reportPage(r.id);
   $('rp-download').href = api.reportPage(r.id, true);
@@ -263,6 +323,7 @@ function showSignin(note = '') {
 }
 
 function showApp() {
+  document.querySelectorAll('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.v === view)));
   document.querySelector('.tabs').hidden = false;
   $('v-signin').hidden = true;
   VIEWS.forEach((v) => ($('v-' + v).hidden = v !== view));
@@ -306,6 +367,12 @@ async function load() {
   } catch {
     S.reports = null; // offline, or an older server
   }
+  try {
+    S.mail = await api.mail();
+  } catch {
+    S.mail = null; // offline, or an older server
+  }
+  renderPush();
   render();
 }
 
@@ -399,7 +466,7 @@ async function openSource(f) {
   $('rel-box').hidden = f.category !== 'theme' && !f.relevance;
   $('rel-box').open = false;
   showRelevance();
-  $('rp-every').value = reportEvery(f);
+  showReportForm();
   $('src-offers-box').hidden = true;
   $('src-offers').innerHTML = '';
   $('src-at').value = f.progress ? String(f.progress.done) : '';
@@ -604,17 +671,29 @@ async function searchSource() {
 }
 
 $('src-kind').addEventListener('change', pickKind);
-$('rp-every').addEventListener('change', async (e) => {
-  const every = e.target.value;
-  srcError(null);
-  try {
-    Object.assign(srcFollow, await api.patchFollow(srcFollow.id, { report: every === 'off' ? null : { ...srcFollow.report, every } }));
-    render();
-  } catch (err) {
-    e.target.value = reportEvery(srcFollow);
-    srcError(err);
-  }
-});
+const REPORT_FORM = ['rp-every', 'rp-notify', 'rp-email'];
+
+function showReportForm() {
+  const r = srcFollow.report;
+  $('rp-every').value = reportEvery(srcFollow);
+  $('rp-ways').hidden = !r;
+  $('rp-notify').checked = Boolean(r && r.notify);
+  $('rp-email').checked = Boolean(r && r.email);
+}
+
+REPORT_FORM.forEach((id) =>
+  $(id).addEventListener('change', async () => {
+    const every = $('rp-every').value;
+    srcError(null);
+    try {
+      Object.assign(srcFollow, await api.patchFollow(srcFollow.id, { report: every === 'off' ? null : { every, notify: $('rp-notify').checked, email: $('rp-email').checked } }));
+      render();
+    } catch (err) {
+      srcError(err);
+    }
+    showReportForm();
+  }),
+);
 $('src-q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
@@ -701,6 +780,18 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (b.dataset.reportNow) return reportNow(b.dataset.reportNow);
+  if (b.id === 'rp-copy') return copyReport();
+  if (b.id.startsWith('push-')) return pushAction(b.id);
+  if (b.id === 'mail-test') {
+    b.disabled = true;
+    try {
+      toast(`Essai envoyé à ${(await api.testMail()).to}`);
+    } catch (err) {
+      failed(err);
+    }
+    b.disabled = false;
+    return;
+  }
   if (b.id === 'rp-close') return $('rp-dlg').close();
   if (b.id === 'rp-print') return $('rp-frame').contentWindow.print();
   if (b.id === 'src-find') return searchSource();

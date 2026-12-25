@@ -51,3 +51,18 @@ ${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
 ${silent ? `<h2>Les sources muettes</h2><ul>${silent}</ul>` : ""}
 </body></html>`;
 }
+
+/** The report in a few lines of plain text: to paste in a chat (Teams), and the e-mail's text. */
+export function reportText(r: Report): string {
+  const c = r.content;
+  if (!c.favourite) return `${reportTitle(r)}\n\nRien de nouveau sur cette période.`;
+  const line = (e: ReportEntry) => [e.title, e.detail && ` (${e.detail})`, e.url && `\n${e.url}`].filter(Boolean).join("");
+  const more = (title: string, list: ReportEntry[]) => (list.length ? [`${title}\n${list.slice(0, 3).map((e) => `- ${line(e)}`).join("\n")}`] : []);
+  return [
+    reportTitle(r),
+    `Coup de cœur : ${line(c.favourite)}`,
+    ...more("À écouter", c.podcasts),
+    ...more("À lire", c.articles),
+    ...(c.rising.length ? [`Thèmes qui montent : ${c.rising.map((t) => t.word).join(", ")}`] : []),
+  ].join("\n\n");
+}

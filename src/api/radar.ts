@@ -9,8 +9,11 @@ import { Accounts } from "../auth/accounts.ts";
 import { passkeyAuth, type PasskeyConfig } from "../auth/passkeys.ts";
 import { ADAPTERS } from "../sources/index.ts";
 import type { SqlDb } from "@hub/web-kit/store";
-import { REPORT_CSP, reportHtml, reportTitle } from "../core/report-html.ts";
+import { NO_MAILER, type Mailer } from "../core/delivery.ts";
+import { createPush, type PushSend } from "@hub/web-kit/push";
+import { REPORT_CSP, reportHtml, reportText, reportTitle } from "../core/report-html.ts";
 import { ReportStore } from "../store/reports.ts";
+import type { Report } from "../core/report.ts";
 import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
 import { GithubError, githubConfigFrom, publicConfig, runExport, type GithubConfig } from "../export/github.ts";
@@ -35,6 +38,10 @@ export interface RadarDeps {
   bridge?: () => BridgeStatus;
   /** The private export to the user's GitHub repo (RADAR_GITHUB_*, SPEC §8.1); none: not configured. */
   github?: GithubConfig;
+  /** The reports by e-mail (src/mail/mail.ts, Node only). */
+  mailer?: Mailer;
+  /** The notifications (Web Push): the server's public key and its sender; none: off. */
+  push?: { publicKey: string | null; send: PushSend | null; offReason?: string };
 }
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -49,7 +56,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}) }: RadarDeps): Hono {
+export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -231,13 +238,45 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
   });
 
   // --- the reports (core/report.ts) ---
-  app.get("/api/reports", async (c) => c.json(await reports.list(await signedIn(c))));
+  app.get("/api/reports", async (c) => c.json((await reports.list(await signedIn(c))).map(withText)));
 
   // The period under way, as it stands; the final report comes by itself (src/node/routine.ts).
   app.post("/api/follows/:id/report", async (c) => {
     const report = await reports.buildNow(await signedIn(c), c.req.param("id"));
-    return report ? c.json(report, 201) : c.json({ error: "no such follow, or it wants no report" }, 404);
+    return report ? c.json(withText(report), 201) : c.json({ error: "no such follow, or it wants no report" }, 404);
   });
+
+  // The e-mails go to the address the host names: the page sees it and may ask for a trial, never change it.
+  const mailState = (userId: string) => {
+    const missing = [...mailer.missing];
+    if (auth.mode === "passkey" && !mailer.account) missing.push("RADAR_MAIL_ACCOUNT");
+    const allowed = mayMail(auth.mode, mailer, userId) || missing.length > 0;
+    return { to: allowed ? mailer.to : null, missing, allowed };
+  };
+
+  app.get("/api/mail", async (c) => c.json(mailState(await signedIn(c))));
+
+  app.post("/api/mail/test", async (c) => {
+    const state = mailState(await signedIn(c));
+    if (!state.allowed) return c.json({ error: "this host's e-mails belong to another account" }, 403);
+    if (state.missing.length || !mailer.send) return c.json({ error: `the e-mail is not configured: missing ${state.missing.join(", ")}` }, 409);
+    try {
+      const text = "Les rapports de Radar arriveront à cette adresse.";
+      await mailer.send({ subject: "Radar : essai d’e-mail", text, html: `<p>${text}</p>` });
+      return c.json({ to: state.to });
+    } catch (e) {
+      return c.json({ error: `the mailbox refused: ${(e as Error).message}` }, 502);
+    }
+  });
+
+  // The notifications: the kit's routes, whose user is this request's.
+  const pushUsers = new WeakMap<Request, string>();
+  app.use("/api/push/*", async (c, next) => {
+    const userId = await who(c);
+    if (userId) pushUsers.set(c.req.raw, userId);
+    return next();
+  });
+  app.route("/", createPush({ db, ...push, userOf: (r) => pushUsers.get(r) ?? null, testMessage: { title: "Radar", body: "Les notifications arrivent sur cet appareil.", url: "/", tag: "push-test" } }).routes);
 
   // The report as a page: shown and printed by the app, or downloaded (?download).
   app.get("/api/reports/:id/page", async (c) => {
@@ -256,6 +295,11 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
   app.route("/", createApp({ store, auth: who, ...(bridge && { bridge }) }));
   return app;
 }
+
+const withText = (r: Report) => ({ ...r, text: reportText(r) });
+
+/** Whether the host's address may receive a user's reports: the local user's, or the account it names. */
+export const mayMail = (mode: AuthMode["mode"], mailer: Pick<Mailer, "account">, userId: string): boolean => (mode === "local" ? true : mailer.account === userId);
 
 class HttpRefusal extends Error {
   constructor(

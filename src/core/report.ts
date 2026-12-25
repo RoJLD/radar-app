@@ -10,6 +10,10 @@ export type ReportFrequency = (typeof REPORT_FREQUENCIES)[number];
 /** How a follow wants its reports. */
 export interface ReportSettings {
   every: ReportFrequency;
+  /** Sent by e-mail, when the host can (core/delivery.ts). */
+  email: boolean;
+  /** A notification on the user's devices when it is ready. */
+  notify: boolean;
 }
 
 export interface ReportEntry {
@@ -45,6 +49,8 @@ export interface Report extends Period {
   final: boolean;
   content: ReportContent;
   createdAt: string;
+  /** Its e-mail: null when it does not go by e-mail. */
+  mail: { sentAt: string | null; error: string | null } | null;
 }
 
 /** The most entries of each kind, and of one publisher among them. */
@@ -60,10 +66,12 @@ const DAY_MS = 86_400_000;
 
 export function parseReportSettings(v: unknown): ReportSettings | null {
   if (v === undefined || v === null) return null;
-  if (typeof v !== "object" || Array.isArray(v)) throw new InputError("report", "report must be an object {every}");
-  const every = (v as Record<string, unknown>).every;
+  if (typeof v !== "object" || Array.isArray(v)) throw new InputError("report", "report must be an object {every, email, notify}");
+  const { every, email = false, notify = false } = v as Record<string, unknown>;
   if (!REPORT_FREQUENCIES.includes(every as ReportFrequency)) throw new InputError("report.every", `report.every must be one of ${REPORT_FREQUENCIES.join(", ")}`);
-  return { every: every as ReportFrequency };
+  if (typeof email !== "boolean") throw new InputError("report.email", "report.email must be a boolean");
+  if (typeof notify !== "boolean") throw new InputError("report.notify", "report.notify must be a boolean");
+  return { every: every as ReportFrequency, email, notify };
 }
 
 /** The week (from Monday) or the month under way at `now`, `back` periods earlier, in the zone's calendar. */
