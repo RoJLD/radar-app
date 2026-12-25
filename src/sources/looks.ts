@@ -22,7 +22,7 @@ export const lookAnime: Look = ({ follow, refs, fetch }) => {
       title: m.title,
       detail: m.detail,
       url: m.url,
-      why: [`Proche de « ${follow.name} », que tu suis`, `Recommandé par ${m.rating} personne${m.rating > 1 ? "s" : ""} sur AniList`],
+      why: [`Proche de « ${follow.name} », que tu suis`, `Recommandation notée +${m.rating} par les votes sur AniList`],
       strength: m.rating,
     })),
   );

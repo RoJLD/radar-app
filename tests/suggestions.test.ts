@@ -72,7 +72,7 @@ describe("the works proposed", () => {
     expect(await w.look()).toBe(2);
     const list = await w.suggestions.list(ALICE);
     expect(list.map((s) => s.title)).toEqual(["Work 10", "Work 11"]);
-    expect(list[0]).toMatchObject({ kind: "work", detail: "TV · 2026 · 12 épisodes", reasons: [{ followId: one.id, why: ["Proche de « Work 1 », que tu suis", "Recommandé par 50 personnes sur AniList"], strength: 50 }] });
+    expect(list[0]).toMatchObject({ kind: "work", detail: "TV · 2026 · 12 épisodes", reasons: [{ followId: one.id, why: ["Proche de « Work 1 », que tu suis", "Recommandation notée +50 par les votes sur AniList"], strength: 50 }] });
     expect(list[1]!.reasons.map((r) => r.followId).sort()).toEqual([one.id, two.id].sort());
     expect(await w.look()).toBe(0);
     expect(w.web.asked).toHaveLength(2); // once a week each
