@@ -23,6 +23,8 @@
         "RADAR_SMTP_PASSWORD": "",
         "RADAR_MAIL_TO": "",
         "RADAR_AI": "",
+        "RADAR_SHARE_PORT": "",
+        "RADAR_SHARE_ORIGIN": "",
         "RADAR_GITHUB_REPO": "",
         "RADAR_GITHUB_TOKEN": "",
         "RADAR_GITHUB_ACCOUNT": ""
@@ -35,6 +37,8 @@
         "/api/settings",
         "/api/digest",
         "/api/reports",
+        "/api/channels",
+        "/api/accesses",
         "/api/suggestions",
         "/api/mail",
         "/api/ai",

@@ -2,7 +2,7 @@
 // follows' sources, the ingest API and the user API, the same on Node and Workers.
 import { Hono, type Context } from "hono";
 import { InputError } from "../core/model.ts";
-import { PACKS } from "../core/packs.ts";
+import type { Pack } from "../core/packs.ts";
 import type { BridgeStatus } from "../core/reward.ts";
 import { SourceError, type Adapter, type LinkOffer } from "../core/sources.ts";
 import { Accounts } from "../auth/accounts.ts";
@@ -19,6 +19,9 @@ import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
 import { GithubError, githubConfigFrom, publicConfig, runExport, type GithubConfig } from "../export/github.ts";
 import { createApp, type Auth } from "./app.ts";
+import { DEFAULT_ALGORITHM } from "../core/ranking.ts";
+import { SharingStore } from "../store/sharing.ts";
+import { fluxRoutes } from "./flux.ts";
 import { ingestApi } from "./ingest-api.ts";
 
 export type AuthMode = { mode: "local"; userId: string; displayName?: string } | ({ mode: "passkey" } & PasskeyConfig);
@@ -44,6 +47,11 @@ export interface RadarDeps {
   mailer?: Mailer;
   /** Whether the host has an AI for the reports' summaries (src/node/ai.ts). */
   ai?: boolean;
+  sharing?: SharingStore;
+  /** The ready-made themes the host offers (data/packs.json on Node). */
+  packs?: () => Pack[];
+  /** Where the readers outside the PC reach what is shared (RADAR_SHARE_ORIGIN); none: this server's own address. */
+  shareOrigin?: string;
   /** The notifications (Web Push): the server's public key and its sender; none: off. */
   push?: { publicKey: string | null; send: PushSend | null; offReason?: string };
 }
@@ -60,7 +68,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, store = new Store(db), accounts = new Accounts(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), shareOrigin, packs = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -98,6 +106,9 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
     return c.json({ error: "internal error" }, 500);
   });
 
+  // The readers elsewhere, by their address alone.
+  app.route("/", fluxRoutes({ store, sharing, ...(shareOrigin && { origin: shareOrigin }) }));
+
   // --- the account: everything of the user's, as JSON; and its erasure ---
   app.get("/api/account/export", async (c) => {
     const userId = await signedIn(c);
@@ -112,6 +123,8 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
       settings: await store.getSettings(userId),
       digests: await store.listDigests(userId),
       reports: await reports.list(userId),
+      channels: await channels(userId),
+      accesses: await sharing.accesses(userId),
       focusUnlocks: await store.listUnlocks(userId),
       passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),
     });
@@ -215,13 +228,13 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
 
   app.get("/api/packs", async (c) => {
     const userId = await signedIn(c);
-    return c.json(await Promise.all(PACKS.map(async (p) => ({ id: p.id, name: p.name, description: p.description, sources: p.feeds.length, followId: (await packFollow(userId, p.name))?.id ?? null }))));
+    return c.json(await Promise.all(packs().map(async (p) => ({ id: p.id, name: p.name, description: p.description, sources: p.feeds.length, followId: (await packFollow(userId, p.name))?.id ?? null }))));
   });
 
   // Added again, it completes the follow: its missing sources, and its keywords when it has none.
   app.post("/api/packs/:id", async (c) => {
     const userId = await signedIn(c);
-    const pack = PACKS.find((p) => p.id === c.req.param("id"));
+    const pack = packs().find((p) => p.id === c.req.param("id"));
     const adapter = adapters.rss;
     if (!pack || !adapter) return c.json({ error: "no such pack" }, 404);
     const existing = await packFollow(userId, pack.name);
@@ -258,6 +271,42 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
   app.post("/api/follows/:id/report", async (c) => {
     const report = await reports.buildNow(await signedIn(c), c.req.param("id"));
     return report ? c.json(withText(report), 201) : c.json({ error: "no such follow, or it wants no report" }, 404);
+  });
+
+  // --- what others may read (core/publication.ts): the channels, and the addresses that open a feed ---
+  const channels = async (userId: string) =>
+    (await sharing.channels(userId)).map((ch) => ({ ...ch, publications: ch.publications.map((p) => ({ id: p.id, visibility: p.visibility, reportId: p.report.id })) }));
+
+  app.get("/api/channels", async (c) => c.json(await channels(await signedIn(c))));
+
+  // Shared with those who hold the channel's link, or private again. Always the user's own act.
+  app.patch("/api/publications/:id", async (c) => {
+    const userId = await signedIn(c);
+    const { visibility } = await jsonBody(c);
+    if (visibility !== "private" && visibility !== "link") throw new InputError("visibility", "visibility must be private or link");
+    return (await sharing.setVisibility(userId, c.req.param("id"), visibility)) ? c.json({ id: c.req.param("id"), visibility }) : c.json({ error: "no such publication" }, 404);
+  });
+
+  app.get("/api/accesses", async (c) => c.json({ origin: shareOrigin ?? null, accesses: await sharing.accesses(await signedIn(c)) }));
+
+  // {name, recipe} or {name, channelId}: the token comes in this answer only.
+  app.post("/api/accesses", async (c) => {
+    const userId = await signedIn(c);
+    const b = await jsonBody(c);
+    const name = typeof b.name === "string" ? b.name.trim() : "";
+    if (!name || name.length > 60) throw new InputError("name", "name must be 1 to 60 characters");
+    if (typeof b.channelId === "string") {
+      const opened = await sharing.open(userId, name, { channelId: b.channelId });
+      return opened ? c.json(opened, 201) : c.json({ error: "no such channel" }, 404);
+    }
+    const { profiles } = (await store.getSettings(userId)).algorithm ?? DEFAULT_ALGORITHM;
+    if (!profiles.some((p) => p.name === b.recipe)) throw new InputError("recipe", "recipe must name a saved recipe");
+    return c.json(await sharing.open(userId, name, { recipe: b.recipe as string }), 201);
+  });
+
+  app.delete("/api/accesses/:id", async (c) => {
+    const userId = await signedIn(c);
+    return (await sharing.cut(userId, c.req.param("id"))) ? c.body(null, 204) : c.json({ error: "no such address" }, 404);
   });
 
   app.get("/api/ai", async (c) => (await signedIn(c), c.json({ available: ai })));

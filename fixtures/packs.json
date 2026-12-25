@@ -1,0 +1,33 @@
+[
+  {
+    "id": "jardin",
+    "name": "Veille jardin",
+    "description": "3 sources inventées sur le jardin en ville, triées par pertinence, avec un rapport chaque mois.",
+    "feeds": [
+      "https://podcast.example/jardin.xml",
+      "https://journal.example/balcon.rss",
+      "https://blog.example/potager/feed"
+    ],
+    "report": {
+      "every": "monthly",
+      "email": false,
+      "notify": true,
+      "summary": false
+    },
+    "relevance": {
+      "topics": [
+        "balcon",
+        "potager",
+        "compost"
+      ],
+      "context": [
+        "jardin",
+        "ville"
+      ],
+      "excluded": [
+        "promo"
+      ],
+      "minimum": 4
+    }
+  }
+]

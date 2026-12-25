@@ -1,13 +1,13 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
-import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
 // a notification opens /?v=rapports
@@ -85,13 +85,13 @@ const openLink = (f) =>
 
 const algorithm = () => draft || S.settings.algorithm || DEFAULT_ALGORITHM;
 
-/** « Par urgence » or « Mon algorithme », its profile, and « Régler ». */
+/** « Par urgence » or « Mon algorithme », its recipe, and « Régler ». */
 function renderAlgoBar() {
   const a = algorithm();
   $('algo-bar').innerHTML =
     `<button class="chip" data-algo-on="0" aria-pressed="${!a.on}">Par urgence</button><button class="chip" data-algo-on="1" aria-pressed="${a.on}">Mon algorithme</button>` +
     (a.on
-      ? `<select id="algo-profile" aria-label="Profil">${a.profiles.map((p) => `<option${p.name === activeProfile(a).name ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select><button class="chip" id="algo-open" aria-pressed="${algoOpen}">Régler</button>`
+      ? `<select id="algo-profile" aria-label="Recette">${a.profiles.map((p) => `<option${p.name === activeProfile(a).name ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select><button class="chip" id="algo-open" aria-pressed="${algoOpen}">Régler</button>`
       : '');
 }
 
@@ -107,7 +107,8 @@ function renderAlgo() {
       (c) => `<div class="crit"><label for="w-${c.key}">${c.label}</label><input type="range" id="w-${c.key}" data-weight="${c.key}" min="${c.min}" max="${c.max}" step="1" value="${w[c.key]}" aria-describedby="h-${c.key}"><output for="w-${c.key}">${w[c.key]}</output><small id="h-${c.key}">${c.help}</small></div>`,
     ).join('') +
     `<div class="row"><button class="btn primary" id="algo-save"${draft ? '' : ' disabled'}>Enregistrer</button><button class="btn" id="algo-cancel"${draft ? '' : ' disabled'}>Annuler</button></div>` +
-    `<form class="row" id="algo-new"><input id="algo-name" class="algo-name" maxlength="40" placeholder="Nom d’un nouveau profil" aria-label="Nom d’un nouveau profil"><button class="btn">Créer</button>${a.profiles.length > 1 ? '<button type="button" class="btn" id="algo-drop">Supprimer ce profil</button>' : ''}</form>` +
+    `<form class="row" id="algo-new"><input id="algo-name" class="algo-name" maxlength="40" placeholder="Nom d’une nouvelle recette" aria-label="Nom d’une nouvelle recette"><button class="btn">Créer</button>${a.profiles.length > 1 ? '<button type="button" class="btn" id="algo-drop">Supprimer cette recette</button>' : ''}</form>` +
+    `<h3>Lire cette recette ailleurs</h3><p class="tag">Un flux privé de « ${esc(activeProfile(a).name)} », pour ton lecteur de flux ou un outil. Chaque adresse se coupe quand tu veux.</p>${accessList((x) => x.recipe === activeProfile(a).name)}<div class="row"><button class="btn" data-open-recipe="${esc(activeProfile(a).name)}"${draft || !S.sharing ? ' disabled' : ''}>Créer un flux</button></div>` +
     '<h3>Ce que Radar a appris de toi</h3><p class="tag">Seulement tes « Utile » et « Pas pour moi ». Corrige une valeur, elle ne bougera plus toute seule.</p>' +
     (tastes.length
       ? tastes
@@ -118,6 +119,92 @@ function renderAlgo() {
           })
           .join('') + '<div class="row"><button class="btn danger" id="algo-forget">Tout oublier</button></div>'
       : '<p class="tag">Rien pour l’instant.</p>');
+}
+
+/** The addresses given for one recipe or one channel, each with « Couper ». */
+function accessList(of) {
+  return ((S.sharing && S.sharing.accesses) || [])
+    .filter(of)
+    .map((x) => `<div class="access"><span>${esc(accessLine(x))}</span><button class="btn" data-cut="${esc(x.id)}" aria-label="Couper l’adresse de ${esc(x.name)}">Couper</button></div>`)
+    .join('');
+}
+
+/** The channels: what each one publishes, shared or private, and who holds its link. */
+function renderChannels() {
+  $('ch-list').innerHTML = (S.channels || []).length
+    ? S.channels
+        .map((ch) => {
+          const list = ch.publications
+            .map((p) => {
+              const r = (S.reports || []).find((x) => x.id === p.reportId);
+              const on = p.visibility === 'link';
+              return r ? `<div class="access"><span>${esc(reportLine(r).title)} · ${on ? 'partagé par lien' : 'privé'}</span><button class="btn" data-publication="${esc(p.id)}" data-to="${on ? 'private' : 'link'}">${on ? 'Rendre privé' : 'Partager'}</button></div>` : '';
+            })
+            .join('');
+          return `<div class="channel"><h4>${esc(ch.name)}</h4><p class="tag">Chaque rapport terminé arrive ici, privé. Le lien de la chaîne ne montre que ceux que tu partages.</p>${list || '<p class="tag">Aucun rapport terminé pour l’instant.</p>'}${accessList((x) => x.channelId === ch.id)}<div class="row"><button class="btn" data-open-channel="${esc(ch.id)}"${S.sharing ? '' : ' disabled'}>Créer un lien de partage</button></div></div>`;
+        })
+        .join('')
+    : `<div class="empty">${S.channels ? 'Un thème qui a un rapport a sa chaîne ici.' : 'Indisponibles hors ligne.'}</div>`;
+}
+
+async function loadSharing() {
+  try {
+    [S.channels, S.sharing] = await Promise.all([api.channels(), api.accesses()]);
+  } catch {
+    S.channels = S.sharing = null; // offline, or an older server
+  }
+}
+
+async function setVisibility(b) {
+  const to = b.dataset.to;
+  if (to === 'link' && !window.confirm('Partager ce rapport ? Toute personne qui a le lien de la chaîne pourra le lire. Si tu le rends privé ensuite, une copie déjà lue peut rester ailleurs.')) return;
+  try {
+    await api.setVisibility(b.dataset.publication, to);
+    await loadSharing();
+    renderChannels();
+    toast(to === 'link' ? 'Partagé par le lien de la chaîne' : 'Privé');
+  } catch (err) {
+    failed(err);
+  }
+}
+
+let accessTarget = null; // what the dialog's new address will open
+
+function askAccess(target, title, help) {
+  accessTarget = target;
+  const local = !S.sharing.origin && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  $('acc-title').textContent = title;
+  $('acc-help').textContent = help + (local ? ' Pour l’instant, l’adresse ne marche que sur ce PC : le README explique comment l’ouvrir au dehors.' : '');
+  $('acc-urls').innerHTML = $('acc-name').value = '';
+  $('acc-ask').hidden = $('acc-create').hidden = false;
+  $('acc-dlg').showModal();
+}
+
+/** Creates the address and shows it, this once: the server keeps only its hash. */
+async function createAccess() {
+  try {
+    const opened = await api.openAccess($('acc-name').value, accessTarget);
+    const urls = accessUrls(S.sharing.origin || window.location.origin, opened);
+    $('acc-help').textContent = 'Copie ce qu’il te faut maintenant : Radar ne le montrera plus. Qui a l’adresse peut lire, jusqu’à ce que tu la coupes.';
+    $('acc-ask').hidden = $('acc-create').hidden = true;
+    $('acc-urls').innerHTML = urls.map((u) => `<label class="field"><span>${u.label}</span><div class="row"><input readonly value="${esc(u.url)}"><button type="button" class="btn" data-copy="${esc(u.url)}">Copier</button></div></label>`).join('');
+    await loadSharing();
+    render();
+  } catch (err) {
+    failed(err);
+  }
+}
+
+async function cutAccess(id) {
+  if (!window.confirm('Couper cette adresse ? Ceux qui l’ont ne liront plus rien, et elle ne reviendra pas.')) return;
+  try {
+    await api.cutAccess(id);
+    await loadSharing();
+    render();
+    toast('Adresse coupée');
+  } catch (err) {
+    failed(err);
+  }
 }
 
 /** Changes the algorithm on the page only; `keep` saves it at once (the profile, on or off). */
@@ -315,6 +402,7 @@ function renderReports() {
       return `<div class="card"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div><button class="btn" data-report="${esc(r.id)}">Lire</button></div>`;
     })
     .join('');
+  renderChannels();
 }
 
 /** The notifications on this device: the kit's push helper, loaded from this server (/kit/push.js). */
@@ -525,6 +613,7 @@ async function load() {
   } catch {
     S.suggestions = null; // offline, or an older server
   }
+  await loadSharing();
   renderPush();
   render();
 }
@@ -975,6 +1064,20 @@ document.addEventListener('click', async (e) => {
     b.disabled = false;
     return;
   }
+  if (b.dataset.publication) return setVisibility(b);
+  if (b.dataset.cut) return cutAccess(b.dataset.cut);
+  if (b.dataset.openRecipe) return askAccess({ recipe: b.dataset.openRecipe }, `Un flux de « ${b.dataset.openRecipe} »`, 'Tes nouveautés non vues, dans l’ordre de cette recette. Ce flux est privé : garde son adresse pour toi.');
+  if (b.dataset.openChannel) return askAccess({ channelId: b.dataset.openChannel }, 'Un lien de partage', 'Il montre les rapports partagés de cette chaîne, ceux d’aujourd’hui et les prochains que tu partageras. Donne un lien par groupe, pour pouvoir en couper un seul.');
+  if (b.id === 'acc-close') return $('acc-dlg').close();
+  if (b.dataset.copy) {
+    try {
+      await navigator.clipboard.writeText(b.dataset.copy);
+      b.textContent = 'Copié';
+    } catch {
+      b.previousElementSibling.select(); // the browser refuses: ready to copy by hand
+    }
+    return;
+  }
   if (b.id === 'rp-close') return $('rp-dlg').close();
   if (b.id === 'rp-print') return $('rp-frame').contentWindow.print();
   if (b.id === 'src-find') return searchSource();
@@ -1099,6 +1202,11 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'algo-profile') setAlgorithm({ ...algorithm(), active: e.target.value }, !draft);
 });
 document.addEventListener('submit', (e) => {
+  if (e.target.id === 'acc-form') {
+    e.preventDefault();
+    if (!$('acc-create').hidden) createAccess();
+    return;
+  }
   if (e.target.id !== 'algo-new') return;
   e.preventDefault();
   const next = withProfile(algorithm(), $('algo-name').value);

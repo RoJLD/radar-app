@@ -28,14 +28,7 @@ function entry(e: ReportEntry): string {
 const section = (title: string, entries: ReportEntry[]): string =>
   entries.length ? `<h2>${title}</h2><ul class="e">${entries.map((e) => `<li>${entry(e)}</li>`).join("")}</ul>` : "";
 
-export function reportHtml(r: Report): string {
-  const c = r.content;
-  const rising = c.rising.map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "titre")}, contre ${t.before} la période précédente</li>`).join("");
-  const silent = c.silent.map((s) => `<li>${esc(s.name)} : ${esc(s.why)}</li>`).join("");
-  return `<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(reportTitle(r))}</title><base target="_blank">
-<style>
+const STYLE = `
 body{margin:0 auto;max-width:680px;padding:28px 24px 40px;background:#fff;color:#14161a;font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 h1{font-size:28px;line-height:1.2;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px;break-after:avoid}
 p{margin:0}a{color:#0a4fd6}ul{margin:0;padding-left:20px}ul.e{list-style:none;padding:0}ul.e li{padding:10px 0;border-top:1px solid #dfe3ea;break-inside:avoid}
@@ -43,7 +36,30 @@ p{margin:0}a{color:#0a4fd6}ul{margin:0;padding-left:20px}ul.e{list-style:none;pa
 .fav{background:#f3f5f9;border-radius:12px;padding:16px 18px;break-inside:avoid}.fav .t{font-size:19px;line-height:1.3}
 .ai{margin-top:18px;font-size:17px}
 @media print{body{padding:0;max-width:none;font-size:11pt}}
-</style></head><body>
+`;
+
+/** A channel's page: its shared reports, newest first, and its feeds. `base` is the channel's own path. */
+export function channelHtml(name: string, reports: { report: Report; href: string }[], base: string): string {
+  const list = reports.map(({ report: r, href }) => `<li><p class="t"><a href="${esc(href)}">${esc(periodName(r))}</a></p><p class="m">${plural(r.content.found, "contenu retenu", "contenus retenus")}</p>${r.content.favourite ? `<p class="s">Coup de cœur : ${esc(r.content.favourite.title)}</p>` : ""}</li>`).join("");
+  return `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(name)}</title>
+<link rel="alternate" type="application/feed+json" title="${esc(name)}" href="${esc(base)}/feed.json"><link rel="alternate" type="application/rss+xml" title="${esc(name)}" href="${esc(base)}/feed.xml">
+<style>${STYLE}</style></head><body>
+<h1>${esc(name)}</h1>
+<p class="m">Pour suivre cette chaîne dans un lecteur : <a href="${esc(base)}/feed.xml">RSS</a> ou <a href="${esc(base)}/feed.json">JSON Feed</a></p>
+${list ? `<h2>Les rapports</h2><ul class="e">${list}</ul>` : "<h2>Rien pour l’instant</h2><p>Aucun rapport n’est partagé ici.</p>"}
+</body></html>`;
+}
+
+export function reportHtml(r: Report): string {
+  const c = r.content;
+  const rising = c.rising.map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "titre")}, contre ${t.before} la période précédente</li>`).join("");
+  const silent = c.silent.map((s) => `<li>${esc(s.name)} : ${esc(s.why)}</li>`).join("");
+  return `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(reportTitle(r))}</title><base target="_blank">
+<style>${STYLE}</style></head><body>
 <h1>${esc(reportTitle(r))}</h1>
 <p class="m">${plural(c.found, "contenu retenu", "contenus retenus")}${r.final ? "" : ` · période en cours, au ${day(r.createdAt)}`}</p>
 ${c.summary ? `<p class="ai">${esc(c.summary)}</p><p class="m">Synthèse écrite par une IA à partir des titres et des extraits.</p>` : ""}
