@@ -46,6 +46,9 @@ h2{font-size:22px;line-height:1.2;margin:24px 0 10px}
 .card small{display:block;color:var(--mute);font-size:14px}
 .card a{color:inherit}
 .card.seen{opacity:.5}
+.card .acts{display:flex;gap:4px}
+.pack{margin:12px 0 0}
+@media(max-width:560px){.card .acts:has(>:nth-child(2)),.pack .btn{grid-column:2/-1}.pack .btn{justify-self:start}}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;white-space:nowrap}
 a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -93,6 +96,10 @@ dialog#src-dlg::backdrop{background:rgb(0 0 0/.45)}
 .src-form h3{margin:0}
 .src-form .field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 .src-form input,.src-form select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.src-form textarea{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);resize:vertical}
+.rel{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rel summary{cursor:pointer;font-weight:600}
+.rel>*+*{margin-top:10px}
 .src-form .row{display:flex;gap:8px}
 .src-form .row input{flex:1}
 .src-form .row.end{justify-content:flex-end}

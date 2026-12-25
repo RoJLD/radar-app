@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An invented podcast for the tests: an episode with its page, one with its audio only. -->
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Équipes au vert</title>
+    <item>
+      <title>Installer la confiance dans son équipe</title>
+      <link>https://podcast.example.org/confiance</link>
+      <guid isPermaLink="false">ep-2</guid>
+      <pubDate>Mon, 30 Nov 2026 08:00:00 GMT</pubDate>
+      <description>&lt;p&gt;Un manager parle &lt;b&gt;d'écoute&lt;/b&gt;.&lt;/p&gt;</description>
+      <enclosure url="https://audio.example.org/2.mp3" length="1000" type="audio/mpeg"/>
+      <itunes:duration>1:22:02</itunes:duration>
+    </item>
+    <item>
+      <title>Recettes d'hiver</title>
+      <guid isPermaLink="false">ep-1</guid>
+      <pubDate>Mon, 23 Nov 2026 08:00:00 GMT</pubDate>
+      <enclosure url="https://audio.example.org/1.mp3" length="1000" type="audio/mpeg"/>
+      <itunes:duration>1110</itunes:duration>
+    </item>
+  </channel>
+</rss>

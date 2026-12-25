@@ -83,6 +83,27 @@ export function feedView(items, follows, filter) {
   return { groups, seen: list.filter((i) => i.seen), empty: list.length === 0, allSeen: list.length > 0 && !groups.length };
 }
 
+/** An item's small line: its detail, else its follow; then its relevance when its follow sorts by it. */
+export function itemLine(item, follow) {
+  const line = item.detail || `${follow.name} · ${follow.kind || CATS[follow.category].n}`;
+  return Number.isInteger(item.score) ? `${line} · pertinence ${item.score}` : line;
+}
+
+/** The ready-made themes still to add (GET /api/packs): those the user does not follow. */
+export const packsToAdd = (packs, follows) => (packs || []).filter((p) => !follows.some((f) => f.category === 'theme' && f.name === p.name));
+
+/** Keywords typed in one field, separated by commas or lines. */
+export const keywordsOf = (text) => [...new Set(String(text).split(/[,\n]/).map((w) => w.trim()).filter(Boolean))];
+
+/** A follow's sort by relevance as its form shows it, and the body the form gives back (PATCH /api/follows/:id). */
+export function relevanceForm(r) {
+  const list = (l) => (l || []).join(', ');
+  return { topics: list(r && r.topics), context: list(r && r.context), excluded: list(r && r.excluded), minimum: String(r ? r.minimum : 4) };
+}
+export function relevanceBody(v) {
+  return { topics: keywordsOf(v.topics), context: keywordsOf(v.context), excluded: keywordsOf(v.excluded), minimum: Number(v.minimum) };
+}
+
 /** A follow's line under its name: its progress, or its kind and « alertes actives ». */
 export function followLine(f) {
   if (f.status === 'watchlist') return { text: `À voir · ${f.kind || CATS[f.category].n}`, percent: null, behind: 0 };

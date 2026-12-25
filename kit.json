@@ -30,6 +30,7 @@
         "/api/digest",
         "/api/reward",
         "/api/source-kinds",
+        "/api/packs",
         "/api/export/github",
         { "each": "/api/follows", "key": "id", "path": "/api/follows/{id}/sources" },
         { "each": "/api/follows", "key": "id", "path": "/api/follows/{id}/links" }

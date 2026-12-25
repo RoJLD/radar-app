@@ -1,11 +1,12 @@
 // RSS 2.0 and Atom feeds (topics' news, a blog): the family-agnostic first source. Polite: one conditional GET per
-// check (ETag, Last-Modified), a 15 s timeout, at most 2 MB read. YouTube's feeds are refused: its robots.txt
+// check (ETag, Last-Modified), a 15 s timeout, at most 8 MB read (a long podcast's feed holds hundreds of episodes).
+// An article with an audio file is a podcast's episode. YouTube's feeds are refused: its robots.txt
 // disallows them (ddr-2026-12-07-radar-how-to-read-a-youtube-channel); a channel goes through youtube.ts.
 import { XMLParser } from "fast-xml-parser";
 import { InputError } from "../core/model.ts";
 import { ENTRY_KINDS, SourceError, USER_AGENT, httpUrl, readCapped, type Adapter, type Entry, type EntryKind } from "../core/sources.ts";
 
-export const MAX_BYTES = 2 * 1024 * 1024;
+export const MAX_BYTES = 8 * 1024 * 1024;
 
 /** Whether an address is on YouTube (youtube.com and its subdomains, youtu.be). */
 export const isYouTube = (url: string): boolean => {
@@ -16,6 +17,7 @@ export const isYouTube = (url: string): boolean => {
   }
 };
 const TIMEOUT_MS = 15_000;
+const MAX_SUMMARY = 5000;
 
 interface Cursor {
   etag?: string;
@@ -33,17 +35,60 @@ const iso = (v: unknown): string | null => {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 };
 
-/** A feed's entries, newest first as the feed gives them; throws SourceError on what is not RSS nor Atom. */
+/** HTML as plain text, its tags out and its spaces joined. */
+const stripped = (v: unknown): string => text(v).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_SUMMARY);
+
+/** An episode's length as itunes:duration gives it (« 1:22:02 », « 18:28 » or seconds), said « 1 h 22 » or « 18 min ». */
+export function durationText(v: unknown): string {
+  const s = text(v);
+  if (!/^\d+(:\d{1,2}){0,2}$/.test(s)) return "";
+  const minutes = Math.round(s.split(":").reduce((n, part) => n * 60 + Number(part), 0) / 60);
+  if (!minutes) return "";
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+}
+
+const httpOnly = (v: unknown): string => (/^https?:\/\//i.test(text(v)) ? text(v) : "");
+
+/** One RSS item: an article, a podcast's episode, or an article another site publishes (its <source> names it). */
+function rssEntry(it: Record<string, unknown>, kind: EntryKind, feedTitle: string): Entry[] {
+  const link = text(it.link);
+  const enclosures = asArray(it.enclosure as Record<string, string> | Record<string, string>[] | undefined);
+  const audioUrl = httpOnly(enclosures.find((e) => /^audio\//i.test(e?.["@_type"] ?? ""))?.["@_url"]);
+  const url = link || audioUrl;
+  const id = text(it.guid) || url || `${text(it.title)}|${text(it.pubDate)}`;
+  const publisher = text(it.source);
+  let title = text(it.title) || url;
+  if (!id || !title) return [];
+  // An aggregator (Google News) writes « Title - Publisher », and only repeats it in the description.
+  const aggregated = Boolean(publisher) && title.endsWith(` - ${publisher}`);
+  if (aggregated) title = title.slice(0, -` - ${publisher}`.length).trim() || title;
+  const episode = Boolean(audioUrl) && (kind === "article" || kind === "podcast");
+  const detail = episode ? [feedTitle, durationText(it["itunes:duration"])].filter(Boolean).join(" · ") : aggregated ? publisher : "";
+  const summary = aggregated ? "" : stripped(it.description ?? it["itunes:summary"]);
+  return [
+    {
+      externalId: id,
+      kind: episode ? "podcast" : kind,
+      title,
+      url: url || null,
+      publishedAt: iso(it.pubDate ?? it["dc:date"]),
+      ...(detail && { detail: detail.slice(0, 300) }),
+      ...(audioUrl && { audioUrl }),
+      ...(summary && { summary }),
+    },
+  ];
+}
+
+/** Newest first, those without a date last: a check keeps the first ones only, and a search's feed is not in order. */
+const newestFirst = (entries: Entry[]): Entry[] => [...entries].sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+
+/** A feed's entries, in the feed's order; throws SourceError on what is not RSS nor Atom. */
 export function parseFeed(xml: string, kind: EntryKind): Entry[] {
   const doc = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", processEntities: true, htmlEntities: true }).parse(xml) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (doc.rss?.channel || doc["rdf:RDF"]) {
     const items = asArray(doc.rss?.channel?.item ?? doc["rdf:RDF"]?.item);
-    return items.flatMap((it: Record<string, unknown>) => {
-      const link = text(it.link);
-      const id = text(it.guid) || link || `${text(it.title)}|${text(it.pubDate)}`;
-      const title = text(it.title) || link;
-      return id && title ? [{ externalId: id, kind, title, url: link || null, publishedAt: iso(it.pubDate ?? it["dc:date"]) }] : [];
-    });
+    const feedTitle = text(asArray(doc.rss?.channel?.title)[0]);
+    return items.flatMap((it: Record<string, unknown>) => rssEntry(it, kind, feedTitle));
   }
   if (doc.feed) {
     return asArray(doc.feed.entry).flatMap((e: Record<string, any>) => { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -51,7 +96,8 @@ export function parseFeed(xml: string, kind: EntryKind): Entry[] {
       const link = (links.find((l) => !l["@_rel"] || l["@_rel"] === "alternate") ?? links[0])?.["@_href"] ?? "";
       const id = text(e["yt:videoId"]) || text(e.id) || link;
       const title = text(e.title) || link;
-      return id && title ? [{ externalId: id, kind, title, url: link || null, publishedAt: iso(e.published ?? e.updated) }] : [];
+      const summary = stripped(e.summary);
+      return id && title ? [{ externalId: id, kind, title, url: link || null, publishedAt: iso(e.published ?? e.updated), ...(summary && { summary }) }] : [];
     });
   }
   throw new SourceError("not an RSS or Atom feed");
@@ -79,7 +125,7 @@ export const rss: Adapter = {
     const res = await fetch(ref, { headers, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (res.status === 304) return { entries: [], cursor: cursor };
     if (!res.ok) throw new SourceError(`the feed answered HTTP ${res.status}`);
-    const entries = parseFeed(await readCapped(res, MAX_BYTES, "the feed"),(settings.kind as EntryKind) ?? "article");
+    const entries = newestFirst(parseFeed(await readCapped(res, MAX_BYTES, "the feed"), (settings.kind as EntryKind) ?? "article"));
     const next: Cursor = {};
     const etag = res.headers.get("etag");
     const lm = res.headers.get("last-modified");

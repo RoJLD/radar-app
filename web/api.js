@@ -103,6 +103,9 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addSource: (followId, body) => call('POST', `/api/follows/${encodeURIComponent(followId)}/sources`, body),
     /** Where a follow is watched: [{id, source, ref, settings, lastCheckedAt, nextDueAt, lastError, errorCount}]. */
     listSources: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/sources`),
+    /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
+    packs: () => call('GET', '/api/packs'),
+    addPack: (id) => call('POST', `/api/packs/${encodeURIComponent(id)}`, {}),
     removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
     followLinks: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/links`),

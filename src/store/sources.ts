@@ -4,6 +4,7 @@ import type { UpcomingRelease } from "../core/agenda.ts";
 import type { DueSource, Report, Sink } from "../core/ingest.ts";
 import { InputError } from "../core/model.ts";
 import { afterReleased, highest, stepOf } from "../core/progress.ts";
+import { isRepeat, plain, relevancePriority, scoreOf, type Relevance } from "../core/relevance.ts";
 
 export interface FollowSource {
   id: string;
@@ -43,7 +44,21 @@ const toSource = (r: Row): FollowSource => ({
 });
 
 export const CHECK_EVERY_MS = 3 * 3_600_000; // SPEC §5: every 3 h
+/** What a first check leaves unseen of a follow sorted by relevance: its best recent entries, this many per source. */
+const FIRST_DAYS = 35;
+const FIRST_PER_SOURCE = 2;
 const BACKOFF_MAX_MS = 24 * 3_600_000;
+
+type ReportedEntry = Report["entries"][number];
+type KeptEntry = ReportedEntry & { score: number | null };
+
+/** The entries a first check leaves unseen: the most relevant of the last days, the repeats last. */
+function firstPicks(entries: KeptEntry[], now: Date): Set<string> {
+  const since = new Date(now.getTime() - FIRST_DAYS * 86_400_000).toISOString();
+  const recent = entries.filter((e) => e.publishedAt && e.publishedAt >= since);
+  recent.sort((a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || b.score! - a.score! || b.publishedAt!.localeCompare(a.publishedAt!));
+  return new Set(recent.slice(0, FIRST_PER_SOURCE).map((e) => e.externalId));
+}
 
 /** After a failure: 1 h, 2 h, 4 h... at most a day. */
 export function backoffMs(errorCount: number): number {
@@ -134,10 +149,14 @@ export class SourceStore {
   /**
    * Records a check: its new items (deduplicated by the items' unique key; recorded as seen on a source's first
    * check, so that following something does not flood the feed with its past), its cursor, the next check.
+   *
+   * A follow sorted by relevance (core/relevance.ts) keeps only the entries above its minimum, each title once
+   * whichever source gives it. Its first check, or the first since its keywords changed, leaves a few of the best
+   * recent ones unseen, and applies the new keywords to the items the sources still give.
    */
   async report(r: Report): Promise<{ added: number }> {
-    const src = await this.db.first<Row & { user_id: string }>(
-      "SELECT s.*, f.user_id FROM follow_sources s JOIN follows f ON f.id = s.follow_id WHERE s.id = ?",
+    const src = await this.db.first<Row & { user_id: string; relevance: string | null }>(
+      "SELECT s.*, f.user_id, f.relevance FROM follow_sources s JOIN follows f ON f.id = s.follow_id WHERE s.id = ?",
       [r.sourceId],
     );
     if (!src) return { added: 0 }; // removed meanwhile
@@ -145,14 +164,22 @@ export class SourceStore {
     // not at all, so a failure halfway never leaves items whose cursor did not move (they would be found again).
     const writes: Statement[] = [];
     const baseline = src.last_checked_at === null;
+    const relevance = src.relevance ? (JSON.parse(src.relevance) as Relevance) : null;
+    const { kept, rejected } = r.error ? { kept: [], rejected: [] } : await this.sorted(src.follow_id, r.entries, relevance);
+    const unseen = baseline ? (relevance ? firstPicks(kept, this.now()) : new Set<string>()) : new Set(kept.map((e) => e.externalId));
     if (!r.error) {
-      for (const e of r.entries) {
+      for (const e of kept) {
         writes.push({
           sql: `INSERT OR IGNORE INTO items
-             (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, published_at, priority, seen, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          params: [this.newId(), src.user_id, src.follow_id, src.source, e.externalId, e.contentHash ?? null, e.title, e.detail ?? "", e.url ?? null, e.publishedAt ?? null, e.priority, baseline ? 1 : 0, this.iso()],
+             (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, audio_url, published_at, priority, score, seen, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [this.newId(), src.user_id, src.follow_id, src.source, e.externalId, e.contentHash ?? null, e.title, e.detail ?? "", e.url ?? null, e.audioUrl ?? null, e.publishedAt ?? null, e.priority, e.score, unseen.has(e.externalId) ? 0 : 1, this.iso()],
         });
+      }
+      if (baseline && relevance) {
+        const item = "follow_id = ? AND source = ? AND external_id = ?";
+        for (const e of kept) writes.push({ sql: `UPDATE items SET score = ?, priority = ? WHERE ${item}`, params: [e.score, e.priority, src.follow_id, src.source, e.externalId] });
+        for (const e of rejected) writes.push({ sql: `UPDATE items SET seen = 1 WHERE ${item}`, params: [src.follow_id, src.source, e.externalId] });
       }
       const total = await this.raisedTotal(src.follow_id, r.entries.map((e) => e.externalId));
       if (total) writes.push(total);
@@ -173,8 +200,28 @@ export class SourceStore {
       params: [r.error ? src.cursor : r.cursor, this.iso(), this.iso(r.error ? backoffMs(errors) : this.everyMs), r.error ? r.error.slice(0, 300) : null, errors, src.id],
     });
     const changes = await this.db.batch(writes);
-    const inserted = r.error ? 0 : changes.slice(0, r.entries.length).filter((n) => n > 0).length;
-    return { added: baseline ? 0 : inserted };
+    return { added: kept.filter((e, i) => changes[i]! > 0 && unseen.has(e.externalId)).length };
+  }
+
+  /** A check's entries sorted by the follow's relevance: those kept, with their score and priority, and the others. */
+  private async sorted(followId: string, entries: ReportedEntry[], relevance: Relevance | null): Promise<{ kept: KeptEntry[]; rejected: ReportedEntry[] }> {
+    if (!relevance) return { kept: entries.map((e) => ({ ...e, score: null })), rejected: [] };
+    const rows = await this.db.all<{ external_id: string; title: string }>("SELECT external_id, title FROM items WHERE follow_id = ?", [followId]);
+    const titles = new Map(rows.map((i) => [plain(i.title), i.external_id]));
+    const kept: KeptEntry[] = [];
+    const rejected: ReportedEntry[] = [];
+    for (const e of entries) {
+      const score = scoreOf(relevance, e.title, e.summary);
+      if (score < relevance.minimum) {
+        rejected.push(e);
+        continue;
+      }
+      const same = titles.get(plain(e.title));
+      if (same !== undefined && same !== e.externalId) continue; // another source, or an earlier copy, gave it
+      titles.set(plain(e.title), e.externalId);
+      kept.push({ ...e, score, priority: relevancePriority(relevance, score, e.title) });
+    }
+    return { kept, rejected };
   }
 
   /**

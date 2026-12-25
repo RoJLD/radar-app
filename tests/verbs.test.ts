@@ -183,7 +183,7 @@ describe("the command line", () => {
     expect(text).toMatch(/^\/\/ Radar's snapshot/);
     const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
     expect(JSON.parse(json)).toHaveProperty("feed.items");
-    expect(snapshotScript("t", { items: [], follows: [{ id: "f", name: "</script>", category: "lieu", kind: null, progress: null, link: null, status: "active", createdAt: "t" }] }, { frequency: "off", digest: null, nextAt: null })).not.toContain("</script>");
+    expect(snapshotScript("t", { items: [], follows: [{ id: "f", name: "</script>", category: "lieu", kind: null, progress: null, link: null, status: "active", relevance: null, createdAt: "t" }] }, { frequency: "off", digest: null, nextAt: null })).not.toContain("</script>");
   });
 
   it("decodes and encodes the envelope's base64", () => {

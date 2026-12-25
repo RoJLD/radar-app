@@ -12,6 +12,7 @@ import {
   type NewFollow,
   type Settings,
 } from "../core/model.ts";
+import type { Relevance } from "../core/relevance.ts";
 import { NO_BRIDGE, unlocks, unlockUntil, type BridgeStatus, type FocusSession, type RewardState } from "../core/reward.ts";
 import type { SqlDb } from "@hub/web-kit/store";
 
@@ -28,6 +29,7 @@ interface FollowRow {
   progress_unit: string | null;
   link: string | null;
   status: string | null;
+  relevance: string | null;
   created_at: string;
 }
 
@@ -39,8 +41,10 @@ interface ItemRow {
   title: string;
   detail: string;
   url: string | null;
+  audio_url: string | null;
   published_at: string | null;
   priority: Item["priority"];
+  score: number | null;
   seen: number;
   created_at: string;
 }
@@ -56,6 +60,7 @@ const toFollow = (r: FollowRow): Follow => ({
       : null,
   link: r.link ?? null,
   status: r.status === "watchlist" ? "watchlist" : "active",
+  relevance: r.relevance ? (JSON.parse(r.relevance) as Relevance) : null,
   createdAt: r.created_at,
 });
 
@@ -67,8 +72,10 @@ const toItem = (r: ItemRow): Item => ({
   title: r.title,
   detail: r.detail,
   url: r.url,
+  audioUrl: r.audio_url,
   publishedAt: r.published_at,
   priority: r.priority,
+  score: r.score,
   seen: r.seen === 1,
   createdAt: r.created_at,
 });
@@ -154,8 +161,8 @@ export class Store {
   async createFollow(userId: string, f: NewFollow): Promise<Follow> {
     const id = this.newId();
     await this.db.run(
-      `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, relevance, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         userId,
@@ -167,6 +174,7 @@ export class Store {
         f.progress?.unit ?? null,
         f.link ?? null,
         f.status ?? "active",
+        f.relevance ? JSON.stringify(f.relevance) : null,
         this.stamp(),
       ],
     );
@@ -178,7 +186,7 @@ export class Store {
     if (!current) return null;
     const next = { ...current, ...patch };
     await this.db.run(
-      `UPDATE follows SET name = ?, kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ?
+      `UPDATE follows SET name = ?, kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ?, relevance = ?
        WHERE user_id = ? AND id = ?`,
       [
         next.name,
@@ -188,10 +196,15 @@ export class Store {
         next.progress?.unit ?? null,
         next.link ?? null,
         next.status,
+        next.relevance ? JSON.stringify(next.relevance) : null,
         userId,
         id,
       ],
     );
+    // Other keywords: every source is read again from the start, as on its first check (SourceStore.report).
+    if (JSON.stringify(next.relevance) !== JSON.stringify(current.relevance)) {
+      await this.db.run("UPDATE follow_sources SET cursor = NULL, last_checked_at = NULL, next_due_at = ? WHERE follow_id = ?", [this.stamp(), id]);
+    }
     return this.getFollow(userId, id);
   }
 

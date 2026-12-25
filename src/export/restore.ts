@@ -6,11 +6,12 @@
 // - the keys: a follow by the export's id, else by its category and name when exactly one of the user's follows has
 //   them; a source by (source, ref) under its follow; a seen item by the store's key (follow, source, external id);
 // - the merge: what the store lacks is added, nothing is deleted or renamed; on a follow both have, the larger
-//   progress, an empty kind or link filled, « À voir » moved to followed when the export has it followed; an item the
+//   progress, an empty kind, link or sort by relevance filled, « À voir » moved to followed when the export has it followed; an item the
 //   store has unseen is marked seen. A second restore of the same files plans nothing.
 //
 // Portable (no node:fs): the CLI reads a folder, `readGithubExport` reads the repo through the export's client.
 import { CATEGORIES, FOLLOW_STATUSES, InputError, parseLink, parseProgress, type Category, type FollowStatus, type Progress } from "../core/model.ts";
+import { parseRelevance, type Relevance } from "../core/relevance.ts";
 import type { SqlDb, Statement } from "@hub/web-kit/store";
 import { EXPORT_DIR, EXPORT_FORMAT, GithubError, client, refusal, type ExportSource, type GithubConfig } from "./github.ts";
 
@@ -33,6 +34,7 @@ export interface ExportedFollow {
   status: FollowStatus;
   progress: Progress | null;
   link: string | null;
+  relevance: Relevance | null;
   createdAt: string;
   sources: ExportSource[];
 }
@@ -128,6 +130,7 @@ export function parseExport(followsText: string, historyText: string): ExportDat
       status,
       progress: f.parsed("progress", parseProgress),
       link: f.parsed("link", parseLink),
+      relevance: f.parsed("relevance", parseRelevance),
       createdAt: f.str("createdAt", 40),
       sources,
     };
@@ -221,6 +224,7 @@ interface FollowRow {
   progress_unit: string | null;
   link: string | null;
   status: string;
+  relevance: string | null;
 }
 
 const nameKey = (category: string, name: string): string => `${category}\u0000${name.trim().toLowerCase()}`;
@@ -292,9 +296,9 @@ export async function planRestore(
       followIds.set(f.id, id);
       plan.follows.added.push(f.name);
       plan.statements.push({
-        sql: `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        params: [id, userId, f.name, f.category, f.kind, f.progress?.done ?? null, f.progress?.total ?? null, f.progress?.unit ?? null, f.link, f.status, f.createdAt],
+        sql: `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, relevance, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [id, userId, f.name, f.category, f.kind, f.progress?.done ?? null, f.progress?.total ?? null, f.progress?.unit ?? null, f.link, f.status, f.relevance && JSON.stringify(f.relevance), f.createdAt],
       });
       for (const s of f.sources) addSource(plan, id, s, stamp, newId);
       continue;
@@ -308,13 +312,15 @@ export async function planRestore(
     if (kind !== r.kind) changes.push("kind");
     const link = r.link ?? f.link;
     if (link !== r.link) changes.push("link");
+    const relevance = r.relevance ?? (f.relevance && JSON.stringify(f.relevance));
+    if (relevance !== r.relevance) changes.push("relevance");
     const status = r.status === "watchlist" && f.status === "active" ? "active" : r.status;
     if (status !== r.status) changes.push("followed (was « À voir »)");
     if (changes.length) {
       plan.follows.updated.push({ name: r.name, changes });
       plan.statements.push({
-        sql: "UPDATE follows SET kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ? WHERE user_id = ? AND id = ?",
-        params: [kind, progress?.done ?? null, progress?.total ?? null, progress?.unit ?? null, link, status, userId, r.id],
+        sql: "UPDATE follows SET kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ?, relevance = ? WHERE user_id = ? AND id = ?",
+        params: [kind, progress?.done ?? null, progress?.total ?? null, progress?.unit ?? null, link, status, relevance, userId, r.id],
       });
     } else plan.follows.kept++;
     const have = new Set((await db.all<{ source: string; ref: string }>("SELECT source, ref FROM follow_sources WHERE follow_id = ?", [r.id])).map((s) => `${s.source}\u0000${s.ref}`));

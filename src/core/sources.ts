@@ -3,7 +3,7 @@
 import { InputError, type Category } from "./model.ts";
 
 /** What an entry is: it sets its priority (core/priority.ts) until the owner decides the method. */
-export const ENTRY_KINDS = ["episode", "chapter", "release", "video", "programme", "announcement", "article"] as const;
+export const ENTRY_KINDS = ["episode", "chapter", "release", "video", "podcast", "programme", "announcement", "article"] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
 export interface Entry {
@@ -12,6 +12,10 @@ export interface Entry {
   title: string;
   detail?: string;
   url?: string | null;
+  /** The audio of a podcast's episode. */
+  audioUrl?: string | null;
+  /** What the source says of it, as plain text: read by the sort by relevance, not kept. */
+  summary?: string;
   publishedAt?: string | null;
   contentHash?: string | null;
 }

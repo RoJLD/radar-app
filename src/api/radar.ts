@@ -2,6 +2,7 @@
 // follows' sources, the ingest API and the user API, the same on Node and Workers.
 import { Hono, type Context } from "hono";
 import { InputError } from "../core/model.ts";
+import { PACKS } from "../core/packs.ts";
 import type { BridgeStatus } from "../core/reward.ts";
 import { SourceError, type Adapter, type LinkOffer } from "../core/sources.ts";
 import { Accounts } from "../auth/accounts.ts";
@@ -192,6 +193,37 @@ export function createRadar({ db, auth, store = new Store(db), accounts = new Ac
     const n = adapter.normalise(b.ref, settings);
     const added = await sources.add(userId, c.req.param("id"), { source: adapter.id, ...n });
     return added ? c.json(added, 201) : c.json({ error: "no such follow" }, 404);
+  });
+
+  // --- the ready-made themes (core/packs.ts): a follow, its sort by relevance and its sources in one go ---
+  const packFollow = async (userId: string, name: string) => (await store.listFollows(userId)).find((f) => f.category === "theme" && f.name === name);
+
+  app.get("/api/packs", async (c) => {
+    const userId = await signedIn(c);
+    return c.json(await Promise.all(PACKS.map(async (p) => ({ id: p.id, name: p.name, description: p.description, sources: p.feeds.length, followId: (await packFollow(userId, p.name))?.id ?? null }))));
+  });
+
+  // Added again, it completes the follow: its missing sources, and its keywords when it has none.
+  app.post("/api/packs/:id", async (c) => {
+    const userId = await signedIn(c);
+    const pack = PACKS.find((p) => p.id === c.req.param("id"));
+    const adapter = adapters.rss;
+    if (!pack || !adapter) return c.json({ error: "no such pack" }, 404);
+    const existing = await packFollow(userId, pack.name);
+    const follow = !existing
+      ? await store.createFollow(userId, { name: pack.name, category: "theme", kind: null, progress: null, relevance: pack.relevance })
+      : existing.relevance
+        ? existing
+        : (await store.updateFollow(userId, existing.id, { relevance: pack.relevance }))!;
+    const have = new Set((await sources.list(userId, follow.id)).map((s) => s.ref));
+    let added = 0;
+    for (const feed of pack.feeds) {
+      const n = adapter.normalise(feed, {});
+      if (have.has(n.ref)) continue;
+      await sources.add(userId, follow.id, { source: adapter.id, ...n });
+      added++;
+    }
+    return c.json({ follow, added }, existing ? 200 : 201);
   });
 
   app.delete("/api/sources/:id", async (c) => {

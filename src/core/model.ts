@@ -1,4 +1,5 @@
 // Radar's data model (SPEC.md §4), shared by the API, the ingestor and the page. No runtime dependency.
+import { parseRelevance, type Relevance } from "./relevance.ts";
 
 export const CATEGORIES = ["oeuvre", "personne", "lieu", "theme"] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -36,6 +37,8 @@ export interface Follow {
   link: string | null;
   /** `watchlist`: « À voir », not started yet (its items stay out of the feed); `active` otherwise. */
   status: FollowStatus;
+  /** Its sort by relevance (core/relevance.ts); null keeps everything its sources give. */
+  relevance: Relevance | null;
   createdAt: string;
 }
 
@@ -47,8 +50,12 @@ export interface Item {
   title: string;
   detail: string;
   url: string | null;
+  /** The audio of a podcast's episode, to listen to it. */
+  audioUrl: string | null;
   publishedAt: string | null;
   priority: Priority;
+  /** Its relevance when it was kept; null when its follow does not sort by relevance. */
+  score: number | null;
   seen: boolean;
   createdAt: string;
 }
@@ -104,6 +111,7 @@ export interface NewFollow {
   progress: Progress | null;
   link?: string | null;
   status?: FollowStatus;
+  relevance?: Relevance | null;
 }
 
 function parseStatus(v: unknown): FollowStatus {
@@ -138,10 +146,11 @@ export function parseNewFollow(body: unknown): NewFollow {
     progress: parseProgress(body.progress),
     link: parseLink(body.link),
     status: body.status === undefined ? "active" : parseStatus(body.status),
+    relevance: parseRelevance(body.relevance),
   };
 }
 
-export type FollowPatch = Partial<Pick<NewFollow, "name" | "kind" | "progress" | "link" | "status">>;
+export type FollowPatch = Partial<Pick<NewFollow, "name" | "kind" | "progress" | "link" | "status" | "relevance">>;
 
 export function parseFollowPatch(body: unknown): FollowPatch {
   if (!isObject(body)) throw new InputError("body", "the body must be a JSON object");
@@ -151,7 +160,8 @@ export function parseFollowPatch(body: unknown): FollowPatch {
   if ("progress" in body) patch.progress = parseProgress(body.progress);
   if ("link" in body) patch.link = parseLink(body.link);
   if ("status" in body) patch.status = parseStatus(body.status);
-  if (!Object.keys(patch).length) throw new InputError("body", "nothing to change: name, kind, progress, link or status");
+  if ("relevance" in body) patch.relevance = parseRelevance(body.relevance);
+  if (!Object.keys(patch).length) throw new InputError("body", "nothing to change: name, kind, progress, link, status or relevance");
   return patch;
 }
 

@@ -63,6 +63,7 @@
       <button class="btn primary">Suivre</button>
       <button class="btn" data-status="watchlist" title="Pas encore commencé : une session terminée te le proposera">À voir</button>
     </form>
+    <div id="packs"></div>
     <div id="follows" style="margin-top:12px"></div>
   </section>
 
@@ -109,6 +110,16 @@
     <label class="field"><span>Où tu en es (« Vu » sur un épisode ou un chapitre l'avance aussi)</span>
       <div class="row"><input id="src-at" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="0"><select id="src-unit" aria-label="Compté en"><option>épisodes</option><option>chapitres</option></select><button type="button" class="btn" id="src-at-save">Enregistrer</button></div></label>
     <p class="tag" id="src-link-ok" role="status"></p>
+    <details id="rel-box" class="rel" hidden>
+      <summary>Tri par pertinence : <span id="rel-state"></span></summary>
+      <p class="tag">Des débuts de mots, séparés par des virgules ; les accents ne comptent pas.</p>
+      <label class="field"><span>Mots recherchés (3 points dans le titre, 1 dans le résumé)</span><textarea id="rel-topics" rows="4"></textarea></label>
+      <label class="field"><span>Contexte : au moins un de ces mots doit apparaître (vide : aucun exigé)</span><textarea id="rel-context" rows="2"></textarea></label>
+      <label class="field"><span>Mots qui écartent un titre</span><textarea id="rel-excluded" rows="4"></textarea></label>
+      <label class="field"><span>Note minimale (plus haut : tri plus sévère)</span><input id="rel-minimum" type="number" min="1" max="30" step="1"></label>
+      <div class="row end"><button type="button" class="btn" id="rel-off">Ne plus trier</button><button type="button" class="btn" id="rel-save">Enregistrer le tri</button></div>
+      <p class="tag" id="rel-ok" role="status"></p>
+    </details>
     <div id="src-list" class="src-list" role="list" aria-label="Où ce suivi est surveillé"></div>
     <p class="tag" id="src-add-h">Ajouter une source</p>
     <label class="field"><span>Type de source</span><select id="src-kind"></select></label>

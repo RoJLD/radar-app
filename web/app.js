@@ -1,12 +1,12 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
-import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, githubExportDone, githubExportView, kindsFor, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, packsToAdd, relevanceBody, relevanceForm, githubExportDone, githubExportView, kindsFor, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 let view = 'fil';
 let unlocked = false;
@@ -61,8 +61,8 @@ function renderScope() {
 const itemCard = (n) => {
   const f = fol(n.followId);
   const title = n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
-  const detail = n.detail || `${f.name} · ${f.kind || CATS[f.category].n}`;
-  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(detail)}</small></div><div style="display:flex;gap:4px">${openLink(f)}<button class="btn" data-seen="${esc(n.id)}">${n.seen ? 'Revoir' : 'Vu'}</button></div></div>`;
+  const listen = n.audioUrl ? `<a class="btn" href="${esc(n.audioUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Écouter ${esc(n.title)}">Écouter</a>` : '';
+  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(itemLine(n, f))}</small></div><div class="acts">${listen}${openLink(f)}<button class="btn" data-seen="${esc(n.id)}">${n.seen ? 'Revoir' : 'Vu'}</button></div></div>`;
 };
 
 /** « Ouvrir »: where the user reads or watches a follow, opened on their click (Radar never reads it). */
@@ -125,6 +125,9 @@ const followCard = (f) => {
 
 function renderFollows() {
   const follows = visibleFollows();
+  $('packs').innerHTML = packsToAdd(S.packs, S.follows)
+    .map((p) => `<div class="card pack"><span class="dot" style="background:${CATS.theme.c}"></span><div><b>${esc(p.name)}</b><small>${esc(p.description)}</small></div><button class="btn" data-pack="${esc(p.id)}">Ajouter les ${p.sources} sources</button></div>`)
+    .join('');
   if (!follows.length) {
     $('follows').innerHTML = '<div class="empty">Tu ne suis rien pour l’instant. Ajoute un premier élément.</div>';
     return;
@@ -258,6 +261,11 @@ async function load() {
   } catch {
     S.github = null; // offline, or an older server
   }
+  try {
+    S.packs = await api.packs();
+  } catch {
+    S.packs = null; // offline, or an older server
+  }
   render();
 }
 
@@ -348,6 +356,9 @@ async function openSource(f) {
   $('src-list').innerHTML = '<div class="tag">Chargement…</div>';
   $('src-link').value = f.link || '';
   $('src-link-ok').textContent = '';
+  $('rel-box').hidden = f.category !== 'theme' && !f.relevance;
+  $('rel-box').open = false;
+  showRelevance();
   $('src-offers-box').hidden = true;
   $('src-offers').innerHTML = '';
   $('src-at').value = f.progress ? String(f.progress.done) : '';
@@ -369,6 +380,42 @@ async function saveProgress() {
     render();
   } catch (err) {
     srcError(err);
+  }
+}
+
+const REL = ['topics', 'context', 'excluded', 'minimum'];
+
+function showRelevance(done = '') {
+  const values = relevanceForm(srcFollow.relevance);
+  for (const k of REL) $(`rel-${k}`).value = values[k];
+  $('rel-state').textContent = srcFollow.relevance ? 'actif' : 'désactivé';
+  $('rel-off').hidden = !srcFollow.relevance;
+  $('rel-ok').textContent = done;
+}
+
+/** « Tri par pertinence »: the follow's keywords saved, or the sort turned off (null); its sources are read again. */
+async function saveRelevance(relevance) {
+  srcError(null);
+  try {
+    Object.assign(srcFollow, await api.patchFollow(srcFollow.id, { relevance }));
+    showRelevance(relevance ? 'Enregistré : appliqué au prochain passage du radar' : 'Tri désactivé : tout sera gardé');
+    await loadSources();
+  } catch (err) {
+    srcError(err);
+  }
+}
+
+/** « Ajouter les N sources »: a ready-made theme, its sources and its sort by relevance in one go. */
+async function addPack(b) {
+  b.disabled = true;
+  try {
+    const { follow, added } = await api.addPack(b.dataset.pack);
+    S.follows = [follow, ...S.follows.filter((f) => f.id !== follow.id)];
+    render();
+    toast(`${follow.name} : ${added} sources ajoutées, lues au prochain passage du radar`);
+  } catch (err) {
+    b.disabled = false;
+    failed(err);
   }
 }
 
@@ -598,6 +645,9 @@ document.addEventListener('click', async (e) => {
   }
   if (b.id === 'src-find') return searchSource();
   if (b.id === 'src-link-save') return saveLink();
+  if (b.dataset.pack) return addPack(b);
+  if (b.id === 'rel-save') return saveRelevance(relevanceBody(Object.fromEntries(REL.map((k) => [k, $(`rel-${k}`).value]))));
+  if (b.id === 'rel-off') return saveRelevance(null);
   if (b.id === 'src-offers-find') return findOffers();
   if (b.dataset.offer) {
     $('src-link').value = b.dataset.offer;

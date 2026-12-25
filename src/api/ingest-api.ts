@@ -64,6 +64,8 @@ export function parseReport(body: unknown): Report {
         title: str(e.title, `entries[${i}].title`, 300)!,
         detail: str(e.detail, `entries[${i}].detail`, 300, true) ?? undefined,
         url,
+        audioUrl: httpOrNull(e.audioUrl, `entries[${i}].audioUrl`),
+        summary: str(e.summary, `entries[${i}].summary`, 5000, true) ?? undefined,
         publishedAt: str(e.publishedAt, `entries[${i}].publishedAt`, 40, true),
         contentHash: str(e.contentHash, `entries[${i}].contentHash`, 100, true),
       };
