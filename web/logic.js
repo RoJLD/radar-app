@@ -143,6 +143,15 @@ export function mailView(state) {
 }
 
 /** The follows that have reports, with when they come. */
+/** An address given to read elsewhere: its name and its last use. */
+export const accessLine = (a) => `${a.name} · ${a.lastUsedAt ? `lu le ${new Date(a.lastUsedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : 'jamais lu'}`;
+
+/** What a new address opens, as the page shows it once: [{label, url}]. */
+export function accessUrls(origin, { access, token }) {
+  const base = `${origin}/api/flux/${token}`;
+  return [...(access.channelId ? [{ label: 'La page à partager', url: base }] : []), { label: 'Flux RSS', url: `${base}/feed.xml` }, { label: 'Flux JSON', url: `${base}/feed.json` }, { label: 'Jeton pour l’API', url: token }];
+}
+
 export const reported = (follows) => following(follows).filter((f) => f.report).map((f) => ({ id: f.id, name: f.name, when: EVERY[f.report.every] }));
 
 /** A follow's line under its name: its progress, or its kind and « alertes actives ». */

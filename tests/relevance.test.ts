@@ -1,14 +1,17 @@
 // The sort by relevance (core/relevance.ts), the podcasts and aggregators it reads, and the ready-made themes: from
 // the feeds to the store and the API. No network.
 import { sqliteDb } from "@hub/web-kit/store/sqlite";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createRadar } from "../src/api/radar.ts";
 import { parseReport } from "../src/api/ingest-api.ts";
 import { runIngest, type Report } from "../src/core/ingest.ts";
 import { InputError } from "../src/core/model.ts";
-import { PACKS } from "../src/core/packs.ts";
+import { parsePacks } from "../src/core/packs.ts";
+import { packsIn } from "../src/node/server.ts";
+import samplePacks from "../fixtures/packs.json" with { type: "json" };
 import { parseRelevance, relevancePriority, scoreOf, type Relevance } from "../src/core/relevance.ts";
 import { exportFiles, collectExport } from "../src/export/github.ts";
 import { applyRestore, parseExport, planRestore } from "../src/export/restore.ts";
@@ -190,15 +193,15 @@ describe("a follow sorted by relevance", () => {
 describe("the ready-made themes", () => {
   it("are added in one go, completed when added again, and read by the ingestor", async () => {
     const w = await world();
-    const app = createRadar({ db: w.db, auth: { mode: "local", userId: ALICE }, store: w.store, sources: w.sources });
+    const app = createRadar({ db: w.db, auth: { mode: "local", userId: ALICE }, store: w.store, sources: w.sources, packs: () => [{ ...parsePacks(samplePacks)[0]!, relevance: R }] });
     const packs = async () => (await (await app.request("/api/packs")).json()) as { id: string; sources: number; followId: string | null }[];
-    const add = async (id = "management") => app.request(`/api/packs/${id}`, { method: "POST" });
-    expect(await packs()).toEqual([expect.objectContaining({ id: "management", sources: 15, followId: null })]);
+    const add = async (id = "jardin") => app.request(`/api/packs/${id}`, { method: "POST" });
+    expect(await packs()).toEqual([expect.objectContaining({ id: "jardin", sources: 3, followId: null })]);
     expect((await add("nope")).status).toBe(404);
     const first = await add();
     expect(first.status).toBe(201);
     const { follow, added } = (await first.json()) as { follow: { id: string }; added: number };
-    expect(added).toBe(15);
+    expect(added).toBe(3);
     expect((await packs())[0]!.followId).toBe(follow.id);
 
     const mine = { ...R, minimum: 6 };
@@ -209,15 +212,20 @@ describe("the ready-made themes", () => {
     expect(await again.json()).toMatchObject({ added: 1, follow: { id: follow.id, relevance: mine } });
 
     const fetch = (async () => new Response(feed("podcast.rss.xml"))) as typeof globalThis.fetch;
-    expect(await runIngest({ sink: w.sources.sink(), adapters: ADAPTERS, fetch, now: w.now })).toMatchObject({ checked: 15, failed: [], added: 1 });
+    expect(await runIngest({ sink: w.sources.sink(), adapters: ADAPTERS, fetch, now: w.now })).toMatchObject({ checked: 3, failed: [], added: 1 });
     expect(Object.keys(await w.items())).toEqual(["ep-2"]);
   });
 
-  it("hold valid feeds and keywords", () => {
-    for (const p of PACKS) {
-      expect(parseRelevance(p.relevance)).toEqual(p.relevance);
-      expect(new Set(p.feeds.map((f) => rss.normalise(f, {}).ref)).size).toBe(p.feeds.length);
-    }
+  it("come from the host's own file, checked, and from nowhere when it has none", () => {
+    expect(parsePacks(samplePacks)).toEqual(samplePacks);
+    const [p] = samplePacks;
+    for (const bad of [{}, [{ ...p, name: "" }], [{ ...p, feeds: [] }], [{ ...p, feeds: ["file:///x"] }], [{ ...p, relevance: null }], [p, p]]) expect(() => parsePacks(bad)).toThrow(InputError);
+    const dir = mkdtempSync(join(tmpdir(), "radar-packs-"));
+    expect(packsIn(dir)).toEqual([]);
+    writeFileSync(join(dir, "packs.json"), JSON.stringify(samplePacks));
+    expect(packsIn(dir)).toHaveLength(1);
+    writeFileSync(join(dir, "packs.json"), "{");
+    expect(packsIn(dir)).toEqual([]);
   });
 });
 
@@ -235,9 +243,9 @@ describe("the page's relevance and themes", () => {
   });
 
   it("offers the themes not followed yet", () => {
-    const packs = [{ id: "management", name: "Veille managériale" }];
+    const packs = [{ id: "jardin", name: "Veille jardin" }];
     expect(packsToAdd(packs, [])).toEqual(packs);
-    expect(packsToAdd(packs, [{ category: "theme", name: "Veille managériale" }])).toEqual([]);
+    expect(packsToAdd(packs, [{ category: "theme", name: "Veille jardin" }])).toEqual([]);
     expect(packsToAdd(null, [])).toEqual([]);
   });
 });

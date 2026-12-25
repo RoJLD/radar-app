@@ -243,6 +243,13 @@ export class Store {
     return rows.map(toItem);
   }
 
+  /** The feed's items, each with what its source says of it. */
+  async listItemsWithSummary(userId: string): Promise<(Item & { summary: string })[]> {
+    const rows = await this.db.all<{ id: string; summary: string }>("SELECT id, summary FROM items WHERE user_id = ?", [userId]);
+    const summaries = new Map(rows.map((r) => [r.id, r.summary]));
+    return (await this.listItems(userId)).map((i) => ({ ...i, summary: summaries.get(i.id) ?? "" }));
+  }
+
   /**
    * Adds an item unless the same (follow, source, external id) is already there: the deduplication.
    * Returns the new item, or null for a duplicate or a follow that is not the user's.

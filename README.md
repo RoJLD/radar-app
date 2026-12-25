@@ -20,6 +20,10 @@ The code's comments cite an internal specification (`SPEC §…`, `ADR`, `wi-…
 
 While the server runs, it reads the sources and builds the reports by itself (`RADAR_ROUTINE=off` to stop it).
 
+### Your own ready-made themes
+
+A theme with its sources, its keywords and its report can be added in one click from the Suivis tab. Write yours in `data/packs.json`, which Git ignores; `fixtures/packs.json` shows the form, with an invented theme.
+
 ### Reports by e-mail
 
 Optional. Set these variables in the environment that starts the server, never in a file of this repository:
@@ -37,7 +41,7 @@ Gmail gives a password for applications once the account has two-step verificati
 
 ### Your own algorithm
 
-« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as profiles. It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »; Radar does not record clicks or reading time. Each item says why it is where it is.
+« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »; Radar does not record clicks or reading time. Each item says why it is where it is.
 
 ### Things to follow
 
@@ -46,6 +50,25 @@ Off by default, in the Digest tab. When on, Radar sends AniList the number of ea
 ### Summaries by an AI
 
 Optional; everything else works without it. `RADAR_AI=claude` uses the Claude CLI of the machine, `RADAR_AI=api` the Claude API with `ANTHROPIC_API_KEY` from the environment. The titles and extracts of a report are then sent to it, for the follows where you ask for it.
+
+### Reading Radar elsewhere
+
+Each « recette » can be read as an RSS or JSON feed, from the panel « Régler ». Each theme that has a report has a channel in the Rapports tab: its finished reports arrive there private, and the channel's link shows only those you share. Every address holds its own secret, opens one recipe or one channel for reading, and can be cut. Radar shows it once and keeps only its hash.
+
+Our tools can use the reading API with the same token:
+
+```bash
+curl -H "Authorization: Bearer <token>" "http://127.0.0.1:8790/api/flux/publications?since=2026-12-01T00:00:00Z&limit=50"
+```
+
+It answers publications (`src/core/publication.ts`). `since` compares when Radar found the item, or when you shared the report. Only https links go out.
+
+Radar listens on this machine only. To share outside, set both variables and point an https tunnel at the second port, never at the first:
+
+| Variable | Value |
+|---|---|
+| `RADAR_SHARE_PORT` | a port that answers these reads and nothing else of Radar, such as `8791` |
+| `RADAR_SHARE_ORIGIN` | the https address the tunnel gives it |
 
 ## License
 

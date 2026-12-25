@@ -46,7 +46,7 @@ export function minutesOf(item) {
 }
 
 /** Who published an item: its detail without an episode's length when it comes from a shared theme, else its follow. */
-const publisherOf = (item, follow) => (follow.category === 'theme' && item.detail ? item.detail.replace(LENGTH, '') : follow.name);
+export const publisherOf = (item, follow) => (follow.category === 'theme' && item.detail ? item.detail.replace(LENGTH, '') : follow.name);
 
 /** What a taste may be about, for an item: its follow, its publisher, the theme's keywords in its title. */
 export function tasteKeys(item, follow) {
@@ -175,7 +175,7 @@ export function rankSuggestions(suggestions, items, follows, algo) {
     .sort((a, b) => b.points - a.points);
 }
 
-/** The algorithm with a profile's weight, a taste or a profile changed: a copy, the saved one untouched. */
+/** The algorithm (its `profiles` are what the page calls « recettes ») with a profile's weight, a taste or a profile changed: a copy, the saved one untouched. */
 export const withWeight = (algo, key, value) => ({ ...algo, profiles: algo.profiles.map((p) => (p.name === activeProfile(algo).name ? { ...p, weights: { ...p.weights, [key]: value } } : p)) });
 export function withTaste(algo, key, value) {
   const tastes = { ...algo.tastes };
