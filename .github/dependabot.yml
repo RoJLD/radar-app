@@ -1,0 +1,23 @@
+# The dependency updates of a web app of the hub (kit 0.36.0): GitHub's Dependabot reads this file and opens pull
+# requests, once a week: the minor and patch versions together, each major version alone, the CI's actions together.
+# The CI runs on each once the repo is public; while it is private, hub.ps1 ci <app> -Pr <n> replays it.
+# pnpm is in the npm ecosystem here. vendor/hub-web-kit is the hub's to update (hub.ps1 kit-update).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

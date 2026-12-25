@@ -7,7 +7,7 @@ import { InputError } from "../src/core/model.ts";
 import { ANILIST_API, UPCOMING_PER_CHECK, anilist, anilistId, upcomingOf } from "../src/sources/anilist.ts";
 import { MANGAUPDATES_API, RELEASES_PER_CHECK, mangaupdates, mangaupdatesId } from "../src/sources/mangaupdates.ts";
 import { ROBOTS_TOKEN, mayFetch, robotsAllows } from "../src/sources/robots.ts";
-import { MAX_PAGE_BYTES, ROBOTS_EVERY_MS, showsOf, venue } from "../src/sources/venue.ts";
+import { MAX_PAGE_BYTES, ROBOTS_EVERY_MS, checkMatch, mentioning, showsOf, venue } from "../src/sources/venue.ts";
 import { YOUTUBE_API, youtube, youtubeRef } from "../src/sources/youtube.ts";
 import { adaptersFor } from "../src/sources/index.ts";
 import { sqliteDb } from "@hub/web-kit/store/sqlite";
@@ -367,6 +367,42 @@ describe("the venue adapter", () => {
     await expect(showsOf(fixture("venue/programme.html"), ".event", PAGE)).rejects.toThrow(/matches nothing/);
   });
 
+  it("keeps only the shows that cite a followed company or play, whatever the case, the accents, the punctuation", async () => {
+    const all = await showsOf(fixture("venue/programme.html"), "article.show", PAGE);
+    expect(mentioning(all, "")).toEqual(all);
+    expect(mentioning(all, "une troupe inventee").map((x) => x.title)).toEqual(["Nuit blanche · 9 – 19 mars 2027 · Une troupe inventée"]);
+    expect(mentioning(all, "LA LUNE-EN-POCHE, Le grand bazar").map((x) => x.title)).toEqual([
+      "La Lune en poche · Du 9 au 21 janvier 2027 · Seule en scène & chansons",
+      "Le Grand Bazar · 3 février 2027",
+    ]);
+    // Whole words: « baz » is not « Bazar ».
+    expect(mentioning(all, "baz")).toEqual([]);
+    expect(mentioning(all, "Compagnie absente")).toEqual([]);
+    // The ids do not depend on the names: a show kept is the same entry with or without them.
+    expect(mentioning(all, "nuit blanche")[0]!.externalId).toBe(all[3]!.externalId);
+  });
+
+  it("checks the names: optional, trimmed, each at least 3 letters, a bounded length", () => {
+    expect(venue.normalise(PAGE, { selector: "article.show", match: "  La  Lune en poche ,Nuit blanche,, " })).toEqual({
+      ref: PAGE,
+      settings: { selector: "article.show", match: "La Lune en poche, Nuit blanche" },
+    });
+    expect(venue.normalise(PAGE, { selector: "article.show", match: "" }).settings).toEqual({ selector: "article.show" });
+    expect(checkMatch(undefined)).toBe("");
+    expect(() => checkMatch("ab")).toThrow(InputError);
+    expect(() => checkMatch("Nuit blanche, à")).toThrow(/at least 3 letters/);
+    expect(() => checkMatch(7)).toThrow(InputError);
+    expect(() => checkMatch("x".repeat(201))).toThrow(InputError);
+    expect(venue.families).toContain("oeuvre");
+  });
+
+  it("gives no entry, and no failure, when the page lists shows but none of the followed names", async () => {
+    const ask = (settings: Record<string, unknown>) => venue.fetch({ ref: PAGE, settings, cursor: null, fetch: fakeFetch(robots, html).fetch, now: NOW });
+    expect((await ask({ selector: "article.show", match: "Compagnie absente" })).entries).toEqual([]);
+    expect((await ask({ selector: "article.show", match: "Une troupe inventée" })).entries.map((x) => x.url)).toEqual(["https://venue.example.org/spectacles/nuit-blanche"]);
+    await expect(ask({ selector: ".event", match: "Une troupe inventée" })).rejects.toThrow(/matches nothing/);
+  });
+
   it("reads robots.txt first, then the page once, and keeps both in the cursor", async () => {
     const { fetch, calls } = fakeFetch(robots, html);
     const r = await venue.fetch({ ref: PAGE, settings: { selector: "article.show" }, cursor: null, fetch, now: NOW });
@@ -405,7 +441,8 @@ describe("the venue adapter", () => {
     await new Store(db).ensureUser(ALICE, "Alice");
     const app = createRadar({ db, auth: { mode: "local", userId: ALICE }, sources: new SourceStore(db) });
     const kinds = (await (await app.request("/api/source-kinds")).json()) as { id: string; fields: { key: string; required?: boolean }[] }[];
-    expect(kinds.find((k) => k.id === "venue")!.fields).toEqual([expect.objectContaining({ key: "selector", required: true })]);
+    expect(kinds.find((k) => k.id === "venue")!.fields).toEqual([expect.objectContaining({ key: "selector", required: true }), expect.objectContaining({ key: "match" })]);
+    expect(kinds.find((k) => k.id === "venue")!.fields[1]!.required).toBeUndefined();
   });
 });
 

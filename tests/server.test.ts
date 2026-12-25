@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { authFrom, buildServer, portFrom } from "../src/node/server.ts";
 import { SAMPLE_PATH, seed } from "../src/node/seed.ts";
 import { sqliteDb } from "@hub/web-kit/store/sqlite";
+import { Store } from "../src/store/store.ts";
 import { ALICE, memoryDb, memoryStore } from "./helpers.ts";
 
 const PORT = 8790;
@@ -13,6 +14,31 @@ const get = async (path: string, host = `127.0.0.1:${PORT}`) => {
 };
 
 describe("the local server's page", () => {
+  // hub-apps ADR-2026-12-25-kit-writes-same-site: a site open in this PC's browser reaches 127.0.0.1 too.
+  it("refuses a write another site's page sent, and takes the page's own", async () => {
+    const db = sqliteDb(memoryDb());
+    await new Store(db).ensureUser(ALICE, "Alice");
+    const app = buildServer({ db, auth: { mode: "local", userId: ALICE }, port: PORT });
+    const write = (headers: Record<string, string>) =>
+      app.request(`http://127.0.0.1:8790/api/follows`, { method: "POST", headers: { host: "127.0.0.1:8790", ...headers }, body: JSON.stringify({ name: "Dune", category: "oeuvre" }) });
+    const foreign = await write({ origin: "https://evil.example", "sec-fetch-site": "cross-site", "content-type": "text/plain" });
+    expect([foreign.status, await foreign.json()]).toEqual([403, { error: "foreign origin" }]);
+    const own = await write({ origin: "http://127.0.0.1:8790", "sec-fetch-site": "same-origin", "content-type": "application/json" });
+    expect(own.status).toBe(201);
+  });
+
+  // hub-apps ADR-2026-12-25-kit-small-guards.
+  it("refuses a body past the kit's limit, and asks for HTTPS only behind the HTTPS proxy", async () => {
+    const db = sqliteDb(memoryDb());
+    await new Store(db).ensureUser(ALICE, "Alice");
+    const app = buildServer({ db, auth: { mode: "local", userId: ALICE }, port: PORT });
+    const big = { method: "POST", headers: { host: "127.0.0.1:8790", "content-length": String(33 * 1024 * 1024) }, body: "{}" };
+    expect((await app.request("http://127.0.0.1:8790/api/follows", big)).status).toBe(413);
+    const hsts = async (headers: Record<string, string>) =>
+      (await app.request("http://127.0.0.1:8790/api/", { headers: { host: "127.0.0.1:8790", ...headers } })).headers.get("strict-transport-security");
+    expect([await hsts({}), await hsts({ "x-forwarded-proto": "https" })]).toEqual([null, "max-age=31536000"]);
+  });
+
   it("serves the page with its security headers", async () => {
     const r = await get("/");
     expect(r.status).toBe(200);

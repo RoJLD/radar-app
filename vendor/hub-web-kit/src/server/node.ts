@@ -1,6 +1,6 @@
 // An app's Node server: its API and its page on 127.0.0.1 only. The loopback bind and the Host check keep other
-// machines and other pages out (DNS rebinding); the page gets its guards (headers.ts); the service worker is never
-// cached, so a new shell reaches the installed app. Taken from Radar's and Plantes' src/node/server.ts, the stricter
+// machines and other pages out (DNS rebinding); a write sent by another site's page is refused (writes.ts); the page gets its guards (headers.ts); each file is
+// asked for again (askAgain), so an update reaches the page whole. Taken from Radar's and Plantes' src/node/server.ts, the stricter
 // of the two where they differ (ADR-017). Each app passes its routes and its configuration:
 //
 //   const server = buildServer({ routes: createRadar({ db, auth }), port, webRoot: join(REPO, "web"),
@@ -8,12 +8,16 @@
 //   startServer({ fetch: server.fetch, port }, () => console.log(`radar: http://127.0.0.1:${port}/`));
 import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono, type Env, type Schema } from "hono";
+import { Hono, type Context, type Env, type Schema } from "hono";
 import { relative } from "node:path";
-import { setSecurityHeaders, type HeaderOptions } from "./headers.ts";
+import { bodyMaxFrom, TOO_LARGE, withinBody } from "./body.ts";
+import { setHsts, setSecurityHeaders, type HeaderOptions } from "./headers.ts";
 import { rateLimit, type RateLimitOptions } from "./limit.ts";
+import { FOREIGN_WRITE, writeAllowed } from "./writes.ts";
 
 export { clientAddress, isLoopback, peerAddress, rateLimit, type RateLimitOptions } from "./limit.ts";
+export { FOREIGN_WRITE, writeAllowed } from "./writes.ts";
+export { BODY_MAX, TOO_LARGE } from "./body.ts";
 
 /** The only address the server listens on. */
 export const LOOPBACK = "127.0.0.1";
@@ -38,6 +42,11 @@ export interface ServerOptions<E extends Env = Env, S extends Schema = Schema, B
    * HTTPS proxy names its public host here, e.g. [hostOf(origin)] (Plantes' passkey origin).
    */
   allowedHosts?: readonly string[];
+  /**
+   * Whether the server answers a request, instead of the two lines above: for an app whose hosts change while it runs
+   * (../opening's `admit`), which then checks the loopback names too. A write from another site stays refused.
+   */
+  admit?: (request: Request) => boolean | Promise<boolean>;
   /** Answers the page (index.html) for an unknown path, for a router in the page (Radar's); off by default: 404. */
   spaFallback?: boolean;
   /**
@@ -45,7 +54,12 @@ export interface ServerOptions<E extends Env = Env, S extends Schema = Schema, B
    * read loopback-aware; options to change it, false for none (an app that limits them itself).
    */
   authLimit?: RateLimitOptions | false;
+  /** The largest body a request may have, in bytes (BODY_MAX, 32 MiB, by default); a larger one is answered 413. */
+  bodyMax?: number;
 }
+
+/** Whether the visitor came by HTTPS, by the word of the local proxy in front (the server itself speaks http). */
+const byHttps = (forwardedProto: string | undefined) => forwardedProto?.split(",").at(-1)?.trim().toLowerCase() === "https";
 
 /** Whether a Host header is the server's own: its loopback names with its port, or one the app allowed. */
 export function hostAllowed(host: string | undefined, port: number, allowedHosts: readonly string[] = []): boolean {
@@ -59,27 +73,55 @@ const PREFIX = /^(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$/;
 /** serveStatic takes a root relative to the working directory: the server may start from anywhere. */
 const rel = (dir: string) => relative(process.cwd(), dir) || ".";
 
-/** The app's server: the Host check and the guards, the app's routes, then its static files. */
+/**
+ * A file (what serveStatic sends, dated by Last-Modified) is asked for again each time: with no Cache-Control, a browser
+ * keeps it for a tenth of its age, and shows a page half old, half new for hours after an update. A file that has not
+ * changed is answered 304, without its bytes. The tag must be the same one, never only « not newer »: an update, or
+ * going back from one, can bring a file with an older date. An app's own Cache-Control stays.
+ */
+function askAgain(c: Context): void {
+  const { headers, status } = c.res;
+  const dated = headers.get("last-modified");
+  if (!dated || (headers.get("cache-control") ?? "no-cache") !== "no-cache") return;
+  headers.set("Cache-Control", "no-cache");
+  if (status !== 200) return; // part of a file (206) has no tag here
+  const tag = headers.get("etag") ?? `W/"${Date.parse(dated).toString(36)}-${headers.get("content-length") ?? ""}"`;
+  headers.set("ETag", tag);
+  const held = c.req.header("if-none-match")?.split(",").map((t) => t.trim());
+  if (!held?.includes(tag)) return;
+  const kept = new Headers(headers);
+  kept.delete("content-length");
+  void c.res.body?.cancel(); // closes the file
+  c.res = undefined;
+  c.res = new Response(null, { status: 304, headers: kept });
+}
+
+/** The app's server: the Host check, the writes' check and the guards, the app's routes, then its static files. */
 export function buildServer<E extends Env, S extends Schema, B extends string>(options: ServerOptions<E, S, B>): Hono {
-  const { routes, port, webRoot, mounts = [], allowedHosts = [], spaFallback = false, authLimit = {} } = options;
+  const { routes, port, webRoot, mounts = [], allowedHosts = [], spaFallback = false, authLimit = {}, admit } = options;
   for (const m of mounts) if (!PREFIX.test(m.prefix)) throw new Error(`buildServer: not a mount prefix: ${m.prefix}`);
+  const max = bodyMaxFrom(options.bodyMax);
   const root = new Hono();
   root.use("*", async (c, next) => {
-    if (!hostAllowed(c.req.header("host"), port, allowedHosts)) {
-      const res = c.json({ error: "foreign host" }, 403);
+    const https = byHttps(c.req.header("x-forwarded-proto"));
+    const known = admit ? await admit(c.req.raw) : hostAllowed(c.req.header("host"), port, allowedHosts);
+    const refused = !known ? "foreign host" : !writeAllowed(c.req.raw) ? FOREIGN_WRITE : null;
+    if (refused) {
+      const res = c.json({ error: refused }, 403);
       setSecurityHeaders(res.headers, c.req.path, options);
       return res;
     }
-    await next();
+    const request = await withinBody(c.req.raw, max);
+    if (request) {
+      c.req.raw = request;
+      await next();
+    } else c.res = c.json({ error: TOO_LARGE }, 413);
+    askAgain(c);
     setSecurityHeaders(c.res.headers, c.req.path, options);
+    if (https) setHsts(c.res.headers);
   });
   // The sign-in routes are rate limited per client (a guess at a code or a flood of challenges stops at 429).
   if (authLimit) root.use("/auth/*", rateLimit(authLimit));
-  // The service worker is always checked again, so a new shell reaches the installed app.
-  root.use("/sw.js", async (c, next) => {
-    await next();
-    c.header("Cache-Control", "no-cache");
-  });
   root.use("/manifest.webmanifest", async (c, next) => {
     await next();
     c.header("Content-Type", "application/manifest+json; charset=utf-8");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRadar } from "../src/api/radar.ts";
-import { Accounts } from "../src/auth/accounts.ts";
-import type { WebAuthnLib } from "../src/auth/passkeys.ts";
+import { accountsOf } from "../src/auth/sign-in.ts";
+import type { WebAuthnLib } from "@hub/web-kit/accounts";
 import { sqliteDb } from "@hub/web-kit/store/sqlite";
 import { memoryDb } from "./helpers.ts";
 
@@ -25,7 +25,7 @@ const lib = {
 
 function setup(origin = ORIGIN, now?: () => Date) {
   const db = sqliteDb(memoryDb());
-  const accounts = new Accounts(db, now);
+  const accounts = accountsOf(db, now);
   let u = 0;
   const app = createRadar({ db, accounts, auth: { mode: "passkey", origin, lib, newUserId: () => `user-${++u}` } });
   return { app, accounts };
@@ -91,7 +91,7 @@ describe("passkey sign-up", () => {
     const r = await b.call("POST", "/auth/register/verify", { response: { id: "cred-a", challenge: opts.challenge } });
     // the stub only verifies the localhost origin: the refusal still clears the challenge cookie, Secure
     expect(r.status).toBe(400);
-    expect(r.headers.getSetCookie().join()).toMatch(/radar_challenge=;.*Secure/);
+    expect(r.headers.getSetCookie().join()).toMatch(/__Host-radar_challenge=;.*Secure/);
   });
 
   it("needs a name, a live challenge used once, and refuses a passkey twice", async () => {

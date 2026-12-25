@@ -5,10 +5,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SqlDb, SqlValue, Statement } from "./db.ts";
 
-/** Opens (or creates) the database file, with foreign keys enforced and the write-ahead log. */
+/**
+ * Opens (or creates) the database file, with foreign keys enforced and the write-ahead log. A write waits up to five
+ * seconds for another process's (the app's own command, ../alone) instead of failing at once.
+ */
 export function openSqlite(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   return db;
 }
 

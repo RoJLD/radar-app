@@ -1,0 +1,104 @@
+// @hub/web-kit/alone: an app that lives without the hub, and can be linked to it (hub-apps
+// ADR-2026-12-25-kit-alone). This file: what the app declares (kit.json "alone") and what this copy remembers
+// (data/alone.json). No dependency and only Node's own modules in the whole folder: it runs before the app's
+// dependencies are installed, and while an update replaces them.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative } from "node:path";
+
+/** Something this command will not do, said to its reader: exit 2, nothing was changed. */
+export class Refused extends Error {}
+
+export interface AloneConfig {
+  /** The app's folder. */
+  root: string;
+  app: string;
+  port: number;
+  /** kit.json's port, which the kit's files name, whatever --port says. */
+  declaredPort: number;
+  /** The app's SQLite file. */
+  store: string;
+  /** The user id its data carries while nobody signs in (kit.json "alone.user"), the owner's account (../opening). */
+  localUser: string;
+  /** Its copies, beside it. */
+  copies: string;
+  /** The app's data outside its folder (kit.json "alone.folder"), copied with the store; null: there is none. */
+  folder: string | null;
+  /** The app's name, for the kit's files laid in it. */
+  name: string;
+  /** Its kit is laid here and never committed (kit.json "files": "installed"): the commit of the kit it takes. */
+  kit: { commit: string | null; template: string; declined: string[] } | null;
+  /** The Python engine of its own (its pyproject.toml), in .venv, with these extras; null: none. */
+  python: string[] | null;
+}
+
+const APP = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+interface KitJson {
+  app?: unknown;
+  files?: unknown;
+  template?: unknown;
+  declined?: unknown;
+  kit_commit?: unknown;
+  alone?: { port?: unknown; store?: unknown; name?: unknown; python?: unknown; user?: unknown; folder?: { env?: unknown; app_data?: unknown } };
+}
+
+/** The kit an installed app takes, from its kit.json; null for an app that commits its kit's files. */
+export function kitOf(kit: KitJson): AloneConfig["kit"] {
+  if (kit.files !== "installed") return null;
+  const commit = kit.kit_commit ?? null;
+  if (commit !== null && (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit))) throw new Refused("kit.json kit_commit must be a whole commit id (40 digits)");
+  const template = typeof kit.template === "string" ? kit.template : "default";
+  if (!APP.test(template)) throw new Refused("kit.json template is not a template's name");
+  return { commit, template, declined: Array.isArray(kit.declined) ? kit.declined.filter((d) => typeof d === "string") : [] };
+}
+
+/** The data folder an app keeps outside its own: the one its variable names, else the brain's app-data. */
+function folderOf(said: { env?: unknown; app_data?: unknown } | undefined): string | null {
+  if (!said) return null;
+  if (typeof said.env !== "string" || typeof said.app_data !== "string" || !APP.test(said.app_data)) throw new Refused('kit.json alone.folder needs "env" and "app_data"');
+  return process.env[said.env] || join(process.env.BRAIN_HOME || join(homedir(), ".brain"), "app-data", said.app_data);
+}
+
+/** "python": true, or the extras of pyproject.toml it needs: ["live"]. */
+function extrasOf(said: unknown): string[] | null {
+  if (said === undefined || said === false) return null;
+  if (said === true) return [];
+  if (!Array.isArray(said) || !said.every((e) => typeof e === "string" && APP.test(e))) throw new Refused("kit.json alone.python must be true or the names of its extras");
+  return said as string[];
+}
+
+/** kit.json's app and its "alone" section: { "port": 8830, "store": "data/app.db" }, and for some "folder", "python", "name". */
+export function readConfig(root: string, port?: number): AloneConfig {
+  const kit = JSON.parse(readFileSync(join(root, "kit.json"), "utf8")) as KitJson;
+  if (typeof kit.app !== "string" || !APP.test(kit.app)) throw new Refused("kit.json names no app");
+  if (!kit.alone) throw new Refused('kit.json has no "alone" section: { "port": <port>, "store": "data/app.db" }');
+  // The kit's template writes the port as text.
+  const at = port ?? Number(kit.alone.port);
+  if (!Number.isInteger(at) || at < 1 || at > 65535) throw new Refused("the port must be a whole number from 1 to 65535");
+  const store = join(root, typeof kit.alone.store === "string" ? kit.alone.store : "data/app.db");
+  const inside = relative(join(root, "data"), store);
+  if (!inside || inside.startsWith("..") || isAbsolute(inside)) throw new Refused("kit.json alone.store must be a file under data/");
+  return { root, app: kit.app, port: at, declaredPort: Number(kit.alone.port ?? at), store, localUser: typeof kit.alone.user === "string" ? kit.alone.user : "local", copies: join(root, "data", "backups"), folder: folderOf(kit.alone.folder), name: typeof kit.alone.name === "string" ? kit.alone.name : kit.app, kit: kitOf(kit), python: extrasOf(kit.alone.python) };
+}
+
+/** The hub this copy is linked to. */
+export interface Link {
+  hub: string;
+  /** The machine's name in the hub, when it is not the computer's. */
+  machine?: string;
+}
+
+const linkFile = (root: string) => join(root, "data", "alone.json");
+
+export function readLink(root: string): Link | null {
+  if (!existsSync(linkFile(root))) return null;
+  const raw = JSON.parse(readFileSync(linkFile(root), "utf8")) as Partial<Link>;
+  return typeof raw.hub === "string" ? { hub: raw.hub, ...(typeof raw.machine === "string" ? { machine: raw.machine } : {}) } : null;
+}
+
+export function writeLink(root: string, link: Link | null): void {
+  if (!link) return rmSync(linkFile(root), { force: true });
+  mkdirSync(join(root, "data"), { recursive: true });
+  writeFileSync(linkFile(root), JSON.stringify(link, null, 2) + "\n", "utf8");
+}

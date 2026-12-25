@@ -1,10 +1,16 @@
 // Radar's service worker: the app shell from its cache, so the app opens offline; the API is never cached here
 // (web/api.js keeps the last feed). Raise VERSION with any change of the shell's files.
-const VERSION = 'radar-shell-v18';
+const VERSION = 'radar-shell-v19';
 const SHELL = [
   '/',
   '/index.html',
   '/styles.css',
+  '/ui/look.js',
+  '/look.css',
+  '/look.json',
+  '/fonts/figtree-400.woff2',
+  '/fonts/figtree-600.woff2',
+  '/fonts/figtree-800.woff2',
   '/app.js',
   '/api.js',
   '/logic.js',
@@ -17,10 +23,16 @@ const SHELL = [
   '/icons/icon-512.png',
   '/devkit/devkit.js',
   '/kit/push.js',
+  '/kit/account.js',
+  '/kit/panel.js',
+  '/kit/passkey.js',
 ];
+// The server is asked each time, never the browser's own cache: that one can hold a file from before an update. An
+// unchanged file costs a 304.
+const FRESH = { cache: 'no-cache' };
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((url) => new Request(url, FRESH)))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -36,8 +48,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   // The shell: the network first (a fresh page when online), the cache when offline; a navigation falls back to /.
+  // (a request for part of a file goes as it is: made again, it would lose its range)
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, event.request.headers.has('range') ? undefined : FRESH)
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

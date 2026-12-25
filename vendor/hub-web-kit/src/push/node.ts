@@ -3,11 +3,12 @@
 // (RFC 8291, aes128gcm of RFC 8188), the server's VAPID signature (RFC 8292), one POST to the push service. And the
 // app's keys: the public one in the app's push.json, the private one in the brain's secrets store, never in git and
 // never printed; `writeVapidKeys` makes the pair (the template's tools/push-keys.ts, install.ps1's step `push`).
-import { createCipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign, type KeyObject } from "node:crypto";
+import { createCipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign, type ECDH, type KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { secretPath } from "../secrets/node.ts";
 import { isPushEndpoint, type PushSend, type PushTarget } from "./index.ts";
+export { secretEnvVar, secretPath } from "../secrets/node.ts";
 
 /** The server's VAPID identity: its P-256 key pair and a contact (mailto: or https:). */
 export interface Vapid {
@@ -67,7 +68,10 @@ export const SUBJECT = /^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s/]+)/;
  * and its contact; throws when they do not form a pair (the message names no key).
  */
 export function vapidFrom(publicKey: string, privateKey: string, subject: string): Vapid {
-  const pub = unb64(publicKey), priv = unb64(privateKey);
+  const pub = unb64(publicKey), short = unb64(privateKey);
+  // A key the kit wrote before web-kit 0.13.0 may have lost its leading zero bytes (newVapidKeys below): the same
+  // scalar, padded; a key that is not the pair's is refused below all the same.
+  const priv = short.length > 0 && short.length < 32 ? scalar32(short) : short;
   if (pub.length !== 65 || pub[0] !== 4 || priv.length !== 32) throw new Error("the VAPID keys must be a P-256 pair: 65-byte public, 32-byte private (base64url)");
   const ecdh = createECDH("prime256v1");
   ecdh.setPrivateKey(priv);
@@ -77,11 +81,24 @@ export function vapidFrom(publicKey: string, privateKey: string, subject: string
   return { publicKey, subject, key };
 }
 
-/** A fresh VAPID key pair (base64url). */
+/** A P-256 private scalar on its 32 bytes: node:crypto's getPrivateKey drops its leading zero bytes (a key in 256). */
+export function scalar32(priv: Uint8Array): Buffer {
+  if (priv.length > 32) throw new Error("a P-256 private key is 32 bytes at most");
+  const out = Buffer.alloc(32);
+  out.set(priv, 32 - priv.length);
+  return out;
+}
+
+/** The pair an ECDH holds (base64url), the private key on its 32 bytes. */
+export function vapidKeysOf(ecdh: ECDH): { publicKey: string; privateKey: string } {
+  return { publicKey: b64(ecdh.getPublicKey()), privateKey: b64(scalar32(ecdh.getPrivateKey())) };
+}
+
+/** A fresh VAPID key pair (base64url): the 65-byte public point, the 32-byte private scalar. */
 export function newVapidKeys(): { publicKey: string; privateKey: string } {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
-  return { publicKey: b64(ecdh.getPublicKey()), privateKey: b64(ecdh.getPrivateKey()) };
+  return vapidKeysOf(ecdh);
 }
 
 /** The Authorization header for one push service (RFC 8292): a JWT for its origin, valid 12 hours. */
@@ -139,21 +156,6 @@ export interface PushConfig {
   publicKey: string | null;
   subject: string | null;
   secret: string;
-}
-
-/** A secret's name: lower-case letters, digits and dashes (it names a file and an environment variable). */
-const SECRET_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
-
-/** The secret's environment variable, the path that overrides the store's: `BRAIN_SECRET_HUB_GARDEN_VAPID`. */
-export const secretEnvVar = (name: string) => `BRAIN_SECRET_${name.toUpperCase().replace(/-/g, "_")}`;
-
-/**
- * Where a secret lives (the brain's secrets store, as its Grafana password, brain's sovereign-stack runbook):
- * the path in `BRAIN_SECRET_<NAME>` when set, else `<BRAIN_HOME>/secrets/<name>`, BRAIN_HOME defaulting to `~/.brain`.
- */
-export function secretPath(name: string, env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
-  if (!SECRET_NAME.test(name)) throw new Error(`not a secret's name: ${name}`);
-  return env[secretEnvVar(name)] || join(env.BRAIN_HOME || join(home, ".brain"), "secrets", name);
 }
 
 /** The app's push.json, or the default one (no key yet) when it is missing. */

@@ -29,12 +29,13 @@
 // to come published for Envies' agenda, hub/radar/etat/agenda (SPEC §5.6): the local user's, or in passkey mode the
 // account RADAR_AGENDA_ACCOUNT names (a user id).
 //   $env:HUB_BUS_URL = 'mqtt://127.0.0.1:1883'; $env:HUB_BUS_PASSWORD_RADAR = …   # as the identity « radar »
-import { DEFAULT_CSP } from "@hub/web-kit/server";
+import { privateData } from "@hub/web-kit/alone/private";
+import { DEFAULT_CSP, originFrom } from "@hub/web-kit/server";
 import { buildServer as kitServer, hostAllowed, portFrom as kitPortFrom, startServer } from "@hub/web-kit/server/node";
 import type { SqlDb } from "@hub/web-kit/store";
 import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
 import type { Hono } from "hono";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createRadar, mayMail, type AuthMode } from "../api/radar.ts";
 import { githubConfigFrom, type GithubConfig } from "../export/github.ts";
@@ -42,6 +43,7 @@ import { runIngest } from "../core/ingest.ts";
 import { startRoutine } from "./routine.ts";
 import { createPush } from "@hub/web-kit/push";
 import type { Mailer } from "../core/delivery.ts";
+import { parsePacks, type Pack } from "../core/packs.ts";
 import { mailerFrom } from "../mail/mail.ts";
 import { buildAndDeliver } from "./deliver.ts";
 import { pushSetup, type PushSetup } from "./push-keys.ts";
@@ -59,12 +61,15 @@ import { MIGRATIONS_DIR } from "../store/migrations.ts";
 import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
 import { seedFile } from "./seed.ts";
+import { shareDoor } from "../api/flux.ts";
+import { SharingStore } from "../store/sharing.ts";
 
 export const LOCAL_USER = "local";
 const REPO = join(import.meta.dirname, "..", "..");
 export const WEB_ROOT = join(REPO, "web");
-const KIT_CLIENT = join(REPO, "vendor", "hub-web-kit", "src", "client");
 export const DEVKIT_ROOT = join(REPO, "devkit");
+/** The kit's client modules (the account's panel, the notifications). */
+export const KIT_ROOT = join(REPO, "vendor", "hub-web-kit", "src", "client");
 
 /** The page's policy: the kit's (its own origin only; inline styles for the radar's SVG and the devkit's panel). */
 export const CSP = DEFAULT_CSP;
@@ -83,17 +88,14 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
 
 /**
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
- * /devkit, the page, and the page again for an unknown path: its router's).
+ * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }) }),
+    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }) }),
     port,
     webRoot,
-    mounts: [
-      { prefix: "/devkit", dir: devkitRoot },
-      { prefix: "/kit", dir: KIT_CLIENT }, // the kit's page modules: push.js
-    ],
+    mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
     csp: CSP,
     spaFallback: true,
   });
@@ -116,10 +118,38 @@ export function portFrom(argv: string[], env: Record<string, string | undefined>
   return kitPortFrom(argv, env, { envVar: "RADAR_PORT", fallback: 8790, name: "radar" });
 }
 
+/** The user's ready-made themes: packs.json beside the database, read at each ask, so a new file needs no restart. */
+export function packsIn(dir: string): Pack[] {
+  const path = join(dir, "packs.json");
+  if (!existsSync(path)) return [];
+  try {
+    return parsePacks(JSON.parse(readFileSync(path, "utf8")));
+  } catch (e) {
+    console.log(`radar: ${path} is not used: ${(e as Error).message}`);
+    return [];
+  }
+}
+
+/**
+ * The door for the readers outside this PC: RADAR_SHARE_PORT, a port that answers what is shared and nothing else, and
+ * RADAR_SHARE_ORIGIN, the https address a tunnel gives it. Both or neither.
+ */
+export function shareFrom(env: Record<string, string | undefined>, port: number): { port: number; origin: string } | null {
+  const [rawPort, origin] = [env.RADAR_SHARE_PORT?.trim(), env.RADAR_SHARE_ORIGIN?.trim()];
+  if (!rawPort && !origin) return null;
+  if (!rawPort || !origin) throw new Error("radar: RADAR_SHARE_PORT and RADAR_SHARE_ORIGIN go together");
+  const sharePort = Number(rawPort);
+  if (!Number.isInteger(sharePort) || sharePort < 1 || sharePort > 65535 || sharePort === port) throw new Error(`radar: RADAR_SHARE_PORT must be a port other than ${port}, not ${rawPort}`);
+  if (!origin.startsWith("https://")) throw new Error("radar: RADAR_SHARE_ORIGIN must be an https origin");
+  return { port: sharePort, origin: originFrom(origin, "RADAR_SHARE_ORIGIN") };
+}
+
 export async function main(): Promise<void> {
   const port = portFrom(process.argv.slice(2), process.env);
   const auth = authFrom(process.env, port);
+  const share = shareFrom(process.env, port);
   const dbPath = resolve(process.env.RADAR_DB ?? "data/radar.db");
+  privateData(REPO); // data/ is its owner's alone on a machine other people use too
   mkdirSync(dirname(dbPath), { recursive: true });
 
   const sqlite = openSqlite(dbPath);
@@ -155,8 +185,9 @@ export async function main(): Promise<void> {
   const mailer = mailerFrom(process.env);
   const ai = aiRunnerFrom(process.env);
   const push = pushSetup(dirname(dbPath));
-  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner) });
+  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)) });
   const reports = new ReportStore(db);
+  if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   const suggestions = new SuggestionStore(db, store, sources);
   const routine =
     process.env.RADAR_ROUTINE === "off"

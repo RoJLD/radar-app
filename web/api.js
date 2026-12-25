@@ -127,6 +127,14 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** What the user says of an item: {feedback: 'useful'|'not'|null, saved}; and all of it forgotten. */
     rate: (id, patch) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, patch),
     forgetFeedback: () => call('DELETE', '/api/feedback'),
+    /** The channels: [{id, name, publications: [{id, visibility, reportId}]}]; a publication shared ('link') or not ('private'). */
+    channels: () => call('POST', '/api/channels', {}).catch(() => call('GET', '/api/channels')), // up to date; as they are on a read-only host
+    setVisibility: (id, visibility) => call('PATCH', `/api/publications/${encodeURIComponent(id)}`, { visibility }),
+    /** The addresses that read a recipe's feed or a channel: {origin, accesses: [{id, name, recipe, channelId, lastUsedAt}]}. */
+    accesses: () => call('GET', '/api/accesses'),
+    /** target: {recipe} or {channelId}. The token is in this answer only: {access, token}. */
+    openAccess: (name, target) => call('POST', '/api/accesses', { name, ...target }),
+    cutAccess: (id) => call('DELETE', `/api/accesses/${encodeURIComponent(id)}`),
     ai: () => call('GET', '/api/ai'),
     setSeen: (id, seen) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, { seen }),
     patchSettings: (patch) => call('PATCH', '/api/settings', patch),

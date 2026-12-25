@@ -6,11 +6,13 @@
 <title>Radar</title>
 <meta name="description" content="Tout ce que tu suis, un seul fil.">
 <meta name="theme-color" content="#0a1e4d">
+<script src="/ui/look.js" data-look="radar"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -112,6 +114,8 @@
     <h2>Tes rapports</h2>
     <div id="rp-follows"></div>
     <div id="rp-list" style="margin-top:12px"></div>
+    <h3 class="group">Chaînes</h3>
+    <div id="ch-list"></div>
     <h3 class="group">Notifications</h3>
     <div class="account-box"><p class="tag" id="push-state"></p><button class="btn" id="push-on">Activer sur cet appareil</button><button class="btn" id="push-test" hidden>Essayer</button><button class="btn" id="push-off" hidden>Désactiver</button></div>
     <h3 class="group">E-mail</h3>
@@ -123,6 +127,16 @@
   <div class="rp-head"><h3 id="rp-title"></h3><button class="x" id="rp-close" aria-label="Fermer le rapport">×</button></div>
   <iframe id="rp-frame" title="Le rapport"></iframe>
   <div class="row end"><button class="btn" id="rp-copy">Copier pour Teams</button><a class="btn" id="rp-download" download>Page web</a><button class="btn" id="rp-print">Imprimer ou PDF</button></div>
+</dialog>
+
+<dialog id="acc-dlg" aria-labelledby="acc-title">
+  <form id="acc-form" class="src-form">
+    <h3 id="acc-title"></h3>
+    <p class="tag" id="acc-help"></p>
+    <label class="field" id="acc-ask"><span>Pour qui, ou pour quel outil ?</span><input id="acc-name" required maxlength="60" autocomplete="off" placeholder="Mon équipe, mon lecteur de flux…"></label>
+    <div id="acc-urls"></div>
+    <div class="row end"><button type="button" class="btn" id="acc-close">Fermer</button><button class="btn primary" id="acc-create">Créer</button></div>
+  </form>
 </dialog>
 
 <dialog id="src-dlg" aria-labelledby="src-title">

@@ -54,7 +54,7 @@ export function deadlinesView(list, now = new Date(), all = false) {
 export function setupRecipes({ api, toast, failed, added }) {
   const box = document.createElement('details');
   box.className = 'rel recipe';
-  box.innerHTML = `<summary>Suivre avec une recette</summary>
+  box.innerHTML = `<summary>Suivre une entreprise, un droit ou une aide</summary>
     <form class="src-form">
       <label class="field"><span>Ce que tu veux suivre</span><select name="recipe">${RECIPES.map((r) => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select></label>
       <p class="tag" data-hint></p>
