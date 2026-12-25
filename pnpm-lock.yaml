@@ -190,10 +190,10 @@ importers:
         version: 2.1.11(hono@4.13.28)
       '@hub/web-kit':
         specifier: file:vendor/hub-web-kit
-        version: file:vendor/hub-web-kit(@hono/node-server@2.1.11(hono@4.13.28))(hono@4.13.28)
+        version: file:vendor/hub-web-kit(@hono/node-server@2.1.11(hono@4.13.28))(@simplewebauthn/server@14.2.1)(hono@4.13.28)
       '@simplewebauthn/server':
-        specifier: ^14.1.0
-        version: 14.1.0
+        specifier: ^14.2.1
+        version: 14.2.1
       fast-xml-parser:
         specifier: ^5.12.1
         version: 5.12.1
@@ -483,9 +483,15 @@ packages:
     engines: {node: '>=24'}
     peerDependencies:
       '@hono/node-server': ^2.1.11
+      '@simplewebauthn/server': ^14.2.1
       hono: ^4.13.23
+      oauth4webapi: ^3.8.9
     peerDependenciesMeta:
       '@hono/node-server':
+        optional: true
+      '@simplewebauthn/server':
+        optional: true
+      oauth4webapi:
         optional: true
 
   '@humanfs/core@0.19.2':
@@ -702,8 +708,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@simplewebauthn/server@14.1.0':
-    resolution: {integrity: sha512-HPRRBR4Vzr45+RVvbmf6JuCfGdYYcSs4Pnnnp9YSY2IABa4JKnG+wxybczoB7rmdLCOMS/mbBa2ZL/Bcz58UlA==}
+  '@simplewebauthn/server@14.2.1':
+    resolution: {integrity: sha512-SXV9oOVsVoS22waxI5QvOVjUSZ+n7BTIbbMkl2MoAJ2D+EoCLaTUOVm454wVScLDmu//H3SpNfvDWrwZfsM2eA==}
     engines: {node: '>=22.0.0'}
 
   '@types/chai@5.2.3':
@@ -1780,11 +1786,12 @@ snapshots:
     dependencies:
       hono: 4.13.28
 
-  '@hub/web-kit@file:vendor/hub-web-kit(@hono/node-server@2.1.11(hono@4.13.28))(hono@4.13.28)':
+  '@hub/web-kit@file:vendor/hub-web-kit(@hono/node-server@2.1.11(hono@4.13.28))(@simplewebauthn/server@14.2.1)(hono@4.13.28)':
     dependencies:
       hono: 4.13.28
     optionalDependencies:
       '@hono/node-server': 2.1.11(hono@4.13.28)
+      '@simplewebauthn/server': 14.2.1
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -1995,7 +2002,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@simplewebauthn/server@14.1.0':
+  '@simplewebauthn/server@14.2.1':
     dependencies:
       '@hexagon/base64': 1.1.28
       '@levischuck/tiny-cbor': 0.2.13

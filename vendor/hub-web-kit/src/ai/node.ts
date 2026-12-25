@@ -3,6 +3,9 @@
 // tools/run-claude.ps1 makes) asked before each call. Node only: both spawn a program, never through a shell.
 import { spawn } from "node:child_process";
 import { AiError, mergeTurns, type ModelTier, type SampleMessage } from "./contract.ts";
+import { settingIn, type AiVault } from "./setting.ts";
+import type { AiSetting } from "./providers.ts";
+import { fileSecrets, type Secrets } from "../secrets/node.ts";
 import type { AiRunner } from "./runner.ts";
 
 export interface ExecResult {
@@ -120,5 +123,33 @@ export function brainUsageGuard(options: { command?: string; exec?: Exec } = {})
     const week = /^\s*week\s+(\d+)\s*%/m.exec(out)?.[1];
     if (week !== undefined && Number(week) >= critical) return `the week's usage at ${week} %, the guard's threshold ${critical} %`;
     return true;
+  };
+}
+
+/**
+ * The owner's choice of a provider kept on this machine: one of the app's secrets, for it may hold a key
+ * (`hub-<app>-ai`, ../secrets/node.ts). Read once, then kept in memory: this process is the only one that writes it. One
+ * that cannot be read is no choice: the AI stays off until the owner chooses again.
+ */
+export function aiVault(appId: string, options: { secrets?: Secrets; name?: string } = {}): AiVault {
+  const secrets = options.secrets ?? fileSecrets();
+  const name = options.name ?? `hub-${appId}-ai`;
+  let kept: AiSetting | null | undefined;
+  return {
+    read() {
+      if (kept === undefined) {
+        try {
+          kept = settingIn(JSON.parse(secrets.read(name) || "null"));
+        } catch {
+          kept = null;
+        }
+      }
+      return kept;
+    },
+    write(setting) {
+      if (setting) secrets.keep(name, JSON.stringify(setting));
+      else secrets.forget(name);
+      kept = setting;
+    },
   };
 }

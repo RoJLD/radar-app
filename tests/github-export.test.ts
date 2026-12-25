@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRadar } from "../src/api/radar.ts";
-import { Accounts } from "../src/auth/accounts.ts";
-import type { WebAuthnLib } from "../src/auth/passkeys.ts";
+import { accountsOf } from "../src/auth/sign-in.ts";
+import type { WebAuthnLib } from "@hub/web-kit/accounts";
 import { main as exportCli, parseArgs } from "../src/export/cli.ts";
 import { EXPORT_FORMAT, GithubError, exportFiles, githubConfigFrom, publicConfig, pushExport, runExport, type ExportInput } from "../src/export/github.ts";
 import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
@@ -194,7 +194,7 @@ describe("the API's routes", () => {
     let u = 0;
     const gh = fakeGithub({ repo: REPO, token: TOKEN });
     const make = (account?: string) =>
-      createRadar({ db, accounts: new Accounts(db), auth: { mode: "passkey", origin, lib, newUserId: () => `user-${++u}` }, fetch: gh.fetch, github: githubConfigFrom({ ...ENV, ...(account && { RADAR_GITHUB_ACCOUNT: account }) }) });
+      createRadar({ db, accounts: accountsOf(db), auth: { mode: "passkey", origin, lib, newUserId: () => `user-${++u}` }, fetch: gh.fetch, github: githubConfigFrom({ ...ENV, ...(account && { RADAR_GITHUB_ACCOUNT: account }) }) });
     const signUp = async (app: ReturnType<typeof make>, name: string) => {
       const opts = await app.request("/auth/register/options", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ displayName: name }) });
       const challenge = opts.headers.getSetCookie().find((c) => c.startsWith("radar_challenge="))!.split(";")[0]!;

@@ -64,42 +64,38 @@ export class SharingStore {
 
   // --- the channels ---
 
-  /** The user's channels: one per theme that has a report, its finished reports in it, private at first. */
-  async channels(userId: string): Promise<Channel[]> {
-    const created = this.now().toISOString();
+  /** Opens the channel each theme with a report lacks, and puts its finished reports in it, private. */
+  async refresh(userId: string): Promise<void> {
+    const at = this.now().toISOString();
     for (const f of await this.db.all<{ id: string }>("SELECT id FROM follows WHERE user_id = ? AND report IS NOT NULL AND id NOT IN (SELECT follow_id FROM channels)", [userId])) {
-      await this.db.run("INSERT OR IGNORE INTO channels (id, user_id, follow_id, created_at) VALUES (?, ?, ?, ?)", [this.newId(), userId, f.id, created]);
+      await this.db.run("INSERT OR IGNORE INTO channels (id, user_id, follow_id, created_at) VALUES (?, ?, ?, ?)", [this.newId(), userId, f.id, at]);
     }
-    const rows = await this.db.all<{ id: string; follow_id: string; name: string; reported: number }>(
-      "SELECT c.id, c.follow_id, f.name, f.report IS NOT NULL AS reported FROM channels c JOIN follows f ON f.id = c.follow_id WHERE c.user_id = ? ORDER BY c.created_at, c.rowid",
+    const missing = await this.db.all<{ channel_id: string; report_id: string }>(
+      "SELECT c.id AS channel_id, r.id AS report_id FROM reports r JOIN channels c ON c.follow_id = r.follow_id WHERE c.user_id = ? AND r.final = 1 AND r.id NOT IN (SELECT report_id FROM publications)",
       [userId],
     );
-    const reports = (await this.reports.list(userId)).filter((r) => r.final);
-    const published = await this.publicationRows(userId);
-    const out: Channel[] = [];
-    for (const c of rows) {
-      const publications: ChannelPublication[] = [];
-      for (const report of reports.filter((r) => r.followId === c.follow_id)) {
-        let p = published.get(report.id);
-        if (!p) {
-          p = { id: this.newId(), report_id: report.id, visibility: "private" };
-          // another request may have added it in between: its id is the one that stays
-          await this.db.run("INSERT OR IGNORE INTO publications (id, channel_id, report_id) VALUES (?, ?, ?)", [p.id, c.id, report.id]);
-          p = (await this.publicationRows(userId)).get(report.id) ?? p;
-        }
-        publications.push({ id: p.id, visibility: p.visibility, report });
-      }
-      if (c.reported || publications.length) out.push({ id: c.id, name: c.name, publications });
-    }
-    return out;
+    for (const m of missing) await this.db.run("INSERT OR IGNORE INTO publications (id, channel_id, report_id) VALUES (?, ?, ?)", [this.newId(), m.channel_id, m.report_id]);
   }
 
-  private async publicationRows(userId: string): Promise<Map<string, { id: string; report_id: string; visibility: "private" | "link" }>> {
-    const rows = await this.db.all<{ id: string; report_id: string; visibility: "private" | "link" }>(
-      "SELECT p.id, p.report_id, p.visibility FROM publications p JOIN channels c ON c.id = p.channel_id WHERE c.user_id = ?",
+  /** The user's channels, as the last refresh left them. */
+  async channels(userId: string): Promise<Channel[]> {
+    const rows = await this.db.all<{ id: string; name: string; reported: number }>(
+      "SELECT c.id, f.name, f.report IS NOT NULL AS reported FROM channels c JOIN follows f ON f.id = c.follow_id WHERE c.user_id = ? ORDER BY c.created_at, c.rowid",
       [userId],
     );
-    return new Map(rows.map((r) => [r.report_id, r]));
+    const published = await this.db.all<{ id: string; channel_id: string; report_id: string; visibility: "private" | "link" }>(
+      "SELECT p.id, p.channel_id, p.report_id, p.visibility FROM publications p JOIN channels c ON c.id = p.channel_id WHERE c.user_id = ?",
+      [userId],
+    );
+    const byReport = new Map(published.map((p) => [p.report_id, p]));
+    const reports = (await this.reports.list(userId)).flatMap((report) => {
+      const p = byReport.get(report.id);
+      return p ? [{ channelId: p.channel_id, id: p.id, visibility: p.visibility, report }] : [];
+    });
+    return rows
+      .map((c) => ({ id: c.id, name: c.name, reported: c.reported, publications: reports.filter((p) => p.channelId === c.id).map(({ id, visibility, report }) => ({ id, visibility, report })) }))
+      .filter((c) => c.reported || c.publications.length)
+      .map(({ id, name, publications }) => ({ id, name, publications }));
   }
 
   /** Shares a publication with those who hold its channel's link, or takes it back; false when it is not the user's. */

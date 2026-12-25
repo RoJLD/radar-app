@@ -46,6 +46,14 @@ export function isApiPath(path: string, prefixes: readonly string[] = API_PREFIX
   return prefixes.some((p) => path.startsWith(p));
 }
 
+/** One year, this host name alone (its subdomains are not the app's to answer for). */
+export const HSTS = "max-age=31536000";
+
+/** Tells the browser to come back by HTTPS only. For an answer that left by HTTPS: a browser ignores it on http. */
+export function setHsts(headers: Headers): void {
+  headers.set("Strict-Transport-Security", HSTS);
+}
+
 /** Sets the guards on a response's headers: nosniff and no referrer everywhere, the CSP outside the API. */
 export function setSecurityHeaders(headers: Headers, path: string, options: HeaderOptions = {}): void {
   headers.set("X-Content-Type-Options", "nosniff");

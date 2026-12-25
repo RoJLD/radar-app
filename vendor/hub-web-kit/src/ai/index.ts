@@ -4,3 +4,6 @@ export * from "./contract.ts";
 export * from "./cap.ts";
 export * from "./runner.ts";
 export * from "./handler.ts";
+export * from "./providers.ts";
+export { memoryVault, settingIn, type AiVault } from "./setting.ts";
+export * from "./choice.ts";

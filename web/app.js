@@ -53,10 +53,10 @@ function failed(e) {
 function renderScope() {
   const follows = visibleFollows();
   const u = unseen(S.items, follows);
-  let g = '<circle cx="84" cy="84" r="80" fill="#0a1a44" stroke="#2c4a8f"/>';
-  [60, 40, 20].forEach((r) => (g += `<circle cx="84" cy="84" r="${r}" fill="none" stroke="#2c4a8f"/>`));
-  g += '<path d="M84 4V164M4 84H164" stroke="#2c4a8f"/>';
-  g += '<g class="sweep"><path d="M84 84L84 4A80 80 0 0 1 140.6 27.4Z" fill="#4d8bff" opacity=".28"/><path d="M84 84L84 4" stroke="#7fb0ff" stroke-width="1.5"/></g>';
+  let g = '<circle cx="84" cy="84" r="80" class="disc"/>';
+  [60, 40, 20].forEach((r) => (g += `<circle cx="84" cy="84" r="${r}" class="ring"/>`));
+  g += '<path d="M84 4V164M4 84H164" class="ring"/>';
+  g += '<g class="sweep"><path d="M84 84L84 4A80 80 0 0 1 140.6 27.4Z" class="beam"/><path d="M84 84L84 4" class="edge"/></g>';
   for (const b of blips(S.items, follows)) g += `<circle class="blip" style="animation-delay:${b.delay}s" cx="${b.x}" cy="${b.y}" r="5" fill="${b.color}"/>`;
   $('scope').innerHTML = g;
   $('count').textContent = u.length;
@@ -270,11 +270,11 @@ function renderRanked() {
   const lock = rewardLock(S.settings, S.reward, unlocked);
   if (lock.locked) {
     const waiting = `${unseen(S.items, follows).length} nouveautés t’attendent`;
-    const note = lock.note ? `<div class="tag" style="color:#b9c6e6">${esc(lock.note)}</div>` : '';
+    const note = lock.note ? `<div class="tag">${esc(lock.note)}</div>` : '';
     $('feed').innerHTML =
       lock.mode === 'focus'
-        ? `<div class="lock"><b>Mode récompense actif</b><div class="tag" style="color:#b9c6e6">${waiting} : termine une session dans App Focus.</div>${note}<div class="row"><button class="btn" id="skip">Débloquer</button></div></div>`
-        : `<div class="lock"><b>Mode récompense actif</b><div class="tag" style="color:#b9c6e6">${waiting} après ta session.</div>${note}<div class="timer" id="clock">${fmtClock(left)}</div><div class="row"><button class="btn primary" id="go">${timer ? 'Pause' : 'Lancer le Pomodoro'}</button><button class="btn" id="skip">Débloquer</button></div></div>`;
+        ? `<div class="lock"><b>Mode récompense actif</b><div class="tag">${waiting} : termine une session dans App Focus.</div>${note}<div class="row"><button class="btn" id="skip">Débloquer</button></div></div>`
+        : `<div class="lock"><b>Mode récompense actif</b><div class="tag">${waiting} après ta session.</div>${note}<div class="timer" id="clock">${fmtClock(left)}</div><div class="row"><button class="btn primary" id="go">${timer ? 'Pause' : 'Lancer le Pomodoro'}</button><button class="btn" id="skip">Débloquer</button></div></div>`;
     return;
   }
   const gift = rewardCard(follows);
@@ -315,7 +315,7 @@ function rewardCard(follows) {
   if (!f) return '';
   pickId = f.id;
   const more = watchlist(follows).length > 1 ? '<button class="btn" id="pick-next">Autre</button>' : '';
-  return `<div class="lock gift"><b>Ta récompense : ${esc(f.name)}</b><div class="tag" style="color:#b9c6e6">${esc(f.kind || CATS[f.category].n)} · de ta liste « À voir »</div><div class="row">${openLink(f)}<button class="btn primary" data-start="${esc(f.id)}">Commencer</button>${more}</div></div>`;
+  return `<div class="lock gift"><b>Ta récompense : ${esc(f.name)}</b><div class="tag">${esc(f.kind || CATS[f.category].n)} · de ta liste « À voir »</div><div class="row">${openLink(f)}<button class="btn primary" data-start="${esc(f.id)}">Commencer</button>${more}</div></div>`;
 }
 
 const followCard = (f) => {
@@ -500,6 +500,7 @@ setInterval(() => {
   if (S.settings.reward && S.settings.focusBridge && document.visibilityState === 'visible') refreshReward();
 }, 15000);
 
+let safety = null;
 function renderAccount() {
   const me = S.me;
   if (!me) {
@@ -510,15 +511,19 @@ function renderAccount() {
     $('account').innerHTML = `<p><b>Mode local</b> : un seul utilisateur, sur ce PC, sans connexion.</p><button class="btn" id="export">Exporter mes données</button>`;
     return;
   }
-  const keys = (me.passkeys || [])
-    .map((p) => `<li>${esc(p.deviceLabel || 'Passkey')} · créée le ${new Date(p.createdAt).toLocaleDateString('fr-FR')}${p.lastUsedAt ? `, utilisée le ${new Date(p.lastUsedAt).toLocaleDateString('fr-FR')}` : ''}</li>`)
-    .join('');
   $('account').innerHTML =
-    `<p>Connecté : <b>${esc(me.user.displayName)}</b></p><ul>${keys}</ul>` +
+    `<p>Connecté : <b>${esc(me.user.displayName)}</b></p><section id="account-safety" class="opts" hidden></section>` +
     '<button class="btn" id="add-passkey">Ajouter une passkey (cet appareil)</button>' +
     '<button class="btn" id="export">Exporter mes données</button>' +
     '<button class="btn" id="logout">Se déconnecter</button>' +
     '<button class="btn danger" id="delete-account">Supprimer mon compte</button>';
+  // The kit's panel of the passkeys, the devices signed in and the last events: one element, put back at each drawing.
+  const place = $('account-safety');
+  if (safety?.of === me) place.replaceWith(safety.el);
+  else {
+    safety = { of: me, el: place };
+    safety.panel = import('/kit/account.js').then(({ mountAccount, SAYS_PASSKEY }) => mountAccount(place, { text: SAYS_PASSKEY, button: 'btn' })).catch(() => null);
+  }
 }
 
 function renderGithubExport() {
@@ -971,6 +976,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   if (b.dataset.v) {
     view = b.dataset.v;
+    if (view === 'digest') void safety?.panel.then((p) => p?.refresh()); // the devices signed in since the page opened
     document.querySelectorAll('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
     VIEWS.forEach((v) => ($('v-' + v).hidden = v !== view));
     window.scrollTo(0, 0);

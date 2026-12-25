@@ -30,8 +30,11 @@ import { isTier, type AiRunner, type RunnerAnswer } from "./runner.ts";
 export type UsageGuard = () => Promise<true | string>;
 
 export interface AiOptions {
-  /** Who answers; none: the entry says it is off (the page hides the feature or falls back to typing). */
-  runner: AiRunner | null;
+  /**
+   * Who answers; none: the entry says it is off (the page hides the feature or falls back to typing). A function is asked
+   * at each call: the provider the owner chose may change while the app runs (./choice.ts).
+   */
+  runner: AiRunner | null | (() => AiRunner | null);
   /** The per-user daily cap; none: no cap (a single local user). */
   cap?: DailyCap;
   /** The usage guard; none: no guard. */
@@ -74,14 +77,15 @@ const fail = (e: unknown) => {
 const EFFORTS = ["low", "medium", "high"];
 
 export function createAi(options: AiOptions): Ai {
-  const { runner, cap, guard } = options;
+  const { cap, guard } = options;
+  const runnerNow = () => (typeof options.runner === "function" ? options.runner() : options.runner);
   const userOf = options.userOf ?? (() => "local");
   const maxBody = options.maxBodyBytes ?? 25 * 1024 * 1024;
   const now = options.now ?? (() => new Date());
 
-  function checkImages(images: WireImage[]) {
+  function checkImages(runner: AiRunner, images: WireImage[]) {
     if (!images.length) return;
-    const lim = runner?.images;
+    const lim = runner.images;
     if (!lim) throw new AiError("images_unavailable", "this server's runner does not take images");
     if (images.length > lim.maxCount) throw new AiError("image_rejected", `at most ${lim.maxCount} images per call`);
     for (const im of images) {
@@ -90,14 +94,15 @@ export function createAi(options: AiOptions): Ai {
     }
   }
 
-  async function run(input: SampleInput, o: SampleCallOptions, user: string, asJson: boolean): Promise<RunnerAnswer> {
+  async function run(input: SampleInput, o: SampleCallOptions, user: string, asJson: boolean, shape?: Shape): Promise<RunnerAnswer> {
+    const runner = runnerNow();
     if (!runner) throw new AiError("sampling_disabled", "no AI runner on this server (no key, no Claude CLI)");
     const messages = toMessages(input);
     const modelTier = o.modelTier ?? "default";
     if (!isTier(modelTier)) throw new AiError("invalid_request", `modelTier: one of ${MODEL_TIERS.join(", ")}`);
     if (o.effort !== undefined && !EFFORTS.includes(o.effort)) throw new AiError("invalid_request", "effort: low, medium or high");
     const images = o.images ?? [];
-    checkImages(images);
+    checkImages(runner, images);
     if (cap && !(await cap.take(user, utcDay(now())))) throw new AiError("rate_limited", `the daily cap: ${cap.limit} calls a day`, { reason: "daily_cap" });
     if (guard) {
       const g = await guard();
@@ -108,7 +113,7 @@ export function createAi(options: AiOptions): Ai {
       if (last) last.content += JSON_INSTRUCTION;
     }
     return runner.run(
-      { messages, modelTier, images, ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) },
+      { messages, modelTier, images, ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(shape ? { shape } : {}) },
       o.signal,
     );
   }
@@ -124,6 +129,7 @@ export function createAi(options: AiOptions): Ai {
 
   const ai: Ai = {
     limits() {
+      const runner = runnerNow();
       return {
         ok: !!runner,
         runner: runner?.name ?? null,
@@ -135,7 +141,7 @@ export function createAi(options: AiOptions): Ai {
     },
     sample: (input, o, user) => run(input, o, user, false),
     async json(input, o, user) {
-      return readJson(await run(input, o, user, true), o.shape);
+      return readJson(await run(input, o, user, true, o.shape), o.shape);
     },
     async fetch(request) {
       try {
@@ -164,8 +170,9 @@ export function createAi(options: AiOptions): Ai {
         };
         const input = body.input as SampleInput;
         if (body.verb === "json") {
-          const answer = await run(input, o, user, true);
-          const value = readJson(answer, body.shape as Shape | undefined);
+          const shape = body.shape && typeof body.shape === "object" ? (body.shape as Shape) : undefined;
+          const answer = await run(input, o, user, true, shape);
+          const value = readJson(answer, shape);
           return json({ text: answer.text, truncated: false, modelTierApplied: answer.modelTierApplied, value });
         }
         if (body.verb !== undefined && body.verb !== "sample") throw new AiError("invalid_request", "verb: sample or json");

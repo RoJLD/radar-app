@@ -29,6 +29,7 @@
 // to come published for Envies' agenda, hub/radar/etat/agenda (SPEC §5.6): the local user's, or in passkey mode the
 // account RADAR_AGENDA_ACCOUNT names (a user id).
 //   $env:HUB_BUS_URL = 'mqtt://127.0.0.1:1883'; $env:HUB_BUS_PASSWORD_RADAR = …   # as the identity « radar »
+import { privateData } from "@hub/web-kit/alone/private";
 import { DEFAULT_CSP, originFrom } from "@hub/web-kit/server";
 import { buildServer as kitServer, hostAllowed, portFrom as kitPortFrom, startServer } from "@hub/web-kit/server/node";
 import type { SqlDb } from "@hub/web-kit/store";
@@ -66,8 +67,9 @@ import { SharingStore } from "../store/sharing.ts";
 export const LOCAL_USER = "local";
 const REPO = join(import.meta.dirname, "..", "..");
 export const WEB_ROOT = join(REPO, "web");
-const KIT_CLIENT = join(REPO, "vendor", "hub-web-kit", "src", "client");
 export const DEVKIT_ROOT = join(REPO, "devkit");
+/** The kit's client modules (the account's panel, the notifications). */
+export const KIT_ROOT = join(REPO, "vendor", "hub-web-kit", "src", "client");
 
 /** The page's policy: the kit's (its own origin only; inline styles for the radar's SVG and the devkit's panel). */
 export const CSP = DEFAULT_CSP;
@@ -86,17 +88,14 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
 
 /**
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
- * /devkit, the page, and the page again for an unknown path: its router's).
+ * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
 export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
     routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }) }),
     port,
     webRoot,
-    mounts: [
-      { prefix: "/devkit", dir: devkitRoot },
-      { prefix: "/kit", dir: KIT_CLIENT }, // the kit's page modules: push.js
-    ],
+    mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
     csp: CSP,
     spaFallback: true,
   });
@@ -150,6 +149,7 @@ export async function main(): Promise<void> {
   const auth = authFrom(process.env, port);
   const share = shareFrom(process.env, port);
   const dbPath = resolve(process.env.RADAR_DB ?? "data/radar.db");
+  privateData(REPO); // data/ is its owner's alone on a machine other people use too
   mkdirSync(dirname(dbPath), { recursive: true });
 
   const sqlite = openSqlite(dbPath);
