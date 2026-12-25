@@ -157,3 +157,7 @@ dialog#src-dlg::backdrop{background:rgb(0 0 0/.45)}
 .algo .taste b{min-width:28px;text-align:center;font-variant-numeric:tabular-nums}
 .algo .taste .btn{min-height:36px;padding:0 12px}
 #lib-q,.algo-name{flex:1 1 220px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.recipe{margin-top:12px}
+.recipe .src-form{padding:0;background:none}
+.due .dot{background:#f5a623}
+.due .left{font-size:14px;font-weight:600;white-space:nowrap}

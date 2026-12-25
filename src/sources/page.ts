@@ -2,10 +2,12 @@
 // since the last check. One item per check that found a change, its text in the summary, so a follow sorted by
 // relevance only shows the changes that speak of its keywords. The page's furniture (menus, header, footer) is left
 // out, and an area can be picked by a CSS selector. Lines are compared as a set: a page put in another order did not
-// change. Polite, as the venue's page: robots.txt first (once a day), one conditional GET, a 15 s timeout, 2 MB at most.
+// change. The limits it sets (« dépôt avant le 30 juin ») are its releases to come. Polite, as the venue's page: robots.txt first (once a day), one conditional GET, a 15 s timeout, 2 MB at most.
 import { parse, type HTMLElement } from "node-html-parser";
+import { deadlinesIn } from "../core/deadlines.ts";
+import { MAX_UPCOMING } from "../core/ingest.ts";
 import { InputError } from "../core/model.ts";
-import { SourceError, USER_AGENT, httpUrl, readCapped, sha256, type Adapter, type Entry } from "../core/sources.ts";
+import { SourceError, USER_AGENT, httpUrl, readCapped, sha256, type Adapter, type Entry, type Upcoming } from "../core/sources.ts";
 import { mayFetch } from "./robots.ts";
 import { isYouTube } from "./rss.ts";
 import { MAX_PAGE_BYTES, ROBOTS_EVERY_MS } from "./venue.ts";
@@ -108,6 +110,26 @@ export async function changeEntry(url: string, page: string, { added, removed }:
   };
 }
 
+/** A limit's id: its day is read from there, since the instant depends on the server's time zone. */
+export const DEADLINE_ID = /^page:due:(\d{4}-\d{2}-\d{2}):/;
+
+/** The limits the page sets, as releases to come: each lasts until the end of its day. */
+export async function deadlinesOf(url: string, page: string, lines: string[], now: Date): Promise<Upcoming[]> {
+  return Promise.all(
+    deadlinesIn(lines, now).slice(0, MAX_UPCOMING).map(async ({ date, line }) => {
+      const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+      return {
+        externalId: `page:due:${date}:${(await sha256(`${url}\n${line}`)).slice(0, 16)}`,
+        kind: "announcement" as const,
+        title: cut(line, MAX_TITLE),
+        ...(page && { detail: cut(page, 200) }),
+        url,
+        at: new Date(y, m - 1, d, 23, 59).toISOString(),
+      };
+    }),
+  );
+}
+
 export const page: Adapter = {
   id: "page",
   label: "Page sans flux (dire ce qui change)",
@@ -158,6 +180,7 @@ export const page: Adapter = {
       entries: changed ? [await changeEntry(ref, title, diff, now)] : [],
       ...(title && { name: cut(title, 300) }),
       cursor: JSON.stringify(next),
+      upcoming: await deadlinesOf(ref, title, lines, now),
     };
   },
 };

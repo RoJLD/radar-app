@@ -116,6 +116,9 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
     packs: () => call('GET', '/api/packs'),
     addPack: (id) => call('POST', `/api/packs/${encodeURIComponent(id)}`, {}),
+    /** A guided recipe, {recipe, name, precision, pages} -> {follows, added}; the limits read on the watched pages. */
+    addRecipe: (body) => call('POST', '/api/recipes', body),
+    deadlines: () => call('GET', '/api/deadlines'),
     removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
     followLinks: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/links`),
