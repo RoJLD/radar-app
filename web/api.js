@@ -116,6 +116,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
     packs: () => call('GET', '/api/packs'),
     addPack: (id) => call('POST', `/api/packs/${encodeURIComponent(id)}`, {}),
+    /** A link sent to oneself, {url, title}: {item, added}. */
+    addLink: (body) => call('POST', '/api/links', body),
     /** A guided recipe, {recipe, name, precision, pages} -> {follows, added}; the limits read on the watched pages. */
     addRecipe: (body) => call('POST', '/api/recipes', body),
     deadlines: () => call('GET', '/api/deadlines'),

@@ -174,3 +174,4 @@ dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop{background:rgb(0 0 0/.45)}
 .channel{background:var(--card);border-radius:16px;padding:16px 20px;margin-bottom:12px}.channel h4{margin:0 0 4px;font-size:16px}
 #acc-urls{display:grid;gap:10px}#acc-urls .row input{min-width:0;font-size:14px}#acc-urls .field{min-width:0}
 .src-form .field[hidden]{display:none}
+.link-add{margin-bottom:8px}.link-add input{flex:1 1 220px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}

@@ -45,6 +45,10 @@ In the Suivis tab, « Suivre une entreprise, un droit ou une aide » asks for a 
 
 The limits written on watched pages (« dépôt avant le 30 juin 2027 ») appear above the feed, with the line that says them. They are read by rules, in French: check the page before you rely on one.
 
+### Links to read later
+
+Paste one in the Gardés tab, or share it to Radar from a phone where the app is installed (Android; an iPhone does not offer this to web apps). Radar reads the page once for its title, removes the usual trackers from the address, and puts the link in the feed and among what you keep.
+
 ### Your own algorithm
 
 « Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »; Radar does not record clicks or reading time. Each item says why it is where it is.

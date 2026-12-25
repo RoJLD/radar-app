@@ -19,6 +19,7 @@ import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
 import { GithubError, githubConfigFrom, publicConfig, runExport, type GithubConfig } from "../export/github.ts";
 import { createApp, type Auth } from "./app.ts";
+import { linkRoutes } from "./links.ts";
 import { recipeRoutes } from "./recipes.ts";
 import { DEFAULT_ALGORITHM } from "../core/ranking.ts";
 import { SharingStore } from "../store/sharing.ts";
@@ -257,6 +258,9 @@ export function createRadar({ db, auth, store = new Store(db), accounts = accoun
 
   // --- the guided recipes and the dates not to miss (api/recipes.ts) ---
   app.route("/", recipeRoutes({ signedIn, store, sources, adapters }));
+
+  // --- the links the user sends themselves (api/links.ts) ---
+  app.route("/", linkRoutes({ signedIn, store, fetch: fetchFn }));
 
   // --- what Radar proposes to follow (core/suggest.ts) ---
   app.get("/api/suggestions", async (c) => c.json(await suggestions.list(await signedIn(c))));
