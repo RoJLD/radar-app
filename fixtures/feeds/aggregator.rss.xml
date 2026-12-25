@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An invented aggregator's search for the tests: the publisher after each title, the description repeating both. -->
+<rss version="2.0">
+  <channel>
+    <title>Recherche - Agrégateur</title>
+    <item>
+      <title>Manager par l'écoute - Le Journal - Le Journal</title>
+      <link>https://aggregator.example.org/a/1</link>
+      <guid isPermaLink="false">agg-1</guid>
+      <pubDate>Mon, 30 Nov 2026 08:00:00 GMT</pubDate>
+      <description>&lt;a href="https://aggregator.example.org/a/1"&gt;Manager par l'écoute&lt;/a&gt; Le Journal</description>
+      <source url="https://journal.example.org">Le Journal</source>
+    </item>
+    <item>
+      <title>Conflit en équipe - Le Journal</title>
+      <link>https://aggregator.example.org/a/2</link>
+      <guid isPermaLink="false">agg-2</guid>
+      <pubDate>Fri, 04 Dec 2026 08:00:00 GMT</pubDate>
+      <source url="https://journal.example.org">Le Journal</source>
+    </item>
+  </channel>
+</rss>

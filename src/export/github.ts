@@ -110,6 +110,8 @@ export function exportFiles({ follows, items }: ExportInput): ExportFiles {
     status: f.status,
     progress: f.progress,
     link: f.link,
+    ...(f.relevance && { relevance: f.relevance }), // optional in the format: absent, the follow keeps everything
+    ...(f.report && { report: f.report }),
     createdAt: f.createdAt,
     sources: [...f.sources]
       .sort((a, b) => a.source.localeCompare(b.source) || a.ref.localeCompare(b.ref))
@@ -126,6 +128,10 @@ export function exportFiles({ follows, items }: ExportInput): ExportFiles {
     url: i.url,
     publishedAt: i.publishedAt,
     createdAt: i.createdAt,
+    // optional in the format: what the user said of it, and when they kept it
+    ...(i.feedback && { feedback: i.feedback }),
+    ...(i.savedAt && { savedAt: i.savedAt }),
+    ...(i.audioUrl && { audioUrl: i.audioUrl }),
   }));
   const counts: ExportCounts = {
     follows: follows.length,

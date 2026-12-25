@@ -83,6 +83,68 @@ export function feedView(items, follows, filter) {
   return { groups, seen: list.filter((i) => i.seen), empty: list.length === 0, allSeen: list.length > 0 && !groups.length };
 }
 
+/** An item's small line: its detail, else its follow; then its relevance when its follow sorts by it. */
+export function itemLine(item, follow) {
+  const line = item.detail || `${follow.name} · ${follow.kind || CATS[follow.category].n}`;
+  return Number.isInteger(item.score) ? `${line} · pertinence ${item.score}` : line;
+}
+
+/** The ready-made themes still to add (GET /api/packs): those the user does not follow. */
+export const packsToAdd = (packs, follows) => (packs || []).filter((p) => !follows.some((f) => f.category === 'theme' && f.name === p.name));
+
+/** Keywords typed in one field, separated by commas or lines. */
+export const keywordsOf = (text) => [...new Set(String(text).split(/[,\n]/).map((w) => w.trim()).filter(Boolean))];
+
+/** A follow's sort by relevance as its form shows it, and the body the form gives back (PATCH /api/follows/:id). */
+export function relevanceForm(r) {
+  const list = (l) => (l || []).join(', ');
+  return { topics: list(r && r.topics), context: list(r && r.context), excluded: list(r && r.excluded), minimum: String(r ? r.minimum : 4) };
+}
+export function relevanceBody(v) {
+  return { topics: keywordsOf(v.topics), context: keywordsOf(v.context), excluded: keywordsOf(v.excluded), minimum: Number(v.minimum) };
+}
+
+const EVERY = { weekly: 'chaque semaine', monthly: 'chaque mois' };
+/** The report's choice as the form shows it. */
+export const reportEvery = (f) => (f.report ? f.report.every : 'off');
+
+/** The library: the items kept, newest kept first, those whose title or source has every word asked. */
+export function libraryView(items, follows, query = '') {
+  const flat = (s) => String(s).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const words = flat(query).split(/\s+/).filter(Boolean);
+  const byId = followIndex(follows);
+  return items
+    .filter((i) => i.savedAt && byId.has(i.followId))
+    .filter((i) => {
+      const text = flat(`${i.title} ${i.detail} ${byId.get(i.followId).name}`);
+      return words.every((w) => text.includes(w));
+    })
+    .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+}
+
+/** A report in the list: its follow, its period, how much it holds. */
+export function reportLine(r) {
+  const o = { timeZone: 'Europe/Paris' };
+  const when =
+    r.every === 'monthly'
+      ? new Date(r.start).toLocaleDateString('fr-FR', { ...o, month: 'long', year: 'numeric' })
+      : `semaine du ${new Date(r.start).toLocaleDateString('fr-FR', { ...o, day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const n = r.content.found;
+  const mail = r.mail ? (r.mail.sentAt ? ' · envoyé par e-mail' : r.mail.error ? ` · e-mail refusé : ${r.mail.error}` : ' · e-mail à venir') : '';
+  return { title: `${r.content.name} : ${when}`, text: `${n} contenu${n > 1 ? 's' : ''} retenu${n > 1 ? 's' : ''}${r.final ? '' : ' · période en cours'}${mail}` };
+}
+
+/** The e-mail's state in words (GET /api/mail); `can`: a trial may be asked. */
+export function mailView(state) {
+  if (!state) return { text: 'Indisponible hors ligne.', can: false };
+  if (!state.allowed) return { text: 'Les e-mails de ce serveur sont ceux d’un autre compte.', can: false };
+  if (state.missing.length) return { text: `Pas encore configuré : il manque ${state.missing.join(', ')}. Voir le README de Radar.`, can: false };
+  return { text: `Les rapports qui le demandent partent vers ${state.to}, et vers aucune autre adresse.`, can: true };
+}
+
+/** The follows that have reports, with when they come. */
+export const reported = (follows) => following(follows).filter((f) => f.report).map((f) => ({ id: f.id, name: f.name, when: EVERY[f.report.every] }));
+
 /** A follow's line under its name: its progress, or its kind and « alertes actives ». */
 export function followLine(f) {
   if (f.status === 'watchlist') return { text: `À voir · ${f.kind || CATS[f.category].n}`, percent: null, behind: 0 };
@@ -221,7 +283,7 @@ export function sourceLine(src, kinds, now = Date.now()) {
     : src.lastCheckedAt
       ? `Vérifiée ${ago(src.lastCheckedAt, now)}`
       : 'Pas encore vérifiée';
-  return { label: kind ? kind.label : src.source, ref: src.ref, status, failing: Boolean(src.lastError) };
+  return { label: src.name || (kind ? kind.label : src.source), ref: src.ref, status, failing: Boolean(src.lastError) };
 }
 
 /**

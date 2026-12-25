@@ -31,7 +31,7 @@ interface Day {
   d: number;
 }
 
-function wallClock(instant: Date, zone: string): Day & { h: number; min: number; s: number } {
+export function wallClock(instant: Date, zone: string): Day & { h: number; min: number; s: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: zone,
     year: "numeric",

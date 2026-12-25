@@ -1,14 +1,21 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
-import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, githubExportDone, githubExportView, kindsFor, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { CATS, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
-let view = 'fil';
+const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
+// a notification opens /?v=rapports
+const asked = new URLSearchParams(window.location.search).get('v');
+let view = VIEWS.includes(asked) ? asked : 'fil';
+let draft = null; // the algorithm being set: the feed follows it, « Enregistrer » keeps it
+let algoOpen = false;
+let feedLimit = FEED_END;
 let unlocked = false;
 let timer = null;
 let left = 1500;
@@ -58,18 +65,116 @@ function renderScope() {
     .join('');
 }
 
-const itemCard = (n) => {
+/** Under an item: what the user says of it, and why the algorithm put it there (`ranked`, rank()'s entry). */
+const rateLine = (n, ranked) => {
+  const b = (what, label, on) => `<button data-rate="${what}" data-item="${esc(n.id)}" aria-pressed="${on}">${label}</button>`;
+  const why = ranked ? `<details><summary>Pourquoi je vois ça ?</summary><ul>${whyLines(ranked, fol(n.followId)).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : '';
+  return `<div class="rate">${b('useful', 'Utile', n.feedback === 'useful')}${b('not', 'Pas pour moi', n.feedback === 'not')}${b('saved', n.savedAt ? 'Gardé' : 'Garder', Boolean(n.savedAt))}${why}</div>`;
+};
+
+const itemCard = (n, ranked = null) => {
   const f = fol(n.followId);
   const title = n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
-  const detail = n.detail || `${f.name} · ${f.kind || CATS[f.category].n}`;
-  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(detail)}</small></div><div style="display:flex;gap:4px">${openLink(f)}<button class="btn" data-seen="${esc(n.id)}">${n.seen ? 'Revoir' : 'Vu'}</button></div></div>`;
+  const listen = n.audioUrl ? `<a class="btn" href="${esc(n.audioUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Écouter ${esc(n.title)}">Écouter</a>` : '';
+  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(itemLine(n, f))}</small></div><div class="acts">${listen}${openLink(f)}<button class="btn" data-seen="${esc(n.id)}">${n.seen ? 'Revoir' : 'Vu'}</button></div>${rateLine(n, ranked)}</div>`;
 };
 
 /** « Ouvrir »: where the user reads or watches a follow, opened on their click (Radar never reads it). */
 const openLink = (f) =>
   f.link ? `<a class="btn" href="${esc(f.link)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(resumeLabel(f))} : ${esc(f.name)}, là où tu le suis">${esc(resumeLabel(f))}</a>` : '';
 
+const algorithm = () => draft || S.settings.algorithm || DEFAULT_ALGORITHM;
+
+/** « Par urgence » or « Mon algorithme », its profile, and « Régler ». */
+function renderAlgoBar() {
+  const a = algorithm();
+  $('algo-bar').innerHTML =
+    `<button class="chip" data-algo-on="0" aria-pressed="${!a.on}">Par urgence</button><button class="chip" data-algo-on="1" aria-pressed="${a.on}">Mon algorithme</button>` +
+    (a.on
+      ? `<select id="algo-profile" aria-label="Profil">${a.profiles.map((p) => `<option${p.name === activeProfile(a).name ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select><button class="chip" id="algo-open" aria-pressed="${algoOpen}">Régler</button>`
+      : '');
+}
+
+function renderAlgo() {
+  const a = algorithm();
+  $('algo').hidden = !(a.on && algoOpen);
+  if ($('algo').hidden) return;
+  const w = activeProfile(a).weights;
+  const tastes = tastesOf(S.items, visibleFollows(), a.tastes);
+  $('algo').innerHTML =
+    `<h3>Réglages de « ${esc(activeProfile(a).name)} »</h3><p class="tag">Le fil bouge pendant que tu règles. Rien n’est gardé avant « Enregistrer ».</p>` +
+    CRITERIA.map(
+      (c) => `<div class="crit"><label for="w-${c.key}">${c.label}</label><input type="range" id="w-${c.key}" data-weight="${c.key}" min="${c.min}" max="${c.max}" step="1" value="${w[c.key]}" aria-describedby="h-${c.key}"><output for="w-${c.key}">${w[c.key]}</output><small id="h-${c.key}">${c.help}</small></div>`,
+    ).join('') +
+    `<div class="row"><button class="btn primary" id="algo-save"${draft ? '' : ' disabled'}>Enregistrer</button><button class="btn" id="algo-cancel"${draft ? '' : ' disabled'}>Annuler</button></div>` +
+    `<form class="row" id="algo-new"><input id="algo-name" class="algo-name" maxlength="40" placeholder="Nom d’un nouveau profil" aria-label="Nom d’un nouveau profil"><button class="btn">Créer</button>${a.profiles.length > 1 ? '<button type="button" class="btn" id="algo-drop">Supprimer ce profil</button>' : ''}</form>` +
+    '<h3>Ce que Radar a appris de toi</h3><p class="tag">Seulement tes « Utile » et « Pas pour moi ». Corrige une valeur, elle ne bougera plus toute seule.</p>' +
+    (tastes.length
+      ? tastes
+          .map((t) => {
+            const from = t.fixed ? 'fixé par toi' : `${t.useful} utile${t.useful > 1 ? 's' : ''}, ${t.not} pas pour moi`;
+            const k = esc(t.key);
+            return `<div class="taste"><span>${esc(t.label)}<small>${t.about} · ${from}</small></span>${t.fixed ? `<button class="btn" data-taste="${k}" data-to="">Laisser apprendre</button>` : ''}<button class="btn" data-taste="${k}" data-to="${t.value - 1}" aria-label="Aimer moins ${esc(t.label)}">−</button><b>${t.value > 0 ? '+' : ''}${t.value}</b><button class="btn" data-taste="${k}" data-to="${t.value + 1}" aria-label="Aimer plus ${esc(t.label)}">+</button></div>`;
+          })
+          .join('') + '<div class="row"><button class="btn danger" id="algo-forget">Tout oublier</button></div>'
+      : '<p class="tag">Rien pour l’instant.</p>');
+}
+
+/** Changes the algorithm on the page only; `keep` saves it at once (the profile, on or off). */
+async function setAlgorithm(next, keep = false) {
+  draft = next;
+  feedLimit = FEED_END;
+  renderFeed();
+  if (keep) await saveAlgorithm();
+}
+
+async function saveAlgorithm() {
+  if (!draft) return;
+  try {
+    S.settings = await api.patchSettings({ algorithm: draft });
+    draft = null;
+  } catch (err) {
+    failed(err);
+  }
+  renderFeed();
+}
+
+const RATED = { useful: 'Noté utile', not: 'Noté « pas pour moi »', saved: 'Gardé' };
+
+/** « Utile », « Pas pour moi », « Garder »: pressed again, it is taken back. */
+async function rate(b) {
+  const n = S.items.find((x) => x.id === b.dataset.item);
+  if (!n) return;
+  const what = b.dataset.rate;
+  const before = { seen: n.seen, feedback: n.feedback || null, saved: Boolean(n.savedAt) };
+  const patch = what === 'saved' ? { saved: !n.savedAt } : { feedback: n.feedback === what ? null : what };
+  const send = async (p) => {
+    try {
+      Object.assign(n, await api.rate(n.id, p));
+      render();
+      return true;
+    } catch (err) {
+      failed(err);
+      return false;
+    }
+  };
+  if (await send(patch)) toast(patch.saved || patch.feedback ? RATED[what] : 'Retiré', () => send(before));
+}
+
+function renderLibrary() {
+  const q = $('lib-q').value;
+  const list = libraryView(S.items, visibleFollows(), q);
+  $('lib').innerHTML = list.length ? list.map((n) => itemCard(n)).join('') : `<div class="empty">${q ? 'Rien sous ces mots.' : 'Rien de gardé : le bouton « Garder » d’une nouveauté la range ici.'}</div>`;
+}
+
 function renderFeed() {
+  renderAlgoBar();
+  renderAlgo();
+  renderRanked();
+}
+
+/** The feed itself, as the settings or the algorithm being set order it. */
+function renderRanked() {
   const filter = S.settings.filter;
   $('filters').innerHTML = [['all', 'Tout'], ...Object.keys(CATS).map((k) => [k, CATS[k].n])]
     .map(([k, n]) => `<button class="chip" data-f="${k}" aria-pressed="${filter === k}">${n}</button>`)
@@ -95,9 +200,21 @@ function renderFeed() {
         : '<div class="empty">Tu ne suis rien pour l’instant : ajoute un premier élément dans Suivis.</div>');
     return;
   }
+  if (algorithm().on) {
+    const shown = new Set(v.groups.flatMap((g) => g.items.map((i) => i.id)));
+    // ranked whole (the tastes come from the seen ones too), then the filter's
+    const ranked = rank(filter === 'all' ? S.items : S.items.filter((i) => i.seen || shown.has(i.id)), follows, algorithm());
+    const more = ranked.length - feedLimit;
+    $('feed').innerHTML =
+      gift +
+      ranked.slice(0, feedLimit).map((r) => itemCard(r.item, r)).join('') +
+      `<div class="empty">${more > 0 ? `C’est tout pour cette fois.<br><button class="btn" id="feed-more" style="margin-top:10px">Voir la suite (${more})</button>` : ranked.length ? 'C’est la fin du fil.' : 'Tout est vu. Bravo.'}</div>` +
+      (v.seen.length ? `<h3 class="group">Déjà vu</h3>${v.seen.slice(0, FEED_END).map((n) => itemCard(n)).join('')}` : '');
+    return;
+  }
   let h = gift + (v.allSeen ? '<div class="empty">Tout est vu. Bravo.</div>' : '');
-  for (const g of v.groups) h += `<h3 class="group">${g.label}</h3>` + g.items.map(itemCard).join('');
-  if (v.seen.length) h += '<h3 class="group">Déjà vu</h3>' + v.seen.map(itemCard).join('');
+  for (const g of v.groups) h += `<h3 class="group">${g.label}</h3>` + g.items.map((n) => itemCard(n)).join('');
+  if (v.seen.length) h += '<h3 class="group">Déjà vu</h3>' + v.seen.map((n) => itemCard(n)).join('');
   $('feed').innerHTML = h;
 }
 
@@ -125,6 +242,9 @@ const followCard = (f) => {
 
 function renderFollows() {
   const follows = visibleFollows();
+  $('packs').innerHTML = packsToAdd(S.packs, S.follows)
+    .map((p) => `<div class="card pack"><span class="dot" style="background:${CATS.theme.c}"></span><div><b>${esc(p.name)}</b><small>${esc(p.description)}</small></div><button class="btn" data-pack="${esc(p.id)}">Ajouter les ${p.sources} sources</button></div>`)
+    .join('');
   if (!follows.length) {
     $('follows').innerHTML = '<div class="empty">Tu ne suis rien pour l’instant. Ajoute un premier élément.</div>';
     return;
@@ -143,15 +263,133 @@ function renderDigest() {
   $('dg-all').hidden = !stored || !stored.list.length;
   if (stored) {
     $('dg-list-h').textContent = stored.listTitle;
-    $('dg-list').innerHTML = stored.list.map(itemCard).join('');
+    $('dg-list').innerHTML = stored.list.map((n) => itemCard(n)).join('');
   }
   $('dg-freq').value = S.settings.digestFrequency || 'weekly';
   $('dg-big').textContent = d.title;
   $('dg-sub').textContent = d.sub;
   $('dg-prio').innerHTML = PRIO_ORDER.map((p) => `<div><strong>${d.counts[p]}</strong><span class="tag">${PRIO[p]}</span></div>`).join('');
-  $('dg-top').innerHTML = d.top.length ? d.top.map(itemCard).join('') : '<div class="empty">Rien d’urgent : profite.</div>';
+  $('dg-top').innerHTML = d.top.length ? d.top.map((n) => itemCard(n)).join('') : '<div class="empty">Rien d’urgent : profite.</div>';
   $('reward').checked = S.settings.reward;
   $('focus-bridge').checked = Boolean(S.settings.focusBridge);
+}
+
+function renderDiscover() {
+  $('discover-on').checked = Boolean(S.settings.discover);
+  const list = rankSuggestions(S.suggestions || [], S.items, visibleFollows(), algorithm());
+  $('discover').innerHTML = list.length
+    ? list
+        .map(({ suggestion: s, lines }) => {
+          const title = s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title);
+          const b = (action, label, cls = 'btn') => `<button class="${cls}" data-suggest="${esc(s.id)}" data-action="${action}">${label}</button>`;
+          return `<div class="card"><span class="dot" style="background:${CATS[s.kind === 'work' ? 'oeuvre' : 'theme'].c}"></span><div><b>${title}</b><small>${esc(s.detail)}</small><ul class="why">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div><div class="acts">${b('follow', 'Suivre')}${s.kind === 'work' ? b('watchlist', 'À voir') : ''}${b('dismiss', 'Non merci')}</div></div>`;
+        })
+        .join('')
+    : `<div class="empty">${S.settings.discover ? 'Rien à proposer pour l’instant. Radar cherche chaque semaine pour les animes, chaque mois pour les podcasts.' : 'Les propositions sont coupées.'}</div>`;
+}
+
+const ANSWERED = { follow: 'Suivi : le radar le surveille', watchlist: 'Ajouté à ta liste « À voir »', dismiss: 'Ne sera plus proposé' };
+
+async function answerSuggestion(id, action) {
+  try {
+    await api.answerSuggestion(id, action);
+    [S.suggestions, S.follows] = await Promise.all([api.suggestions(), api.follows()]);
+    render();
+    if (action !== 'restore') toast(ANSWERED[action], action === 'dismiss' ? () => answerSuggestion(id, 'restore') : undefined);
+  } catch (err) {
+    failed(err);
+  }
+}
+
+function renderReports() {
+  const mail = mailView(S.offline ? null : S.mail);
+  $('mail-state').textContent = mail.text;
+  $('mail-test').hidden = !mail.can;
+  const with_ = reported(visibleFollows());
+  $('rp-follows').innerHTML = with_.length
+    ? with_.map((f) => `<div class="card"><span class="dot" style="background:${CATS.theme.c}"></span><div><b>${esc(f.name)}</b><small>Un rapport ${f.when}</small></div><button class="btn" data-report-now="${esc(f.id)}">Voir où on en est</button></div>`).join('')
+    : '<div class="empty">Aucun rapport demandé : choisis « Chaque semaine » ou « Chaque mois » dans les Sources d’un suivi.</div>';
+  $('rp-list').innerHTML = (S.reports || [])
+    .map((r) => {
+      const l = reportLine(r);
+      return `<div class="card"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div><button class="btn" data-report="${esc(r.id)}">Lire</button></div>`;
+    })
+    .join('');
+}
+
+/** The notifications on this device: the kit's push helper, loaded from this server (/kit/push.js). */
+async function renderPush() {
+  let text;
+  let on = false;
+  let can = false;
+  try {
+    const push = await import('/kit/push.js');
+    const state = await push.pushState();
+    can = Boolean(state.publicKey) && push.pushSupported() && push.permission() !== 'denied';
+    on = can && Boolean(await push.currentSubscription());
+    text = !state.publicKey
+      ? `Indisponibles : ${state.why || 'ce serveur n’a pas de clés'}`
+      : !push.pushSupported()
+        ? 'Ce navigateur ou cette adresse ne les permet pas : ouvre Radar en https, ou sur ce PC.'
+        : push.permission() === 'denied'
+          ? 'Refusées pour Radar dans ce navigateur : autorise-les dans ses réglages.'
+          : on
+            ? 'Actives sur cet appareil.'
+            : 'Un message quand un rapport est prêt. Il passe par le service du navigateur, chiffré.';
+  } catch {
+    text = 'Indisponibles hors ligne.';
+  }
+  $('push-state').textContent = text;
+  $('push-on').hidden = !can || on;
+  $('push-off').hidden = $('push-test').hidden = !on;
+}
+
+async function pushAction(id) {
+  try {
+    const push = await import('/kit/push.js');
+    if (id === 'push-on') await push.subscribe({ label: deviceLabel() });
+    else if (id === 'push-off') await push.unsubscribe();
+    else {
+      const r = await push.sendTest();
+      toast(r.sent ? 'Notification envoyée' : 'Le service de notification ne l’a pas prise : réessaie plus tard');
+    }
+  } catch (err) {
+    toast(err && err.code === 'refused' ? 'Notifications refusées dans ce navigateur' : 'Les notifications ne marchent pas ici');
+  }
+  await renderPush();
+}
+
+async function copyReport() {
+  try {
+    await navigator.clipboard.writeText(shownReport.text);
+    $('rp-copy').textContent = 'Copié';
+  } catch {
+    $('rp-copy').textContent = 'Copie refusée par le navigateur';
+  }
+}
+
+let shownReport = null;
+
+/** A report shown in its own frame: the page the server makes, which prints and downloads as it is. */
+function openReport(r) {
+  shownReport = r;
+  $('rp-copy').textContent = 'Copier pour Teams';
+  $('rp-title').textContent = reportLine(r).title;
+  $('rp-frame').src = api.reportPage(r.id);
+  $('rp-download').href = api.reportPage(r.id, true);
+  $('rp-dlg').showModal();
+}
+
+/** « Voir où on en est »: the report of the period under way, built now. */
+async function reportNow(followId) {
+  try {
+    const r = await api.buildReport(followId);
+    S.reports = [r, ...(S.reports || []).filter((x) => x.id !== r.id)];
+    renderReports();
+    openReport(r);
+  } catch (err) {
+    failed(err);
+  }
 }
 
 /** The reward state from the server (GET /api/reward); null when it does not answer (the page's timer then). */
@@ -206,6 +444,9 @@ function render() {
   renderFeed();
   renderFollows();
   renderDigest();
+  renderDiscover();
+  renderReports();
+  renderLibrary();
   renderAccount();
   renderGithubExport();
   banner(S.offline ? `Hors ligne : dernière copie du ${new Date(S.savedAt).toLocaleString('fr-FR')}.` : '');
@@ -214,7 +455,7 @@ function render() {
 /** Signed out: the sign-in screen only. */
 function showSignin(note = '') {
   document.querySelector('.tabs').hidden = true;
-  ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = true));
+  VIEWS.forEach((v) => ($('v-' + v).hidden = true));
   $('v-signin').hidden = false;
   const ok = passkeysAvailable();
   $('signin').disabled = !ok;
@@ -225,9 +466,10 @@ function showSignin(note = '') {
 }
 
 function showApp() {
+  document.querySelectorAll('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.v === view)));
   document.querySelector('.tabs').hidden = false;
   $('v-signin').hidden = true;
-  ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = v !== view));
+  VIEWS.forEach((v) => ($('v-' + v).hidden = v !== view));
 }
 
 // --- data ---
@@ -258,6 +500,32 @@ async function load() {
   } catch {
     S.github = null; // offline, or an older server
   }
+  try {
+    S.packs = await api.packs();
+  } catch {
+    S.packs = null; // offline, or an older server
+  }
+  try {
+    S.reports = await api.reports();
+  } catch {
+    S.reports = null; // offline, or an older server
+  }
+  try {
+    S.mail = await api.mail();
+  } catch {
+    S.mail = null; // offline, or an older server
+  }
+  try {
+    S.ai = await api.ai();
+  } catch {
+    S.ai = null; // offline, or an older server
+  }
+  try {
+    S.suggestions = await api.suggestions();
+  } catch {
+    S.suggestions = null; // offline, or an older server
+  }
+  renderPush();
   render();
 }
 
@@ -320,7 +588,8 @@ function deleteFollow(f) {
   }, 4000);
   pendingDeletes.set(f.id, t);
   render();
-  toast(`${f.name} n’est plus suivi`, () => {
+  const kept = S.items.filter((i) => i.followId === f.id && i.savedAt).length;
+  toast(kept ? `${f.name} n’est plus suivi, et ses ${kept} contenus gardés s’en vont` : `${f.name} n’est plus suivi`, () => {
     clearTimeout(pendingDeletes.get(f.id));
     pendingDeletes.delete(f.id);
     render();
@@ -348,6 +617,10 @@ async function openSource(f) {
   $('src-list').innerHTML = '<div class="tag">Chargement…</div>';
   $('src-link').value = f.link || '';
   $('src-link-ok').textContent = '';
+  $('rel-box').hidden = f.category !== 'theme' && !f.relevance;
+  $('rel-box').open = false;
+  showRelevance();
+  showReportForm();
   $('src-offers-box').hidden = true;
   $('src-offers').innerHTML = '';
   $('src-at').value = f.progress ? String(f.progress.done) : '';
@@ -369,6 +642,42 @@ async function saveProgress() {
     render();
   } catch (err) {
     srcError(err);
+  }
+}
+
+const REL = ['topics', 'context', 'excluded', 'minimum'];
+
+function showRelevance(done = '') {
+  const values = relevanceForm(srcFollow.relevance);
+  for (const k of REL) $(`rel-${k}`).value = values[k];
+  $('rel-state').textContent = srcFollow.relevance ? 'actif' : 'désactivé';
+  $('rel-off').hidden = !srcFollow.relevance;
+  $('rel-ok').textContent = done;
+}
+
+/** « Tri par pertinence »: the follow's keywords saved, or the sort turned off (null); its sources are read again. */
+async function saveRelevance(relevance) {
+  srcError(null);
+  try {
+    Object.assign(srcFollow, await api.patchFollow(srcFollow.id, { relevance }));
+    showRelevance(relevance ? 'Enregistré : appliqué au prochain passage du radar' : 'Tri désactivé : tout sera gardé');
+    await loadSources();
+  } catch (err) {
+    srcError(err);
+  }
+}
+
+/** « Ajouter les N sources »: a ready-made theme, its sources and its sort by relevance in one go. */
+async function addPack(b) {
+  b.disabled = true;
+  try {
+    const { follow, added } = await api.addPack(b.dataset.pack);
+    S.follows = [follow, ...S.follows.filter((f) => f.id !== follow.id)];
+    render();
+    toast(`${follow.name} : ${added} sources ajoutées, lues au prochain passage du radar`);
+  } catch (err) {
+    b.disabled = false;
+    failed(err);
   }
 }
 
@@ -516,6 +825,31 @@ async function searchSource() {
 }
 
 $('src-kind').addEventListener('change', pickKind);
+const REPORT_FORM = ['rp-every', 'rp-notify', 'rp-email', 'rp-summary'];
+
+function showReportForm() {
+  const r = srcFollow.report;
+  $('rp-every').value = reportEvery(srcFollow);
+  $('rp-ways').hidden = !r;
+  $('rp-notify').checked = Boolean(r && r.notify);
+  $('rp-email').checked = Boolean(r && r.email);
+  $('rp-summary').checked = Boolean(r && r.summary);
+  $('rp-ai').hidden = !(S.ai && S.ai.available) && !(r && r.summary);
+}
+
+REPORT_FORM.forEach((id) =>
+  $(id).addEventListener('change', async () => {
+    const every = $('rp-every').value;
+    srcError(null);
+    try {
+      Object.assign(srcFollow, await api.patchFollow(srcFollow.id, { report: every === 'off' ? null : { every, notify: $('rp-notify').checked, email: $('rp-email').checked, summary: $('rp-summary').checked } }));
+      render();
+    } catch (err) {
+      srcError(err);
+    }
+    showReportForm();
+  }),
+);
 $('src-q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
@@ -549,11 +883,38 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.v) {
     view = b.dataset.v;
     document.querySelectorAll('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-    ['fil', 'suivis', 'digest'].forEach((v) => ($('v-' + v).hidden = v !== view));
+    VIEWS.forEach((v) => ($('v-' + v).hidden = v !== view));
     window.scrollTo(0, 0);
     return;
   }
+  if (b.dataset.suggest) return answerSuggestion(b.dataset.suggest, b.dataset.action);
+  if (b.dataset.rate) return rate(b);
+  if (b.dataset.algoOn) return setAlgorithm({ ...algorithm(), on: b.dataset.algoOn === '1' }, true);
+  if (b.id === 'algo-open') {
+    algoOpen = !algoOpen;
+    return renderFeed();
+  }
+  if (b.id === 'algo-save') return saveAlgorithm();
+  if (b.id === 'algo-cancel') return setAlgorithm(null);
+  if (b.id === 'algo-drop') return setAlgorithm(withoutProfile(algorithm()));
+  if (b.dataset.taste) return setAlgorithm(withTaste(algorithm(), b.dataset.taste, b.dataset.to === '' ? null : Number(b.dataset.to)));
+  if (b.id === 'algo-forget') {
+    if (!window.confirm('Oublier tous tes « Utile » et « Pas pour moi », et les goûts que tu as fixés ?')) return;
+    try {
+      await api.forgetFeedback();
+      for (const i of S.items) i.feedback = null;
+      await setAlgorithm({ ...algorithm(), tastes: {} }, true);
+    } catch (err) {
+      failed(err);
+    }
+    return;
+  }
+  if (b.id === 'feed-more') {
+    feedLimit += FEED_END;
+    return renderFeed();
+  }
   if (b.dataset.f) {
+    feedLimit = FEED_END;
     S.settings.filter = b.dataset.f;
     render();
     api.patchSettings({ filter: b.dataset.f }).catch(() => {}); // a filter not saved offline is no loss
@@ -596,8 +957,31 @@ document.addEventListener('click', async (e) => {
     $('src-hits').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     return;
   }
+  if (b.dataset.report) {
+    const r = (S.reports || []).find((x) => x.id === b.dataset.report);
+    if (r) openReport(r);
+    return;
+  }
+  if (b.dataset.reportNow) return reportNow(b.dataset.reportNow);
+  if (b.id === 'rp-copy') return copyReport();
+  if (b.id.startsWith('push-')) return pushAction(b.id);
+  if (b.id === 'mail-test') {
+    b.disabled = true;
+    try {
+      toast(`Essai envoyé à ${(await api.testMail()).to}`);
+    } catch (err) {
+      failed(err);
+    }
+    b.disabled = false;
+    return;
+  }
+  if (b.id === 'rp-close') return $('rp-dlg').close();
+  if (b.id === 'rp-print') return $('rp-frame').contentWindow.print();
   if (b.id === 'src-find') return searchSource();
   if (b.id === 'src-link-save') return saveLink();
+  if (b.dataset.pack) return addPack(b);
+  if (b.id === 'rel-save') return saveRelevance(relevanceBody(Object.fromEntries(REL.map((k) => [k, $(`rel-${k}`).value]))));
+  if (b.id === 'rel-off') return saveRelevance(null);
   if (b.id === 'src-offers-find') return findOffers();
   if (b.dataset.offer) {
     $('src-link').value = b.dataset.offer;
@@ -700,6 +1084,28 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// a slider moves the feed at once; the panel itself stays, so the slider keeps the pointer
+document.addEventListener('input', (e) => {
+  const key = e.target.dataset && e.target.dataset.weight;
+  if (key) {
+    draft = withWeight(algorithm(), key, Number(e.target.value));
+    e.target.parentElement.querySelector('output').textContent = e.target.value;
+    $('algo-save').disabled = $('algo-cancel').disabled = false;
+    renderRanked();
+  }
+  if (e.target.id === 'lib-q') renderLibrary();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'algo-profile') setAlgorithm({ ...algorithm(), active: e.target.value }, !draft);
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'algo-new') return;
+  e.preventDefault();
+  const next = withProfile(algorithm(), $('algo-name').value);
+  if (next !== algorithm()) setAlgorithm(next);
+  else toast('Donne un nom qui n’existe pas encore');
+});
+
 $('signup').addEventListener('submit', (e) => {
   e.preventDefault();
   const displayName = $('signup-name').value.trim();
@@ -749,6 +1155,18 @@ $('focus-bridge').addEventListener('change', async (e) => {
     toast(!focusBridge ? 'Le minuteur de la page débloque le fil' : lock.mode === 'focus' ? 'App Focus débloque le fil' : 'App Focus indisponible ici : le minuteur de la page reste');
   } catch (err) {
     e.target.checked = !focusBridge;
+    failed(err);
+  }
+});
+
+$('discover-on').addEventListener('change', async (e) => {
+  const discover = e.target.checked;
+  try {
+    S.settings = await api.patchSettings({ discover });
+    renderDiscover();
+    toast(discover ? 'Radar cherche : reviens dans une minute' : 'Propositions coupées');
+  } catch (err) {
+    e.target.checked = !discover;
     failed(err);
   }
 });

@@ -69,11 +69,11 @@ describe("the RSS and Atom adapter", () => {
     expect(second).toEqual({ entries: [], cursor: first.cursor });
   });
 
-  it("fails on an HTTP error and on a feed over 2 MB", async () => {
+  it("fails on an HTTP error and on a feed over 8 MB", async () => {
     const ctx = { ref: "https://x.example/f", settings: { kind: "article" }, cursor: null, now: new Date() };
     await expect(rss.fetch({ ...ctx, fetch: (async () => new Response("", { status: 503 })) as typeof fetch })).rejects.toThrow(/HTTP 503/);
     const big = "x".repeat(MAX_BYTES + 1);
-    await expect(rss.fetch({ ...ctx, fetch: (async () => new Response(big)) as typeof fetch })).rejects.toThrow(/2 MB/);
+    await expect(rss.fetch({ ...ctx, fetch: (async () => new Response(big)) as typeof fetch })).rejects.toThrow(/8 MB/);
   });
 });
 

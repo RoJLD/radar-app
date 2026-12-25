@@ -5,11 +5,13 @@ import {
   CATEGORIES,
   InputError,
   parseFollowPatch,
+  parseItemPatch,
   parseNewFollow,
   parseSettingsPatch,
   type Category,
 } from "../core/model.ts";
 import type { BridgeStatus } from "../core/reward.ts";
+import { xlsx } from "../core/xlsx.ts";
 import type { Store } from "../store/store.ts";
 
 /** Resolves the caller's user id, or null when nobody is signed in. */
@@ -82,11 +84,28 @@ export function createApp({ store, auth, bridge }: AppDeps): Hono<Env> {
   });
 
   app.patch("/api/items/:id", async (c) => {
-    const body = await jsonBody(c);
-    const seen = (body as { seen?: unknown })?.seen;
-    if (typeof seen !== "boolean") throw new InputError("seen", "seen must be a boolean");
-    const item = await store.setSeen(c.get("userId"), c.req.param("id"), seen);
+    const item = await store.updateItem(c.get("userId"), c.req.param("id"), parseItemPatch(await jsonBody(c)));
     return item ? c.json(item) : c.json({ error: "no such item" }, 404);
+  });
+
+  // Every « utile » and « pas pour moi » forgotten.
+  app.delete("/api/feedback", async (c) => {
+    await store.forgetFeedback(c.get("userId"));
+    return c.body(null, 204);
+  });
+
+  // The library, the items kept, as an Excel workbook.
+  app.get("/api/library.xlsx", async (c) => {
+    const rows = await store.library(c.get("userId"));
+    const date = (iso: string | null) => (iso ? new Date(iso) : null);
+    const file = xlsx(
+      "À garder",
+      [{ title: "Titre", width: 70 }, { title: "Source", width: 34 }, { title: "Suivi", width: 24 }, { title: "Publié le", width: 12 }, { title: "Gardé le", width: 12 }, { title: "Pertinence", width: 11 }, { title: "Lien", width: 50 }, { title: "Écouter", width: 50 }, { title: "Résumé", width: 80 }],
+      rows.map((i) => [i.title, i.detail, i.follow, date(i.publishedAt), date(i.savedAt), i.score, i.url, i.audioUrl, i.summary]),
+    );
+    c.header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    c.header("Content-Disposition", 'attachment; filename="radar-a-garder.xlsx"');
+    return c.body(file);
   });
 
   // --- the digest (SPEC §7) ---

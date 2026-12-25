@@ -45,7 +45,12 @@ h2{font-size:22px;line-height:1.2;margin:24px 0 10px}
 .card b{display:block;font-weight:600}
 .card small{display:block;color:var(--mute);font-size:14px}
 .card a{color:inherit}
+.card ul.why{margin:6px 0 0;padding-left:18px;font-size:14px;color:var(--mute)}
 .card.seen{opacity:.5}
+#lib .card.seen{opacity:1}
+.card .acts{display:flex;gap:4px}
+.pack{margin:12px 0 0}
+@media(max-width:560px){.card .acts:has(>:nth-child(2)),.pack .btn{grid-column:2/-1}.pack .btn{justify-self:start}}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;white-space:nowrap}
 a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -86,6 +91,18 @@ form.add input,form.add select{min-height:44px;font-size:16px;border:1px solid v
 form#signup{grid-template-columns:minmax(0,1fr) auto}
 .toast .btn{color:var(--ink)}
 
+/* reports */
+dialog#rp-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(760px,calc(100% - 24px));height:calc(100% - 24px);padding:16px}
+dialog#rp-dlg[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+dialog#rp-dlg::backdrop{background:rgb(0 0 0/.45)}
+#rp-frame{width:100%;height:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+.checks{display:grid;gap:6px;font-size:15px}.checks label{display:flex;align-items:center;gap:8px;min-height:32px}.src-form .checks input{width:20px;height:20px;min-height:0;accent-color:var(--blue)}
+.checks label[hidden]{display:none}
+.rp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rp-head h3{margin:0}
+#rp-dlg .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:560px){.tabs-in{padding:0 4px}.tabs button{font-size:14px;padding:0 2px}}
+
 /* attaching a source to a follow */
 dialog#src-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
 dialog#src-dlg::backdrop{background:rgb(0 0 0/.45)}
@@ -93,6 +110,10 @@ dialog#src-dlg::backdrop{background:rgb(0 0 0/.45)}
 .src-form h3{margin:0}
 .src-form .field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 .src-form input,.src-form select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.src-form textarea{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);resize:vertical}
+.rel{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rel summary{cursor:pointer;font-weight:600}
+.rel>*+*{margin-top:10px}
 .src-form .row{display:flex;gap:8px}
 .src-form .row input{flex:1}
 .src-form .row.end{justify-content:flex-end}
@@ -108,3 +129,31 @@ dialog#src-dlg::backdrop{background:rgb(0 0 0/.45)}
 .hits button[aria-pressed=true]{border-color:var(--blue);outline:2px solid var(--blue)}
 .hits small{display:block;color:var(--mute)}
 .src-error{margin:0;color:var(--red);font-size:14px}
+
+/* what the user says of an item, and why it is here */
+.rate{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:14px}
+.rate button{border:0;background:none;padding:6px 0;color:var(--mute);min-height:32px}
+.rate button:hover{color:var(--ink)}
+.rate button[aria-pressed=true]{color:var(--blue);font-weight:600}
+.rate details{flex-basis:100%;order:9}
+.rate details:not([open]){flex-basis:auto;order:0}
+.rate summary{cursor:pointer;color:var(--mute);padding:6px 0}
+.rate ul{margin:0 0 4px;padding-left:18px;color:var(--mute)}
+
+/* the feed's algorithm */
+.algo-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.algo-bar select{min-height:40px;border:1px solid var(--line);border-radius:20px;background:var(--bg);padding:0 12px;font-size:15px}
+.algo{background:var(--card);border-radius:14px;padding:16px;margin-bottom:16px}
+.algo[hidden]{display:none}
+.algo h3{margin:0 0 4px;font-size:16px}
+.algo .crit{display:grid;grid-template-columns:150px minmax(0,1fr) 32px;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.algo .crit input{width:100%;accent-color:var(--blue);min-height:32px}
+.algo .crit output{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.algo .crit small{grid-column:1/-1;color:var(--mute);font-size:13px}
+.algo .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.algo .taste{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.algo .taste>span{flex:1}
+.algo .taste small{display:block;color:var(--mute);font-size:13px}
+.algo .taste b{min-width:28px;text-align:center;font-variant-numeric:tabular-nums}
+.algo .taste .btn{min-height:36px;padding:0 12px}
+#lib-q,.algo-name{flex:1 1 220px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}

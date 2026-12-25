@@ -33,6 +33,8 @@
   <button role="tab" data-v="fil" aria-selected="true">Fil</button>
   <button role="tab" data-v="suivis" aria-selected="false">Suivis</button>
   <button role="tab" data-v="digest" aria-selected="false">Digest</button>
+  <button role="tab" data-v="rapports" aria-selected="false">Rapports</button>
+  <button role="tab" data-v="gardes" aria-selected="false">Gardés</button>
 </div></nav>
 
 <main class="wrap">
@@ -52,6 +54,8 @@
 
   <section id="v-fil">
     <div class="chips" id="filters"></div>
+    <div id="algo-bar" class="algo-bar"></div>
+    <div id="algo" class="algo" hidden></div>
     <div id="feed"><div class="empty">Chargement…</div></div>
   </section>
 
@@ -63,6 +67,7 @@
       <button class="btn primary">Suivre</button>
       <button class="btn" data-status="watchlist" title="Pas encore commencé : une session terminée te le proposera">À voir</button>
     </form>
+    <div id="packs"></div>
     <div id="follows" style="margin-top:12px"></div>
   </section>
 
@@ -87,7 +92,8 @@
       </select>
     </label>
     <h3 class="group">Découverte</h3>
-    <div class="empty">Les suggestions « dans le même esprit » arrivent en phase 3.</div>
+    <div id="discover"></div>
+    <label class="switch"><span><b>Me proposer des choses à suivre</b><br><span class="tag">D’après tes suivis. Pour chercher, Radar envoie à AniList le numéro d’un anime que tu suis, et à Apple Podcasts deux ou trois mots d’un thème. Rien d’autre, et rien n’est suivi sans toi.</span></span><input type="checkbox" id="discover-on"></label>
     <label class="switch"><span><b>Mode récompense</b><br><span class="tag">Le fil se débloque après une session Pomodoro de 25 min.</span></span><input type="checkbox" id="reward"></label>
     <label class="switch"><span><b>Débloquer avec App Focus</b><br><span class="tag">Une session terminée dans App Focus ouvre le fil pendant 30 min (le bus du hub, sur le PC) ; sans lui, le minuteur de la page.</span></span><input type="checkbox" id="focus-bridge"></label>
     <h3 class="group">Compte</h3>
@@ -95,7 +101,29 @@
     <h3 class="group">Sauvegarde GitHub</h3>
     <div class="account-box" id="github-export"></div>
   </section>
+
+  <section id="v-gardes" hidden>
+    <h2>À garder</h2>
+    <div class="account-box"><input id="lib-q" type="search" placeholder="Chercher dans ce que tu as gardé" aria-label="Chercher"><a class="btn" id="lib-xlsx" href="/api/library.xlsx" download>Exporter vers Excel</a></div>
+    <div id="lib" style="margin-top:12px"></div>
+  </section>
+
+  <section id="v-rapports" hidden>
+    <h2>Tes rapports</h2>
+    <div id="rp-follows"></div>
+    <div id="rp-list" style="margin-top:12px"></div>
+    <h3 class="group">Notifications</h3>
+    <div class="account-box"><p class="tag" id="push-state"></p><button class="btn" id="push-on">Activer sur cet appareil</button><button class="btn" id="push-test" hidden>Essayer</button><button class="btn" id="push-off" hidden>Désactiver</button></div>
+    <h3 class="group">E-mail</h3>
+    <div class="account-box"><p class="tag" id="mail-state"></p><button class="btn" id="mail-test" hidden>Envoyer un essai</button></div>
+  </section>
 </main>
+
+<dialog id="rp-dlg" aria-labelledby="rp-title">
+  <div class="rp-head"><h3 id="rp-title"></h3><button class="x" id="rp-close" aria-label="Fermer le rapport">×</button></div>
+  <iframe id="rp-frame" title="Le rapport"></iframe>
+  <div class="row end"><button class="btn" id="rp-copy">Copier pour Teams</button><a class="btn" id="rp-download" download>Page web</a><button class="btn" id="rp-print">Imprimer ou PDF</button></div>
+</dialog>
 
 <dialog id="src-dlg" aria-labelledby="src-title">
   <form id="src-form" class="src-form">
@@ -109,6 +137,19 @@
     <label class="field"><span>Où tu en es (« Vu » sur un épisode ou un chapitre l'avance aussi)</span>
       <div class="row"><input id="src-at" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="0"><select id="src-unit" aria-label="Compté en"><option>épisodes</option><option>chapitres</option></select><button type="button" class="btn" id="src-at-save">Enregistrer</button></div></label>
     <p class="tag" id="src-link-ok" role="status"></p>
+    <details id="rel-box" class="rel" hidden>
+      <summary>Tri par pertinence : <span id="rel-state"></span></summary>
+      <p class="tag">Des débuts de mots, séparés par des virgules ; les accents ne comptent pas.</p>
+      <label class="field"><span>Mots recherchés (3 points dans le titre, 1 dans le résumé)</span><textarea id="rel-topics" rows="4"></textarea></label>
+      <label class="field"><span>Contexte : au moins un de ces mots doit apparaître (vide : aucun exigé)</span><textarea id="rel-context" rows="2"></textarea></label>
+      <label class="field"><span>Mots qui écartent un titre</span><textarea id="rel-excluded" rows="4"></textarea></label>
+      <label class="field"><span>Note minimale (plus haut : tri plus sévère)</span><input id="rel-minimum" type="number" min="1" max="30" step="1"></label>
+      <div class="row end"><button type="button" class="btn" id="rel-off">Ne plus trier</button><button type="button" class="btn" id="rel-save">Enregistrer le tri</button></div>
+      <p class="tag" id="rel-ok" role="status"></p>
+    </details>
+    <label class="field"><span>Rapport automatique (dans l’onglet « Rapports »)</span>
+      <select id="rp-every"><option value="off">Aucun</option><option value="weekly">Chaque semaine</option><option value="monthly">Chaque mois</option></select></label>
+    <div id="rp-ways" class="checks"><label><input type="checkbox" id="rp-notify"> Me prévenir quand il est prêt</label><label><input type="checkbox" id="rp-email"> L’envoyer par e-mail</label><label id="rp-ai"><input type="checkbox" id="rp-summary"> L’ouvrir par une synthèse écrite par une IA</label></div>
     <div id="src-list" class="src-list" role="list" aria-label="Où ce suivi est surveillé"></div>
     <p class="tag" id="src-add-h">Ajouter une source</p>
     <label class="field"><span>Type de source</span><select id="src-kind"></select></label>

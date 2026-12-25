@@ -12,9 +12,9 @@ export class ApiError extends Error {
 const SNAPSHOT = 'radar:snapshot';
 
 export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage = globalThis.localStorage, base = '', timeoutMs = 5000, now = () => new Date() } = {}) {
-  async function call(method, path, body) {
+  async function call(method, path, body, wait = timeoutMs) {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    const timer = setTimeout(() => ctl.abort(), wait);
     let res;
     try {
       res = await fetch(base + path, {
@@ -103,11 +103,28 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addSource: (followId, body) => call('POST', `/api/follows/${encodeURIComponent(followId)}/sources`, body),
     /** Where a follow is watched: [{id, source, ref, settings, lastCheckedAt, nextDueAt, lastError, errorCount}]. */
     listSources: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/sources`),
+    /** The reports, newest period first; the one of the period under way, built now; a report as a page. */
+    reports: () => call('GET', '/api/reports'),
+    buildReport: (followId) => call('POST', `/api/follows/${encodeURIComponent(followId)}/report`, {}),
+    /** Where the reports' e-mails go: {to, missing, allowed}; and a trial. */
+    mail: () => call('GET', '/api/mail'),
+    testMail: () => call('POST', '/api/mail/test', {}, 45000),
+    reportPage: (id, download = false) => `/api/reports/${encodeURIComponent(id)}/page${download ? '?download' : ''}`,
+    /** What Radar proposes to follow; action: follow, watchlist, dismiss or restore. */
+    suggestions: () => call('GET', '/api/suggestions'),
+    answerSuggestion: (id, action) => call('POST', `/api/suggestions/${encodeURIComponent(id)}`, { action }),
+    /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
+    packs: () => call('GET', '/api/packs'),
+    addPack: (id) => call('POST', `/api/packs/${encodeURIComponent(id)}`, {}),
     removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
     followLinks: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/links`),
     patchFollow: (id, patch) => call('PATCH', `/api/follows/${encodeURIComponent(id)}`, patch),
     deleteFollow: (id) => call('DELETE', `/api/follows/${encodeURIComponent(id)}`),
+    /** What the user says of an item: {feedback: 'useful'|'not'|null, saved}; and all of it forgotten. */
+    rate: (id, patch) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, patch),
+    forgetFeedback: () => call('DELETE', '/api/feedback'),
+    ai: () => call('GET', '/api/ai'),
     setSeen: (id, seen) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, { seen }),
     patchSettings: (patch) => call('PATCH', '/api/settings', patch),
     /** The reward mode: {reward, focusBridge, bridge: {available, connected, why}, unlocked, until, session} (SPEC §5.5). */

@@ -49,8 +49,10 @@ export function parseReport(body: unknown): Report {
   const b = body as Record<string, unknown>;
   if (!Array.isArray(b.entries) || b.entries.length > 200) throw new InputError("entries", "entries must be a list of at most 200");
   const upcoming = parseUpcoming(b.upcoming);
+  const name = str(b.name, "name", 300, true);
   return {
     ...(upcoming && { upcoming }),
+    ...(name && { name }),
     sourceId: str(b.sourceId, "sourceId", 100)!,
     cursor: str(b.cursor, "cursor", 2000, true),
     error: str(b.error, "error", 1000, true),
@@ -64,6 +66,8 @@ export function parseReport(body: unknown): Report {
         title: str(e.title, `entries[${i}].title`, 300)!,
         detail: str(e.detail, `entries[${i}].detail`, 300, true) ?? undefined,
         url,
+        audioUrl: httpOrNull(e.audioUrl, `entries[${i}].audioUrl`),
+        summary: str(e.summary, `entries[${i}].summary`, 5000, true) ?? undefined,
         publishedAt: str(e.publishedAt, `entries[${i}].publishedAt`, 40, true),
         contentHash: str(e.contentHash, `entries[${i}].contentHash`, 100, true),
       };

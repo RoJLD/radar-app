@@ -6,11 +6,13 @@
 // - the keys: a follow by the export's id, else by its category and name when exactly one of the user's follows has
 //   them; a source by (source, ref) under its follow; a seen item by the store's key (follow, source, external id);
 // - the merge: what the store lacks is added, nothing is deleted or renamed; on a follow both have, the larger
-//   progress, an empty kind or link filled, « À voir » moved to followed when the export has it followed; an item the
+//   progress, an empty kind, link, sort by relevance or report filled, « À voir » moved to followed when the export has it followed; an item the
 //   store has unseen is marked seen. A second restore of the same files plans nothing.
 //
 // Portable (no node:fs): the CLI reads a folder, `readGithubExport` reads the repo through the export's client.
-import { CATEGORIES, FOLLOW_STATUSES, InputError, parseLink, parseProgress, type Category, type FollowStatus, type Progress } from "../core/model.ts";
+import { CATEGORIES, FEEDBACKS, FOLLOW_STATUSES, InputError, parseLink, parseProgress, type Category, type Feedback, type FollowStatus, type Progress } from "../core/model.ts";
+import { parseRelevance, type Relevance } from "../core/relevance.ts";
+import { parseReportSettings, type ReportSettings } from "../core/report.ts";
 import type { SqlDb, Statement } from "@hub/web-kit/store";
 import { EXPORT_DIR, EXPORT_FORMAT, GithubError, client, refusal, type ExportSource, type GithubConfig } from "./github.ts";
 
@@ -33,6 +35,8 @@ export interface ExportedFollow {
   status: FollowStatus;
   progress: Progress | null;
   link: string | null;
+  relevance: Relevance | null;
+  report: ReportSettings | null;
   createdAt: string;
   sources: ExportSource[];
 }
@@ -47,6 +51,9 @@ export interface ExportedSeen {
   url: string | null;
   publishedAt: string | null;
   createdAt: string;
+  feedback: Feedback | null;
+  savedAt: string | null;
+  audioUrl: string | null;
 }
 
 export interface ExportData {
@@ -128,12 +135,16 @@ export function parseExport(followsText: string, historyText: string): ExportDat
       status,
       progress: f.parsed("progress", parseProgress),
       link: f.parsed("link", parseLink),
+      relevance: f.parsed("relevance", parseRelevance),
+      report: f.parsed("report", parseReportSettings),
       createdAt: f.str("createdAt", 40),
       sources,
     };
   });
   const seen = document(HISTORY_FILE, historyText, "seen").map((raw, i): ExportedSeen => {
     const s = fields(HISTORY_FILE, `seen[${i}]`, raw);
+    const feedback = (s.o.feedback ?? null) as Feedback | null;
+    if (feedback && !FEEDBACKS.includes(feedback)) s.bad("feedback", `must be one of ${FEEDBACKS.join(", ")}`);
     return {
       id: s.str("id", 200),
       followId: s.str("followId", 200),
@@ -144,6 +155,9 @@ export function parseExport(followsText: string, historyText: string): ExportDat
       url: s.optional("url"),
       publishedAt: s.optional("publishedAt", 40),
       createdAt: s.str("createdAt", 40),
+      feedback,
+      savedAt: s.optional("savedAt", 40),
+      audioUrl: s.optional("audioUrl"),
     };
   });
   return { follows, seen };
@@ -221,6 +235,8 @@ interface FollowRow {
   progress_unit: string | null;
   link: string | null;
   status: string;
+  relevance: string | null;
+  report: string | null;
 }
 
 const nameKey = (category: string, name: string): string => `${category}\u0000${name.trim().toLowerCase()}`;
@@ -292,9 +308,9 @@ export async function planRestore(
       followIds.set(f.id, id);
       plan.follows.added.push(f.name);
       plan.statements.push({
-        sql: `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        params: [id, userId, f.name, f.category, f.kind, f.progress?.done ?? null, f.progress?.total ?? null, f.progress?.unit ?? null, f.link, f.status, f.createdAt],
+        sql: `INSERT INTO follows (id, user_id, name, category, kind, progress_done, progress_total, progress_unit, link, status, relevance, report, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [id, userId, f.name, f.category, f.kind, f.progress?.done ?? null, f.progress?.total ?? null, f.progress?.unit ?? null, f.link, f.status, f.relevance && JSON.stringify(f.relevance), f.report && JSON.stringify(f.report), f.createdAt],
       });
       for (const s of f.sources) addSource(plan, id, s, stamp, newId);
       continue;
@@ -308,13 +324,17 @@ export async function planRestore(
     if (kind !== r.kind) changes.push("kind");
     const link = r.link ?? f.link;
     if (link !== r.link) changes.push("link");
+    const relevance = r.relevance ?? (f.relevance && JSON.stringify(f.relevance));
+    if (relevance !== r.relevance) changes.push("relevance");
+    const report = r.report ?? (f.report && JSON.stringify(f.report));
+    if (report !== r.report) changes.push("report");
     const status = r.status === "watchlist" && f.status === "active" ? "active" : r.status;
     if (status !== r.status) changes.push("followed (was « À voir »)");
     if (changes.length) {
       plan.follows.updated.push({ name: r.name, changes });
       plan.statements.push({
-        sql: "UPDATE follows SET kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ? WHERE user_id = ? AND id = ?",
-        params: [kind, progress?.done ?? null, progress?.total ?? null, progress?.unit ?? null, link, status, userId, r.id],
+        sql: "UPDATE follows SET kind = ?, progress_done = ?, progress_total = ?, progress_unit = ?, link = ?, status = ?, relevance = ?, report = ? WHERE user_id = ? AND id = ?",
+        params: [kind, progress?.done ?? null, progress?.total ?? null, progress?.unit ?? null, link, status, relevance, report, userId, r.id],
       });
     } else plan.follows.kept++;
     const have = new Set((await db.all<{ source: string; ref: string }>("SELECT source, ref FROM follow_sources WHERE follow_id = ?", [r.id])).map((s) => `${s.source}\u0000${s.ref}`));
@@ -328,8 +348,8 @@ export async function planRestore(
   }
 
   // the seen history, by the store's own key
-  const items = await db.all<{ id: string; follow_id: string; source: string; external_id: string; seen: number }>(
-    "SELECT id, follow_id, source, external_id, seen FROM items WHERE user_id = ?",
+  const items = await db.all<{ id: string; follow_id: string; source: string; external_id: string; seen: number; feedback: string | null; saved_at: string | null }>(
+    "SELECT id, follow_id, source, external_id, seen, feedback, saved_at FROM items WHERE user_id = ?",
     [userId],
   );
   const known = new Map(items.map((i) => [itemKey(i.follow_id, i.source, i.external_id), i]));
@@ -344,6 +364,10 @@ export async function planRestore(
     if (planned.has(key)) continue;
     planned.add(key);
     const have = known.get(key);
+    // what the store does not say is filled from the export
+    if (have && ((s.feedback && !have.feedback) || (s.savedAt && !have.saved_at))) {
+      plan.statements.push({ sql: "UPDATE items SET feedback = COALESCE(feedback, ?), saved_at = COALESCE(saved_at, ?) WHERE user_id = ? AND id = ?", params: [s.feedback, s.savedAt, userId, have.id] });
+    }
     if (have?.seen === 1) plan.seen.kept++;
     else if (have) {
       plan.seen.marked++;
@@ -354,9 +378,9 @@ export async function planRestore(
       plan.seen.added++;
       plan.statements.push({
         sql: `INSERT OR IGNORE INTO items
-                (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, published_at, priority, seen, created_at)
-              VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'later', 1, ?)`,
-        params: [id, userId, followId, s.source, s.externalId, s.title, s.detail, s.url, s.publishedAt, s.createdAt],
+                (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, audio_url, published_at, priority, seen, feedback, saved_at, created_at)
+              VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'later', 1, ?, ?, ?)`,
+        params: [id, userId, followId, s.source, s.externalId, s.title, s.detail, s.url, s.audioUrl, s.publishedAt, s.feedback, s.savedAt, s.createdAt],
       });
     }
   }
