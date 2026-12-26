@@ -59,6 +59,7 @@ describe("the digest of a period", () => {
     publishedAt: null,
     priority,
     seen,
+    seenAt: null,
     createdAt,
   });
   const period = { start: "2026-11-29T23:00:00.000Z", end: "2026-12-06T23:00:00.000Z" };
