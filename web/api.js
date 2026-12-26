@@ -126,6 +126,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addRecipe: (body) => call('POST', '/api/recipes', body),
     /** What several publishers tell: [{ids, publishers, disputed}], the ids of S.items. */
     stories: () => call('GET', '/api/stories'),
+    /** What rises: {recentDays, beforeDays, enough, rising: [{term, key, count, before, publishers, yours, ids}]}; null offline. */
+    signals: () => call('GET', '/api/signals').catch(() => null),
     /** The projects and the items that touch one, {projects, touches, decisions}; the actions prepared, and what Radar fills in for an item. */
     projects: () => call('GET', '/api/projects'),
     /** The projects of the user's brain on that machine: [{id, title, decisions}]; none elsewhere. */

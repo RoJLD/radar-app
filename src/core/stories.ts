@@ -4,6 +4,7 @@
 import { plain } from "./relevance.ts";
 import { publisherOf } from "./report.ts";
 import type { Item } from "./model.ts";
+import { tokens } from "./words.ts";
 
 /** Two titles further apart than this tell two stories. */
 export const STORY_DAYS = 5;
@@ -11,11 +12,6 @@ export const STORY_DAYS = 5;
 const LIKE = 0.45;
 const SHARED = 3;
 const DAY_MS = 86_400_000;
-const STEM = 6;
-const STOP = new Set(
-  "alors apres au aucun aussi autre aux avant avec avoir bien car ce cela ces cet cette ceux chez comme comment contre dans de des deux devant doit donc dont du elle elles en encore entre est et etaient etait etre eux face faire fait faut font fois ici il ils je jour jours la le les leur leurs lors lui ma mais mes moins mon meme ne ni nos notre nous on ont ou par parce pas pendant peu peut peuvent plus plusieurs pour pourquoi pres quand que quel quelle quelles quels qui quoi sa sans se selon sera ses si son sont sous sur ta tandis te tes toi ton tous tout toute toutes tres trois tu un une va vers veut voici voir vos votre vous annee annees ans mois semaine nouveau nouvel nouvelle nouveaux france francais the of and to in for on with is are".split(" "),
-);
-
 export interface Story {
   /** Its items, the first published first. */
   items: Item[];
@@ -26,14 +22,7 @@ export interface Story {
 }
 
 /** The rare words of a title: without accents, endings nor the words every title has; a number stays whole. */
-export function wordsOf(title: string): Set<string> {
-  const out = new Set<string>();
-  for (const w of plain(title).replace(/(?<=\d)[\s\u202f\u00a0](?=\d{3})/g, "").match(/[\p{L}\p{N}]+/gu) ?? []) {
-    if (STOP.has(w) || (w.length < 3 && !/^\d{2}$/.test(w))) continue;
-    out.add(/\d/.test(w) ? w : w.slice(0, STEM));
-  }
-  return out;
-}
+export const wordsOf = (title: string): Set<string> => new Set(tokens(title).filter((t) => t.text.length > 2 || /\d/.test(t.text)).map((t) => t.stem));
 
 const DISPUTED = /\b(dement|dementi\w*|dementent|conteste\w*|contestation|faux|fausse|infox|intox|fake news|refute\w*|vrai ou faux)\b/;
 

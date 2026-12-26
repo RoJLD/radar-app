@@ -55,6 +55,7 @@ ${list ? `<h2>Les rapports</h2><ul class="e">${list}</ul>` : "<h2>Rien pour l’
 export function reportHtml(r: Report): string {
   const c = r.content;
   const rising = c.rising.map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "titre")}, contre ${t.before} la période précédente</li>`).join("");
+  const emerging = (c.emerging ?? []).map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "fait")} chez ${plural(t.publishers, "média")}</li>`).join("");
   const told = (c.told ?? []).map((t) => `<li>${t.url ? `<a href="${esc(t.url)}">${esc(t.title)}</a>` : esc(t.title)}<p class="m">${plural(t.publishers.length, "média")} : ${esc(t.publishers.join(", "))}${t.disputed ? " · un titre parle d’un démenti ou d’un désaccord" : ""}</p></li>`).join("");
   const silent = c.silent.map((s) => `<li>${esc(s.name)} : ${esc(s.why)}</li>`).join("");
   return `<!DOCTYPE html>
@@ -69,6 +70,7 @@ ${c.favourite ? `<h2>Le coup de cœur</h2><div class="fav">${entry(c.favourite)}
 ${told ? `<h2>Ce que plusieurs médias racontent</h2><ul>${told}</ul>` : ""}
 ${section("Podcasts", c.podcasts)}${section("Articles", c.articles)}
 ${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
+${emerging ? `<h2>Des sujets nouveaux, hors de tes mots-clés</h2><ul>${emerging}</ul>` : ""}
 ${c.discovery ? `<h2>Une source à découvrir</h2><p class="t">${c.discovery.url ? `<a href="${esc(c.discovery.url)}">${esc(c.discovery.title)}</a>` : esc(c.discovery.title)}</p><p class="m">${esc(c.discovery.why)}</p>` : ""}
 ${silent ? `<h2>Les sources muettes</h2><ul>${silent}</ul>` : ""}
 </body></html>`;
@@ -88,5 +90,6 @@ export function reportText(r: Report): string {
     ...more("À écouter", c.podcasts),
     ...more("À lire", c.articles),
     ...(c.rising.length ? [`Thèmes qui montent : ${c.rising.map((t) => t.word).join(", ")}`] : []),
+    ...(c.emerging?.length ? [`Sujets nouveaux : ${c.emerging.map((t) => t.word).join(", ")}`] : []),
   ].join("\n\n");
 }

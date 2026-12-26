@@ -64,6 +64,16 @@ A question is followed with the words that name its two sides. Its monthly repor
 
 Articles whose titles tell the same fact within five days are one card in the feed, with the other publishers under it, and the reports list the facts told the most. The grouping compares the titles' rare words. It says how many publishers tell a fact, not that it is true: they often repeat one another.
 
+### What rises
+
+« Ce qui monte », in the Digest tab, lists the words and the pairs of words that the titles of the last 14 days hold much more than those of the 8 weeks before, with the articles. A fact told by ten publishers counts once, and at least three publishers must hold the subject. The reports list those none of their follow's keywords names. It compares words, so read the articles before you conclude. A follow needs a past first: at least 15 titles in those 8 weeks.
+
+The thresholds are in `src/core/signals.ts`. To change some, write them in `data/signals.json`, which Git ignores and Radar reads each time:
+
+```json
+{ "recentDays": 21, "publishers": 2, "strength": 2 }
+```
+
 ### Prepare an action, for a project
 
 « Préparer » under an article opens a draft: a task, an event or a message, filled in from the title, the extract and the first date limit they hold. Change it, then keep it: it waits in « À faire », in the Gardés tab. Radar sends nothing. You carry it yourself: an event as a file your calendar opens, a message in your own mail app, without a recipient, and any of them as a text to paste.

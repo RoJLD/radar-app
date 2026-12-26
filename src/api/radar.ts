@@ -26,6 +26,8 @@ import { actionRoutes } from "./actions.ts";
 import type { BrainProject } from "../core/brain.ts";
 import { linkRoutes } from "./links.ts";
 import { recipeRoutes } from "./recipes.ts";
+import { signalRoutes } from "./signals.ts";
+import { DEFAULT_SIGNALS, type SignalSettings } from "../core/signals.ts";
 import { DEFAULT_ALGORITHM } from "../core/ranking.ts";
 import { SharingStore } from "../store/sharing.ts";
 import { fluxRoutes } from "./flux.ts";
@@ -59,6 +61,8 @@ export interface RadarDeps {
   sharing?: SharingStore;
   /** The ready-made themes the host offers (data/packs.json on Node). */
   packs?: () => Pack[];
+  /** What makes a subject rise (core/signals.ts); data/signals.json on Node. */
+  signals?: () => SignalSettings;
   /** What the hub's notification centre keeps for this user's digest (src/node/hub-digest.ts, Node only). */
   hubDigest?: (userId: string) => HubNotice[];
   /** The projects and decisions of the user's brain on this machine (src/node/brain.ts); none elsewhere. */
@@ -90,7 +94,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, phone, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), actions = new ActionStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), actions = new ActionStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -297,6 +301,9 @@ export function createRadar({ db, auth, phone, store = new Store(db), accounts =
 
   // --- the guided recipes and the dates not to miss (api/recipes.ts) ---
   app.route("/", recipeRoutes({ signedIn, store, sources, adapters }));
+
+  // --- the subjects on the rise (api/signals.ts) ---
+  app.route("/", signalRoutes({ signedIn, store, settings: signals }));
 
   // --- the links the user sends themselves (api/links.ts) ---
   app.route("/", linkRoutes({ signedIn, store, fetch: fetchFn }));

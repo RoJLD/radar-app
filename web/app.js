@@ -5,6 +5,7 @@ import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggest
 import { setupActions, touchLine } from './actions.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
+import { setupSignals } from './signals.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
@@ -656,6 +657,7 @@ async function load() {
   renderPush();
   render();
   recipes.refresh();
+  void signals.refresh();
   door.refresh();
   actions.refresh();
 }
@@ -1364,6 +1366,8 @@ const recipes = setupRecipes({
     render();
   },
 });
+
+const signals = setupSignals({ api, items: () => S.items });
 
 const actions = setupActions({
   api,

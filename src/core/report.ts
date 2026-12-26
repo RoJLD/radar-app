@@ -3,6 +3,7 @@
 import { DIGEST_TIME_ZONE, wallClock, zonedMidnight, type Period } from "./digest.ts";
 import { InputError, type Item } from "./model.ts";
 import { escapeRe, found, isRepeat, plain } from "./relevance.ts";
+import type { Signal } from "./signals.ts";
 import type { Story } from "./stories.ts";
 
 export const REPORT_FREQUENCIES = ["weekly", "monthly"] as const;
@@ -41,6 +42,8 @@ export interface ReportContent {
   articles: ReportEntry[];
   /** The topics in more titles than the period before. */
   rising: { word: string; count: number; before: number }[];
+  /** The subjects on the rise that no keyword of the follow names (core/signals.ts). */
+  emerging?: { word: string; count: number; publishers: number }[];
   silent: { name: string; why: string }[];
   /** A source to discover for this follow, when one waits. */
   discovery?: { title: string; url: string | null; why: string };
@@ -165,6 +168,7 @@ export function buildReport({
   topics,
   silent,
   stories = [],
+  emerging = [],
 }: {
   name: string;
   items: readonly (Item & { summary: string })[];
@@ -174,6 +178,7 @@ export function buildReport({
   silent: ReportContent["silent"];
   /** What several publishers tell among the items. */
   stories?: readonly Story[];
+  emerging?: readonly Signal[];
 }): ReportContent {
   // « pas pour moi » leaves the report
   const ranked = items.filter((i) => i.feedback !== "not").sort(
@@ -218,6 +223,7 @@ export function buildReport({
     articles: pick(rest.filter((i) => !i.audioUrl)),
     rising,
     silent,
+    ...(emerging.length && { emerging: emerging.map((s) => ({ word: s.term, count: s.count, publishers: s.publishers.length })) }),
     ...(kept.length && { told: kept }),
   };
 }
