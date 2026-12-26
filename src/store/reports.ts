@@ -5,6 +5,7 @@ import type { Relevance } from "../core/relevance.ts";
 import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, isQuestion, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
 import { storiesOf } from "../core/stories.ts";
 import type { Reason } from "../core/suggest.ts";
+import type { TrialIdea } from "../core/trials.ts";
 import { toItem, type ItemRow } from "./store.ts";
 import type { Period } from "../core/digest.ts";
 
@@ -92,8 +93,8 @@ export class ReportStore {
   }
 
   /** Adds what the AI proposes to try. */
-  async addIdea(r: Report, idea: string): Promise<Report> {
-    const content = { ...r.content, trial: { ...r.content.trial!, idea } };
+  async addTrial(r: Report, trial: TrialIdea): Promise<Report> {
+    const content = { ...r.content, trial };
     await this.db.run("UPDATE reports SET content = ? WHERE id = ?", [JSON.stringify(content), r.id]);
     return { ...r, content };
   }

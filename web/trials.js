@@ -56,7 +56,7 @@ export function setupTrials({ api, toast, failed, changed }) {
     // not drawn again under the user's fingers
     if (!ask.contains(document.activeElement)) {
       ask.innerHTML = toAsk(trials || [])
-        .map((t) => `<form class="lock gift" data-trial="${esc(t.id)}"><b>As-tu essayé : ${esc(t.title)}</b><div class="tag">${from(t)}</div><label class="field"><span>Ce que tu en retiens (facultatif)</span><input name="lesson" maxlength="1000" autocomplete="off"></label><div class="row">${Object.entries(OUTCOMES).map(([k, l]) => `<button class="btn" value="${k}">${l}</button>`).join('')}<button class="btn" value="later">Pas encore</button></div></form>`)
+        .map((t) => `<form class="ask src-form" data-trial="${esc(t.id)}"><b>As-tu essayé : ${esc(t.title)}</b><p class="tag">${from(t)}</p><label class="field"><span>Ce que tu en retiens (facultatif)</span><input name="lesson" maxlength="1000" autocomplete="off"></label><div class="row">${Object.entries(OUTCOMES).map(([k, l]) => `<button class="btn" value="${k}">${l}</button>`).join('')}<button class="btn" value="later">Pas encore</button></div></form>`)
         .join('');
     }
     const drop = (t) => `<button class="btn" data-drop-trial="${esc(t.id)}" aria-label="Supprimer l’essai ${esc(t.title)}">Supprimer</button>`;
@@ -65,7 +65,7 @@ export function setupTrials({ api, toast, failed, changed }) {
     const answered = (trials || []).filter((t) => t.answeredAt);
     at.querySelector('#tr-list').innerHTML = !trials
       ? '<div class="empty">Indisponible hors ligne.</div>'
-      : (running.map(card).join('') || '<div class="empty">Aucun essai en cours : chaque rapport en propose un, avec « Essayer ».</div>') + (answered.length ? `<details class="rel"><summary>Déjà essayé (${answered.length})</summary>${answered.map(card).join('')}</details>` : '');
+      : (running.map(card).join('') || '<div class="empty">Aucun essai en cours : un rapport en propose un quand un article s’y prête, avec « Essayer ».</div>') + (answered.length ? `<details class="rel"><summary>Déjà essayé (${answered.length})</summary>${answered.map(card).join('')}</details>` : '');
     at.querySelector('#tr-balance').innerHTML = balance.length
       ? `<h3 class="group">Ton bilan</h3>${balance.map(balanceLine).map((m) => `<p><b>${esc(m.month)}</b> : ${esc(m.text)}</p>`).join('')}<p class="tag">D’après tes « Vu », « Garder » et « Fait », et tes réponses. Les « Vu » comptent depuis cette version.</p>`
       : '';

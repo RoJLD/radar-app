@@ -72,7 +72,7 @@ In « Mes projets », name a project and the words that concern it. An article w
 
 ### From reading to doing
 
-Each report proposes one thing to try with your team, from one of its articles: the first that says how to do something, else its favourite. With the AI of the summaries on, for a follow that asks for it, the idea is worded for you; else you word it. « Essayer », in the Rapports tab, keeps it with a day.
+A report proposes one thing to try with your team when one of its articles says how to do something. With the AI of the summaries on, for a follow that asks for it, the idea is worded for you, from that article or from the favourite; else you word it. « Essayer », in the Rapports tab, keeps it with a day.
 
 On that day Radar asks above the feed whether it worked, and by a notification when they are on, never before 9. Under the reports, « Ton bilan » counts by month what you marked seen, kept and applied (the actions done and the trials answered). It counts your own gestures only: Radar still does not record clicks or reading time.
 

@@ -3,7 +3,8 @@
 import type { PushMessage, PushReport } from "@hub/web-kit/push";
 import type { Mailer } from "../core/delivery.ts";
 import { reportHtml, reportText, reportTitle } from "../core/report-html.ts";
-import type { Report } from "../core/report.ts";
+import type { Report, ReportContent } from "../core/report.ts";
+import type { TrialIdea } from "../core/trials.ts";
 import type { Summarise } from "../core/report-summary.ts";
 import type { ReportStore } from "../store/reports.ts";
 
@@ -18,8 +19,8 @@ export interface DeliverDeps {
   tell?: ((userId: string, report: Report) => Promise<void>) | null;
   /** The AI's opening lines; none: the host offers none. */
   summarise?: Summarise;
-  /** The AI's wording of the thing to try. */
-  suggestTrial?: Summarise;
+  /** The thing to try, worded by the AI; null when it finds none. */
+  suggestTrial?: (userId: string, content: ReportContent) => Promise<TrialIdea | null>;
   log: (line: string) => void;
 }
 
@@ -36,8 +37,8 @@ export async function buildAndDeliver({ reports, mailer, mayMail, notify, tell, 
         log(`radar: a report's summary failed, the report goes without: ${(e as Error).message}`);
       }
       try {
-        const idea = whole.content.trial && (await suggestTrial?.(userId, whole.content));
-        if (idea) await reports.addIdea(whole, idea);
+        const trial = await suggestTrial?.(userId, whole.content);
+        if (trial) await reports.addTrial(whole, trial);
       } catch (e) {
         log(`radar: a report's trial was not worded: ${(e as Error).message}`);
       }
