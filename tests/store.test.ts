@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { d1Db } from "@hub/web-kit/store";
-import { migrate } from "@hub/web-kit/store/sqlite";
+import { migrate, sqliteDb } from "@hub/web-kit/store/sqlite";
 import { MIGRATIONS_DIR } from "../src/store/migrations.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, fakeD1, memoryDb, memoryStore } from "./helpers.ts";
@@ -51,6 +51,21 @@ describe("items", () => {
     expect(await s.addItem(ALICE, item(f.id))).toBeNull();
     expect(await s.addItem(ALICE, item(f.id, "ep-10"))).not.toBeNull();
     expect(await s.listItems(ALICE)).toHaveLength(2);
+  });
+
+  it("are dated when first seen, until they are unseen again", async () => {
+    let t = "2026-12-07T10:00:00.000Z";
+    const s = new Store(sqliteDb(memoryDb()), () => new Date(t));
+    await s.ensureUser(ALICE, "Alice");
+    const f = await s.createFollow(ALICE, anime);
+    const i = (await s.addItem(ALICE, item(f.id)))!;
+    expect(i.seenAt).toBeNull();
+    expect((await s.updateItem(ALICE, i.id, { seen: true }))?.seenAt).toBe(t);
+    const first = t;
+    t = "2026-12-08T10:00:00.000Z";
+    expect((await s.updateItem(ALICE, i.id, { saved: true, seen: true }))?.seenAt).toBe(first);
+    expect((await s.updateItem(ALICE, i.id, { seen: false }))?.seenAt).toBeNull();
+    expect((await s.updateItem(ALICE, i.id, { seen: true }))?.seenAt).toBe(t);
   });
 
   it("cannot be added to another user's follow", async () => {
