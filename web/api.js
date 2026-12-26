@@ -124,8 +124,13 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addLink: (body) => call('POST', '/api/links', body),
     /** A guided recipe, {recipe, name, precision, pages} -> {follows, added}; the limits read on the watched pages. */
     addRecipe: (body) => call('POST', '/api/recipes', body),
-    /** What several publishers tell: [{ids, publishers, disputed}], the ids of S.items. */
+    /** What several publishers tell: [{ids, publishers, disputed, figures}], the ids of S.items. */
     stories: () => call('GET', '/api/stories'),
+    /** The month told aloud: {voice, months: [{month, title, paragraphs, minutes, file}]}, null offline; its file made by the PC. */
+    audio: () => call('GET', '/api/audio').catch(() => null),
+    makeAudio: (month) => call('POST', `/api/audio/${encodeURIComponent(month)}`, {}, 200000),
+    /** What rises: {recentDays, beforeDays, enough, rising: [{term, key, count, before, publishers, yours, ids}], contested: [{title, ids, publishers, disputed, figures}], debates: [{subject, for, against}]}; null offline. */
+    signals: () => call('GET', '/api/signals').catch(() => null),
     /** The projects and the items that touch one, {projects, touches, decisions}; the actions prepared, and what Radar fills in for an item. */
     projects: () => call('GET', '/api/projects'),
     /** The projects of the user's brain on that machine: [{id, title, decisions}]; none elsewhere. */

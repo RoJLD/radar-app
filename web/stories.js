@@ -2,7 +2,7 @@
 import { esc } from './logic.js';
 
 /**
- * A feed's entries with each story once, on its first entry: [{entry, story}], `story` {others, publishers, disputed}
+ * A feed's entries with each story once, on its first entry: [{entry, story}], `story` {others, publishers, disputed, figures}
  * or null. `all` are the user's items, `itemOf` gives an entry's item.
  */
 export function foldStories(entries, stories, all, itemOf = (x) => x) {
@@ -16,7 +16,7 @@ export function foldStories(entries, stories, all, itemOf = (x) => x) {
     if (s && told.has(s)) continue;
     if (s) told.add(s);
     const others = s ? s.ids.filter((x) => x !== id && byId.has(x)).map((x) => byId.get(x)) : [];
-    out.push({ entry, story: others.length ? { others, publishers: s.publishers, disputed: s.disputed } : null });
+    out.push({ entry, story: others.length ? { others, publishers: s.publishers, disputed: s.disputed, figures: s.figures || [] } : null });
   }
   return out;
 }
@@ -25,5 +25,5 @@ export function foldStories(entries, stories, all, itemOf = (x) => x) {
 export function storyLine(story) {
   if (!story) return '';
   const list = story.others.map((i) => `<li>${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>` : esc(i.title)}<small>${esc(i.detail)}</small></li>`).join('');
-  return `<details class="story"><summary>${story.publishers.length} médias en parlent${story.disputed ? ' · un titre évoque un démenti ou un désaccord' : ''}</summary><ul>${list}</ul></details>`;
+  return `<details class="story"><summary>${story.publishers.length} médias en parlent${story.disputed ? ' · un titre évoque un démenti ou un désaccord' : ''}${story.figures && story.figures.length ? ' · les chiffres diffèrent' : ''}</summary>${(story.figures || []).map((l) => `<p class="tag">${esc(l)}</p>`).join('')}<ul>${list}</ul></details>`;
 }

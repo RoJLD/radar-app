@@ -47,12 +47,29 @@ describe("the ranking", () => {
 
   it("learns from what the user said only, by follow, publisher and keyword, and the user may correct it", () => {
     const said = [item("La confiance", { seen: true, feedback: "useful" }), item("L'écoute", { seen: true, feedback: "not", detail: "Revue" }), item("x", { seen: true })];
-    const tastes = tastesOf(said, follows) as { key: string; value: number; learned: number; fixed: boolean }[];
+    const tastes = tastesOf(said, follows, {}, NOW) as { key: string; value: number; learned: number; fixed: boolean }[];
     expect(Object.fromEntries(tastes.map((t) => [t.key, t.value]))).toEqual({ "follow:t": 0, "by:Journal": 1, "word:confiance": 1, "by:Revue": -1, "word:ecoute": -1 });
     const fresh = [item("Une écoute", { detail: "Autre" }), item("En confiance", { detail: "Autre" })];
     expect(order([...said, ...fresh], { taste: 5 })).toEqual(["En confiance", "Une écoute"]);
     expect(order([...said, ...fresh], { taste: 5 }, { "word:ecoute": 5 })).toEqual(["Une écoute", "En confiance"]);
-    expect((tastesOf(said, follows, { "word:ecoute": 5 }) as typeof tastes)[0]).toMatchObject({ key: "word:ecoute", value: 5, learned: -1, fixed: true });
+    expect((tastesOf(said, follows, { "word:ecoute": 5 }, NOW) as typeof tastes)[0]).toMatchObject({ key: "word:ecoute", value: 5, learned: -1, fixed: true });
+  });
+
+  it("learns a word of the titles from two answers that agree, and lets an old answer fade", () => {
+    const values = (items: Page[], fixed = {}) => Object.fromEntries((tastesOf(items, follows, fixed, NOW) as { key: string; value: number }[]).filter((t) => t.key.startsWith("stem:")).map((t) => [t.key, t.value]));
+    const rated = (title: string, feedback = "useful", publishedAt = "2026-12-10T08:00:00Z") => item(title, { feedback, publishedAt });
+    expect(values([rated("Le mentorat paye")])).toEqual({});
+    expect(values([rated("Le mentorat paye"), rated("Un mentorat, 12 idées"), rated("La confiance en mentorat", "not")])).toEqual({});
+    expect(values([rated("Le mentorat paye"), rated("Un mentorat, 12 idées")])).toEqual({ "stem:mentor": 2 });
+    expect(values([rated("Le mentorat paye"), rated("Un mentorat, 12 idées")], { "stem:mentor": 0 })).toEqual({ "stem:mentor": 0 });
+    const old = "2025-12-10T08:00:00Z"; // two half-lives and a day ago
+    expect(values([1, 2, 3, 4].map((n) => rated(`Mentorat ${n}`, "useful", old)))).toEqual({ "stem:mentor": 1 });
+    expect(values([1, 2, 3, 4].map((n) => ({ ...rated(`Mentorat ${n}`, "useful", old), seenAt: "2026-12-10T08:00:00Z" })))).toEqual({ "stem:mentor": 4 });
+    expect(order([rated("Le mentorat paye"), rated("Un mentorat, 12 idées"), item("Autre chose"), item("Le mentorat encore")].map((i, n) => ({ ...i, seen: n < 2 })), { taste: 5 })).toEqual(["Le mentorat encore", "Autre chose"]);
+  });
+
+  it("keeps in sight what was set by hand on a word no title holds any more", () => {
+    expect(tastesOf([], follows, { "stem:mentor invers": -5, "follow:gone": 2 }, NOW)).toMatchObject([{ key: "stem:mentor invers", label: "mentor invers", value: -5, fixed: true }]);
   });
 
   it("lowers a publisher already above, and keeps a share for the surprise", () => {
@@ -148,6 +165,18 @@ describe("what the user says of an item", () => {
     await w.store.updateItem(ALICE, a.id, { feedback: "useful" });
     const { content } = (await w.reports.buildNow(ALICE, w.follow.id))!;
     expect([content.found, content.favourite!.itemId, content.articles.map((e) => e.itemId)]).toEqual([2, a.id, [b.id]]);
+  });
+
+  it("orders a report by the tastes learned, with the algorithm on only", async () => {
+    const w = await world();
+    const add = async (id: string, title: string, detail: string) => (await w.store.addItem(ALICE, { followId: w.follow.id, source: "rss", externalId: id, title, detail, url: null, priority: "later", publishedAt: id === "z" ? "2026-12-09T00:00:00.000Z" : "2026-12-10T00:00:00.000Z" }))!;
+    for (const id of ["a", "b"]) await w.store.updateItem(ALICE, (await add(id, `Mentorat ${id}`, `P${id}`)).id, { feedback: "useful" });
+    await add("y", "Autre chose", "Py");
+    await add("z", "Le mentorat encore", "Pz");
+    const rest = async () => (await w.reports.buildNow(ALICE, w.follow.id))!.content.articles.map((e) => e.title).filter((t) => !/ [ab]$/.test(t));
+    expect(await rest()).toEqual(["Autre chose", "Le mentorat encore"]);
+    await w.store.updateSettings(ALICE, { algorithm: { ...DEFAULT_ALGORITHM, on: true } });
+    expect(await rest()).toEqual(["Le mentorat encore", "Autre chose"]);
   });
 
   it("goes with the export and fills what a store lacks", async () => {

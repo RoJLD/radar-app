@@ -3,6 +3,11 @@ import type { SqlDb } from "@hub/web-kit/store";
 import { MAIL_TRIES, mailDueAt } from "../core/delivery.ts";
 import type { Relevance } from "../core/relevance.ts";
 import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, isQuestion, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
+import { DEFAULT_SIGNALS, emergingOf, type SignalSettings } from "../core/signals.ts";
+import type { Algorithm } from "../core/algorithm.ts";
+import type { Category } from "../core/model.ts";
+import { isHidden, tasteScorer } from "../core/ranking.ts";
+import { debatesOf } from "../core/debates.ts";
 import { storiesOf } from "../core/stories.ts";
 import type { Reason } from "../core/suggest.ts";
 import type { TrialIdea } from "../core/trials.ts";
@@ -13,6 +18,7 @@ interface FollowRow {
   id: string;
   user_id: string;
   name: string;
+  category: Category;
   relevance: string | null;
   report: string;
   created_at: string;
@@ -45,13 +51,14 @@ const toReport = (r: ReportRow): Report => ({
   mail: r.email === 1 ? { sentAt: r.mailed_at, error: r.mail_error } : null,
 });
 
-const FOLLOW = "SELECT id, user_id, name, relevance, report, created_at FROM follows";
+const FOLLOW = "SELECT id, user_id, name, category, relevance, report, created_at FROM follows";
 
 export class ReportStore {
   constructor(
     private readonly db: SqlDb,
     private readonly now: () => Date = () => new Date(),
     private readonly newId: () => string = () => crypto.randomUUID(),
+    private readonly signals: () => SignalSettings = () => DEFAULT_SIGNALS,
   ) {}
 
   /** The user's reports, newest period first. */
@@ -118,18 +125,55 @@ export class ReportStore {
   private async build(f: FollowRow, back: 0 | 1): Promise<Report> {
     const now = this.now();
     const { every, email } = JSON.parse(f.report) as ReportSettings;
+    const { period, content } = await this.contentOf(f, every, back);
+    const id = this.newId();
+    // the running period's report is replaced each time, and at last by the final one
+    await this.db.run(
+      `INSERT INTO reports (id, user_id, follow_id, period_start, period_end, every, final, content, email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (follow_id, every, period_start) DO UPDATE SET final = excluded.final, content = excluded.content, email = excluded.email, created_at = excluded.created_at`,
+      [id, f.user_id, f.id, period.start, period.end, every, back, JSON.stringify(content), back && email ? 1 : 0, now.toISOString()],
+    );
+    return toReport((await this.db.first<ReportRow>("SELECT * FROM reports WHERE follow_id = ? AND every = ? AND period_start = ?", [f.id, every, period.start]))!);
+  }
+
+  /**
+   * What a month brought to each theme the user follows, with a report or not; nothing is stored. A month reported
+   * already is as its report, its AI's lines included. `back`: 0 the month under way, 1 the last one.
+   */
+  async monthOf(userId: string, back: 0 | 1): Promise<{ period: Period; contents: ReportContent[] }> {
+    const period = reportPeriod(this.now(), "monthly", back);
+    const contents: ReportContent[] = [];
+    for (const f of await this.db.all<FollowRow>(`${FOLLOW} WHERE user_id = ? AND status = 'active' AND category = 'theme' ORDER BY created_at, rowid`, [userId])) {
+      const kept = await this.db.first<{ content: string }>("SELECT content FROM reports WHERE follow_id = ? AND every = 'monthly' AND period_start = ? AND final = 1", [f.id, period.start]);
+      contents.push(kept ? (JSON.parse(kept.content) as ReportContent) : (await this.contentOf(f, "monthly", back)).content);
+    }
+    return { period, contents: contents.filter((c) => c.found > 0) };
+  }
+
+  private async contentOf(f: FollowRow, every: ReportFrequency, back: 0 | 1): Promise<{ period: Period; content: ReportContent }> {
+    const now = this.now();
     const period = reportPeriod(now, every, back);
     const before = reportPeriod(now, every, back + 1);
     const previous = await this.db.first<{ created_at: string; content: string }>("SELECT created_at, content FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, before.start]);
     const rows = await this.db.all<ItemRow & { summary: string }>("SELECT * FROM items WHERE follow_id = ?", [f.id]);
     const items = rows.map((r) => ({ ...toItem(r), summary: r.summary }));
     const read = itemsOf(items, period, previous?.created_at ?? null);
+    const relevance = f.relevance ? (JSON.parse(f.relevance) as Relevance) : null;
+    const saved = await this.db.first<{ algorithm: string | null }>("SELECT algorithm FROM settings WHERE user_id = ?", [f.user_id]);
+    const algorithm = saved?.algorithm ? (JSON.parse(saved.algorithm) as Algorithm) : null;
+    // the tastes come from all the user rated, not from this follow alone
+    const rated = algorithm?.on ? (await this.db.all<ItemRow>("SELECT * FROM items WHERE user_id = ? AND feedback IS NOT NULL", [f.user_id])).map(toItem) : [];
+    const follows = algorithm?.on ? (await this.db.all<Pick<FollowRow, "id" | "name" | "category" | "relevance">>("SELECT id, name, category, relevance FROM follows WHERE user_id = ?", [f.user_id])).map((x) => ({ ...x, relevance: x.relevance ? (JSON.parse(x.relevance) as Relevance) : null })) : [];
+    const emerging = emergingOf(read, items, period.start, { keywords: [f.name, ...(relevance ? [...relevance.topics, ...relevance.context] : [])], settings: this.signals(), hidden: (key) => isHidden(algorithm, key) });
     const content = buildReport({
       name: f.name,
       items: read,
       stories: storiesOf(read),
       before: items.filter((i) => inPeriod(dateOf(i), before)),
-      topics: f.relevance ? (JSON.parse(f.relevance) as Relevance).topics : [],
+      topics: relevance?.topics ?? [],
+      emerging,
+      taste: tasteScorer(rated, follows, algorithm, now.getTime()),
+      debates: debatesOf(read, relevance?.topics ?? [], emerging),
       silent: await this.silent(f.id, now),
     });
     if (isQuestion(f.name)) content.question = { before: previous ? ((JSON.parse(previous.content) as ReportContent).summary ?? null) : null };
@@ -140,14 +184,7 @@ export class ReportStore {
       content.discovery = { title: s.title, url: s.url, why: reason.why[0]! };
       break;
     }
-    const id = this.newId();
-    // the running period's report is replaced each time, and at last by the final one
-    await this.db.run(
-      `INSERT INTO reports (id, user_id, follow_id, period_start, period_end, every, final, content, email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (follow_id, every, period_start) DO UPDATE SET final = excluded.final, content = excluded.content, email = excluded.email, created_at = excluded.created_at`,
-      [id, f.user_id, f.id, period.start, period.end, every, back, JSON.stringify(content), back && email ? 1 : 0, now.toISOString()],
-    );
-    return toReport((await this.db.first<ReportRow>("SELECT * FROM reports WHERE follow_id = ? AND every = ? AND period_start = ?", [f.id, every, period.start]))!);
+    return { period, content };
   }
 
   /** The follow's sources that fail, or gave nothing new for SILENT_DAYS. */
