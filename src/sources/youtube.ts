@@ -3,9 +3,9 @@
 // (RADAR_YOUTUBE_KEY, sent in a header, never in an address nor a message). A channel by its address
 // (youtube.com/@handle, /channel/UC...) or id; each upload an entry `yt:<videoId>`, kind `video`.
 // Quota (10,000 units a day): a check costs 1 unit (the uploads playlist, conditional on its ETag), the channel's
-// first check 1 more (its uploads playlist, then kept in the cursor); a search by name 100, a search by @handle 1.
+// first check 1 more (its uploads playlist, then kept in the cursor), new uploads 1 more for how long they last; a search by name 100, a search by @handle 1.
 import { InputError } from "../core/model.ts";
-import { SourceError, USER_AGENT, type Adapter, type Entry, type SearchHit } from "../core/sources.ts";
+import { SourceError, USER_AGENT, type Adapter, type Entry, type LinkAbout, type SearchHit } from "../core/sources.ts";
 
 export const YOUTUBE_API = "https://www.googleapis.com/youtube/v3";
 const TIMEOUT_MS = 15_000;
@@ -33,6 +33,11 @@ interface ChannelItem {
 interface PlaylistItem {
   snippet?: { title?: string; publishedAt?: string; channelTitle?: string; resourceId?: { videoId?: string } };
   contentDetails?: { videoId?: string; videoPublishedAt?: string };
+}
+interface VideoItem {
+  id: string;
+  snippet?: { title?: string; channelTitle?: string };
+  contentDetails?: { duration?: string };
 }
 interface SearchItem {
   id?: { channelId?: string };
@@ -99,6 +104,31 @@ async function channelOf(fetchFn: typeof fetch, key: string, ref: string): Promi
   return ch;
 }
 
+/** An ISO 8601 duration (« PT1H2M3S ») in minutes, at least 1; null for a live one (« P0D ») or anything else. */
+export function minutesOf(duration: string | undefined): number | null {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(duration ?? "");
+  if (!m) return null;
+  const [d, h, min, s] = m.slice(1).map((x) => Number(x ?? 0)) as [number, number, number, number];
+  const seconds = ((d * 24 + h) * 60 + min) * 60 + s;
+  return seconds ? Math.max(1, Math.round(seconds / 60)) : null;
+}
+
+/** The id of the video an address shows (watch?v=, youtu.be/, /shorts/, /live/); null for another address. */
+export function videoIdOf(url: string): string | null {
+  const u = new URL(url);
+  const parts = u.pathname.split("/").filter(Boolean);
+  let id: string | null | undefined = null;
+  if (/^(www\.)?youtu\.be$/i.test(u.hostname)) id = parts[0];
+  else if (/^((www|m|music)\.)?youtube\.com$/i.test(u.hostname)) id = parts[0] === "watch" ? u.searchParams.get("v") : parts[0] === "shorts" || parts[0] === "live" ? parts[1] : null;
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+/** What YouTube says of videos, by id: 1 unit for up to 50. */
+async function videosAbout(fetchFn: typeof fetch, key: string, ids: string[]): Promise<Map<string, LinkAbout>> {
+  const { body } = await api<{ items?: VideoItem[] }>(fetchFn, key, "videos", { part: "snippet,contentDetails", id: ids.join(","), maxResults: "50" });
+  return new Map((body?.items ?? []).map((v) => [v.id, { title: (v.snippet?.title ?? "").slice(0, 280), detail: (v.snippet?.channelTitle ?? "").slice(0, 300), minutes: minutesOf(v.contentDetails?.duration) }]));
+}
+
 const UNAVAILABLE = new Set(["Private video", "Deleted video"]);
 
 /** The uploads of a playlist answer, newest first as YouTube gives them, private and deleted ones left out. */
@@ -139,7 +169,18 @@ export function youtube(key: string): Adapter {
       const r = await api<{ items?: PlaylistItem[] }>(fetch, key, "playlistItems", { part: "snippet,contentDetails", playlistId: c.uploads!, maxResults: String(VIDEOS_PER_CHECK) }, c.etag);
       if (r.status === 304) return { entries: [], cursor: JSON.stringify(c) };
       const next: Cursor = { ...c, etag: r.etag ?? undefined };
-      return { entries: videosOf(r.body?.items ?? [], c.title ?? ""), cursor: JSON.stringify(next) };
+      const entries = videosOf(r.body?.items ?? [], c.title ?? "");
+      if (!entries.length) return { entries, cursor: JSON.stringify(next) };
+      // How long they last is a comfort: a refusal here loses no video.
+      const about = await videosAbout(fetch, key, entries.map((e) => e.externalId.slice(3))).catch((e) => {
+        if (e instanceof SourceError) return new Map<string, LinkAbout>();
+        throw e;
+      });
+      return { entries: entries.map((e) => ({ ...e, minutes: about.get(e.externalId.slice(3))?.minutes ?? null })), cursor: JSON.stringify(next) };
+    },
+    async about(url, { fetch }) {
+      const id = videoIdOf(url);
+      return (id && (await videosAbout(fetch, key, [id])).get(id)) || null;
     },
     async search(q, { fetch }) {
       if (q.startsWith("@") && HANDLE.test(q)) {

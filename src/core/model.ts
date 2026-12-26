@@ -60,6 +60,8 @@ export interface Item {
   /** The audio of a podcast's episode, to listen to it. */
   audioUrl: string | null;
   publishedAt: string | null;
+  /** How long a video lasts, in minutes; null when its source does not say. */
+  minutes: number | null;
   priority: Priority;
   /** Its relevance when it was kept; null when its follow does not sort by relevance. */
   score: number | null;

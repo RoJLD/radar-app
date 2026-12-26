@@ -47,6 +47,7 @@ export interface ItemRow {
   url: string | null;
   audio_url: string | null;
   published_at: string | null;
+  minutes: number | null;
   priority: Item["priority"];
   score: number | null;
   feedback: Item["feedback"];
@@ -81,6 +82,7 @@ export const toItem = (r: ItemRow): Item => ({
   url: r.url,
   audioUrl: r.audio_url,
   publishedAt: r.published_at,
+  minutes: r.minutes,
   priority: r.priority,
   score: r.score,
   feedback: r.feedback,
@@ -123,6 +125,7 @@ export interface NewItem {
   detail?: string;
   url?: string | null;
   publishedAt?: string | null;
+  minutes?: number | null;
   priority: Item["priority"];
 }
 
@@ -259,8 +262,8 @@ export class Store {
     const id = this.newId();
     const { changes } = await this.db.run(
       `INSERT OR IGNORE INTO items
-         (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, published_at, priority, seen, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+         (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, published_at, minutes, priority, seen, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       [
         id,
         userId,
@@ -272,6 +275,7 @@ export class Store {
         n.detail ?? "",
         n.url ?? null,
         n.publishedAt ?? null,
+        n.minutes ?? null,
         n.priority,
         this.stamp(),
       ],

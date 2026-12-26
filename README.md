@@ -91,6 +91,10 @@ Radar only reads that folder, for the machine's own account. Nothing of it is st
 
 Paste one in the Gardés tab, or share it to Radar from a phone where the app is installed (Android; an iPhone does not offer this to web apps). Radar reads the page once for its title, removes the usual trackers from the address, and puts the link in the feed and among what you keep.
 
+### Videos to see
+
+« Vidéos à voir », in the Gardés tab, gathers the videos you have not seen: those of the channels you follow, and the links you kept. Say how much time you have, and it shows those that fit. A PeerTube channel needs nothing; a YouTube one needs your key for its official API (`RADAR_YOUTUBE_KEY`), which also gives a YouTube link its title and its length.
+
 ### Your own algorithm
 
 « Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »; Radar does not record clicks or reading time. Each item says why it is where it is.
