@@ -20,7 +20,7 @@ const NOW = new Date("2026-12-20T12:00:00.000Z");
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
 let n = 0;
 const item = (title: string, detail: string, days: number, extra: Partial<Item> = {}): Item => ({
-  id: `i${++n}`, followId: "f", source: "rss", externalId: `x${n}`, title, detail, url: `https://a.example/${n}`, audioUrl: null,
+  id: `i${++n}`, followId: "f", source: "rss", externalId: `x${n}`, title, detail, url: `https://a.example/${n}`, audioUrl: null, minutes: null,
   publishedAt: ago(days), priority: "week", score: 5, feedback: null, savedAt: null, seen: false, seenAt: null, createdAt: ago(days), ...extra,
 });
 const follow = (extra: Partial<Follow> = {}): Follow => ({ id: "f", name: "Jardins", category: "theme", kind: null, progress: null, link: null, status: "active", relevance: null, report: null, createdAt: ago(90), ...extra });

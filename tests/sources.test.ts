@@ -464,9 +464,9 @@ describe("the YouTube adapter (Data API)", () => {
   });
 
   it("finds the channel's uploads once, then reads them; the key in a header, never in the address", async () => {
-    const { fetch, calls } = fakeFetch(json(fixture("youtube/channels.json")), json(fixture("youtube/playlistItems.json")));
+    const { fetch, calls } = fakeFetch(json(fixture("youtube/channels.json")), json(fixture("youtube/playlistItems.json")), json(fixture("youtube/videos.json")));
     const r = await yt.fetch({ ref: "https://www.youtube.com/@petitesexperiences", settings: {}, cursor: null, fetch, now: NOW });
-    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/youtube/v3/channels", "/youtube/v3/playlistItems"]);
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/youtube/v3/channels", "/youtube/v3/playlistItems", "/youtube/v3/videos"]);
     expect(new URL(calls[0]!.url).searchParams.get("forHandle")).toBe("@petitesexperiences");
     expect(new URL(calls[1]!.url).searchParams.get("playlistId")).toBe("UUInventedChannel0000001");
     for (const c of calls) {
@@ -475,8 +475,8 @@ describe("the YouTube adapter (Data API)", () => {
       expect(new Headers(c.init.headers).get("x-goog-api-key")).toBe(KEY);
     }
     expect(r.entries).toEqual([
-      { externalId: "yt:vid00000002", kind: "video", title: "La fusée en carton", detail: "Les Petites Expériences", url: "https://www.youtube.com/watch?v=vid00000002", publishedAt: "2026-12-06T17:00:00Z" },
-      { externalId: "yt:vid00000001", kind: "video", title: "Le volcan au bicarbonate", detail: "Les Petites Expériences", url: "https://www.youtube.com/watch?v=vid00000001", publishedAt: "2026-11-29T17:00:00Z" },
+      { externalId: "yt:vid00000002", kind: "video", title: "La fusée en carton", detail: "Les Petites Expériences", url: "https://www.youtube.com/watch?v=vid00000002", publishedAt: "2026-12-06T17:00:00Z", minutes: 63 },
+      { externalId: "yt:vid00000001", kind: "video", title: "Le volcan au bicarbonate", detail: "Les Petites Expériences", url: "https://www.youtube.com/watch?v=vid00000001", publishedAt: "2026-11-29T17:00:00Z", minutes: null },
     ]);
     expect(JSON.parse(r.cursor!)).toEqual({ channelId: CH, uploads: "UUInventedChannel0000001", title: "Les Petites Expériences", etag: "uploads-etag-1" });
   });
@@ -491,7 +491,7 @@ describe("the YouTube adapter (Data API)", () => {
   });
 
   it("asks a channel by its id when the address names it", async () => {
-    const { fetch, calls } = fakeFetch(json(fixture("youtube/channels.json")), json(fixture("youtube/playlistItems.json")));
+    const { fetch, calls } = fakeFetch(json(fixture("youtube/channels.json")), json(fixture("youtube/playlistItems.json")), json(fixture("youtube/videos.json")));
     await yt.fetch({ ref: `https://www.youtube.com/channel/${CH}`, settings: {}, cursor: null, fetch, now: NOW });
     expect(new URL(calls[0]!.url).searchParams.get("id")).toBe(CH);
   });
@@ -523,8 +523,8 @@ describe("the YouTube adapter (Data API)", () => {
   });
 
   it("is offered only where the owner's key is set", () => {
-    expect(Object.keys(adaptersFor({}))).toEqual(["anilist", "mangaupdates", "venue", "page", "rss"]);
+    expect(Object.keys(adaptersFor({}))).toEqual(["anilist", "mangaupdates", "peertube", "venue", "page", "rss"]);
     expect(Object.keys(adaptersFor({ RADAR_YOUTUBE_KEY: " " }))).not.toContain("youtube");
-    expect(Object.keys(adaptersFor({ RADAR_YOUTUBE_KEY: KEY }))).toEqual(["anilist", "mangaupdates", "youtube", "venue", "page", "rss"]);
+    expect(Object.keys(adaptersFor({ RADAR_YOUTUBE_KEY: KEY }))).toEqual(["anilist", "mangaupdates", "youtube", "peertube", "venue", "page", "rss"]);
   });
 });

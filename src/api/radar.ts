@@ -23,6 +23,8 @@ import { GithubError, githubConfigFrom, publicConfig, runExport, type GithubConf
 import { createApp, type Auth } from "./app.ts";
 import { ActionStore } from "../store/actions.ts";
 import { actionRoutes } from "./actions.ts";
+import { trialRoutes } from "./trials.ts";
+import { TrialStore } from "../store/trials.ts";
 import type { BrainProject } from "../core/brain.ts";
 import { linkRoutes } from "./links.ts";
 import { recipeRoutes } from "./recipes.ts";
@@ -46,6 +48,7 @@ export interface RadarDeps {
   reports?: ReportStore;
   suggestions?: SuggestionStore;
   actions?: ActionStore;
+  trials?: TrialStore;
   adapters?: Record<string, Adapter>;
   /** The ingest API's token (RADAR_INGEST_TOKEN); without one, /ingest/* answers 404. */
   ingestToken?: string;
@@ -97,7 +100,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), actions = new ActionStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), actions = new ActionStore(db), trials = new TrialStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -173,6 +176,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
       accesses: await sharing.accesses(userId),
       projects: await actions.projects(userId),
       actions: await actions.list(userId, { all: true }),
+      trials: await trials.list(userId),
       focusUnlocks: await store.listUnlocks(userId),
       passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),
     });
@@ -312,10 +316,13 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   app.route("/", audioRoutes({ signedIn, reports, voice }));
 
   // --- the links the user sends themselves (api/links.ts) ---
-  app.route("/", linkRoutes({ signedIn, store, fetch: fetchFn }));
+  app.route("/", linkRoutes({ signedIn, store, adapters, fetch: fetchFn }));
 
   // --- what the user prepares from an item, for their projects (api/actions.ts) ---
   app.route("/", actionRoutes({ signedIn, store, actions, brain }));
+
+  // --- what the user tries from their reports, and their balance (api/trials.ts) ---
+  app.route("/", trialRoutes({ signedIn, reports, trials }));
 
   // --- what Radar proposes to follow (core/suggest.ts) ---
   /** The hub's other apps' notices, shown at the end of the digest: [{title, body, app, at}]. */

@@ -1,6 +1,6 @@
 // A link the user sends themselves (POST /api/links): kept, and to read in the feed, in the follow « Mes liens ».
 import { InputError } from "./model.ts";
-import { SourceError, USER_AGENT, httpUrl, readCapped } from "./sources.ts";
+import { SourceError, USER_AGENT, httpUrl, readCapped, type Adapter, type LinkAbout } from "./sources.ts";
 import { mayFetch } from "../sources/robots.ts";
 import { isYouTube } from "../sources/rss.ts";
 import { parse } from "node-html-parser";
@@ -41,6 +41,18 @@ export async function titleOf(url: string, fetchFn: typeof fetch): Promise<strin
     if (e instanceof SourceError || e instanceof TypeError || e instanceof DOMException) return "";
     throw e;
   }
+}
+
+/** What the sources Radar reads by an API say of an address; null when none knows it, or when it does not answer. */
+export async function aboutLink(url: string, adapters: Adapter[], fetchFn: typeof fetch): Promise<LinkAbout | null> {
+  for (const a of adapters) {
+    const about = await a.about?.(url, { fetch: fetchFn }).catch((e) => {
+      if (e instanceof SourceError || e instanceof TypeError || e instanceof DOMException) return null;
+      throw e;
+    });
+    if (about?.title) return about;
+  }
+  return null;
 }
 
 /** The title a link is kept with: the one given, else the page's, else its address. */

@@ -34,9 +34,10 @@ describe("the month, told", () => {
         rising: [{ word: "compost", count: 4, before: 1 }],
         debates: [{ subject: "compost", for: { title: "Pour !", url: null, detail: "A" }, against: { title: "Contre", url: null, detail: "B" } }],
         articles: [entry("Un autre")],
+        trial: { title: "Un autre", url: null, idea: "Ouvrir la réunion par un tour de table" },
       }),
     ], { running: true })!.paragraphs.join("\n");
-    for (const s of ["jusqu’à aujourd’hui", "À écouter en premier : Un épisode, dans Le Podcast. Une phrase entière.\n", "2 médias racontent ceci : Lumen ferme. Un titre évoque un démenti ou un désaccord. Attention, les chiffres diffèrent : 300 postes selon A et C, 450 postes selon B.", "Ce qui monte : taille douce et compost.", "Des avis opposés sur compost. D’un côté : Pour !, dans A. De l’autre : Contre, dans B.", "Et aussi : Un autre, dans Le Courrier."]) expect(text).toContain(s);
+    for (const s of ["jusqu’à aujourd’hui", "À écouter en premier : Un épisode, dans Le Podcast. Une phrase entière.\n", "2 médias racontent ceci : Lumen ferme. Un titre évoque un démenti ou un désaccord. Attention, les chiffres diffèrent : 300 postes selon A et C, 450 postes selon B.", "Ce qui monte : taille douce et compost.", "Des avis opposés sur compost. D’un côté : Pour !, dans A. De l’autre : Contre, dans B.", "Et aussi : Un autre, dans Le Courrier.", "À essayer avec ton équipe : Ouvrir la réunion par un tour de table."]) expect(text).toContain(s);
   });
 
   it("says no address nor sign", () => {

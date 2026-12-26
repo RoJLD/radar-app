@@ -51,7 +51,9 @@ import { parsePacks, type Pack } from "../core/packs.ts";
 import { mailerFrom } from "../mail/mail.ts";
 import { buildAndDeliver } from "./deliver.ts";
 import { pushSetup, type PushSetup } from "./push-keys.ts";
-import { aiRunnerFrom, summariser } from "./ai.ts";
+import { aiRunnerFrom, summariser, trialWriter } from "./ai.ts";
+import { askTrials } from "./trials.ts";
+import { TrialStore } from "../store/trials.ts";
 import { SuggestionStore } from "../store/suggestions.ts";
 import { ReportStore } from "../store/reports.ts";
 import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
@@ -234,7 +236,8 @@ export async function main(): Promise<void> {
             for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
             const proposed = await suggestions.lookDue(fetch, console.log);
             if (proposed) console.log(`radar: ${proposed} thing(s) to follow proposed`);
-            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(ai.runner && { summarise: summariser(db, ai.runner) }), log: console.log });
+            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(ai.runner && { summarise: summariser(db, ai.runner), suggestTrial: trialWriter(db, ai.runner) }), log: console.log });
+            await askTrials({ trials: new TrialStore(db), notify: push.send && createPush({ db, ...push }).notify, log: console.log });
             if (r.checked || built) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s), ${built} report(s) built`);
           },
         });

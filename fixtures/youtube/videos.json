@@ -1,0 +1,7 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    { "id": "vid00000002", "snippet": { "title": "La fusée en carton", "channelTitle": "Les Petites Expériences" }, "contentDetails": { "duration": "PT1H2M40S" } },
+    { "id": "vid00000001", "snippet": { "title": "Le volcan au bicarbonate", "channelTitle": "Les Petites Expériences" }, "contentDetails": { "duration": "P0D" } }
+  ]
+}

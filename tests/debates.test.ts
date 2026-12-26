@@ -17,7 +17,7 @@ import { storyLine } from "../web/stories.js";
 const NOW = new Date("2026-12-20T12:00:00.000Z");
 let n = 0;
 const item = (title: string, detail: string, extra: Partial<Item> = {}): Item => ({
-  id: `i${++n}`, followId: "f", source: "rss", externalId: `x${n}`, title, detail, url: `https://a.example/${n}`, audioUrl: null,
+  id: `i${++n}`, followId: "f", source: "rss", externalId: `x${n}`, title, detail, url: `https://a.example/${n}`, audioUrl: null, minutes: null,
   publishedAt: "2026-12-18T08:00:00.000Z", priority: "week", score: 5, feedback: null, savedAt: null, seen: false, seenAt: null, createdAt: "2026-12-18T09:00:00.000Z", ...extra,
 });
 const lines = (...titles: string[]) => figuresOf(titles.map((t, i) => item(t, `M${i}`))).map(figuresLine);

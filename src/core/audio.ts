@@ -62,6 +62,7 @@ function theme(c: ReportContent): string[] {
   for (const d of (c.debates ?? []).slice(0, 2)) out.push(`Des avis opposés sur ${sayable(d.subject)}. D’un côté : ${cited(d.for.title, d.for.detail)} De l’autre : ${cited(d.against.title, d.against.detail)}`);
   const more = [...c.podcasts.slice(0, 1), ...c.articles].slice(0, READS);
   if (more.length) out.push(`Et aussi : ${more.map((e) => cited(e.title, by(e))).join(" ")}`);
+  if (c.trial) out.push(c.trial.idea ? `À essayer avec ton équipe : ${sentence(sayable(c.trial.idea))}` : `Une chose à essayer avec ton équipe, dans l’article : ${sentence(sayable(c.trial.title))}`);
   return out;
 }
 

@@ -10,6 +10,7 @@ import { isHidden, tasteScorer } from "../core/ranking.ts";
 import { debatesOf } from "../core/debates.ts";
 import { storiesOf } from "../core/stories.ts";
 import type { Reason } from "../core/suggest.ts";
+import type { TrialIdea } from "../core/trials.ts";
 import { toItem, type ItemRow } from "./store.ts";
 import type { Period } from "../core/digest.ts";
 
@@ -94,6 +95,13 @@ export class ReportStore {
   /** Adds the AI's lines to a report. */
   async addSummary(r: Report, summary: string): Promise<Report> {
     const content = { ...r.content, summary };
+    await this.db.run("UPDATE reports SET content = ? WHERE id = ?", [JSON.stringify(content), r.id]);
+    return { ...r, content };
+  }
+
+  /** Adds what the AI proposes to try. */
+  async addTrial(r: Report, trial: TrialIdea): Promise<Report> {
+    const content = { ...r.content, trial };
     await this.db.run("UPDATE reports SET content = ? WHERE id = ?", [JSON.stringify(content), r.id]);
     return { ...r, content };
   }

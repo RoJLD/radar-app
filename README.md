@@ -90,6 +90,12 @@ On Windows, « Préparer l'audio » makes a file with a French voice of the syst
 
 In « Mes projets », name a project and the words that concern it. An article whose title holds one of them says « Touche : » and the project's name, and the draft is linked to it. Radar compares words only.
 
+### From reading to doing
+
+A report proposes one thing to try with your team when one of its articles says how to do something. With the AI of the summaries on, for a follow that asks for it, the idea is worded for you, from that article or from the favourite; else you word it. « Essayer », in the Rapports tab, keeps it with a day.
+
+On that day Radar asks above the feed whether it worked, and by a notification when they are on, never before 9. Under the reports, « Ton bilan » counts by month what you marked seen, kept and applied (the actions done and the trials answered). It counts your own gestures only: Radar still does not record clicks or reading time.
+
 ### With your own log of decisions
 
 Set `RADAR_BRAIN` to a folder on the machine that runs Radar (on Windows, `.\tools\settings.ps1 -Brain <folder>` keeps it), and an article that touches a project also shows up to three decisions of that project to read again: those that hold the same word, those that say it in their title first. A decision that a later « REVERSAL: <its title> » takes back is left out. Radar says that both speak of the word, not that the decision is wrong.
@@ -110,6 +116,10 @@ Radar only reads that folder, for the machine's own account. Nothing of it is st
 ### Links to read later
 
 Paste one in the Gardés tab, or share it to Radar from a phone where the app is installed (Android; an iPhone does not offer this to web apps). Radar reads the page once for its title, removes the usual trackers from the address, and puts the link in the feed and among what you keep.
+
+### Videos to see
+
+« Vidéos à voir », in the Gardés tab, gathers the videos you have not seen: those of the channels you follow, and the links you kept. Say how much time you have, and it shows those that fit. A PeerTube channel needs nothing; a YouTube one needs your key for its official API (`RADAR_YOUTUBE_KEY`), which also gives a YouTube link its title and its length.
 
 ### Your own algorithm
 

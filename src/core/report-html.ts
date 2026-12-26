@@ -72,6 +72,7 @@ ${c.favourite ? `<h2>Le coup de cœur</h2><div class="fav">${entry(c.favourite)}
 ${told ? `<h2>Ce que plusieurs médias racontent</h2><ul>${told}</ul>` : ""}
 ${debates ? `<h2>Des avis opposés</h2><p class="m">Repérés aux mots des titres : lis les deux avant de conclure.</p><ul>${debates}</ul>` : ""}
 ${section("Podcasts", c.podcasts)}${section("Articles", c.articles)}
+${c.trial ? `<h2>Une chose à essayer en équipe</h2>${c.trial.idea ? `<p class="t">${esc(c.trial.idea)}</p><p class="m">Proposé par une IA, d’après ` : "<p>Prends une idée de ce contenu, et essaie-la avec ton équipe : "}${c.trial.url ? `<a href="${esc(c.trial.url)}">${esc(c.trial.title)}</a>` : esc(c.trial.title)}</p>` : ""}
 ${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
 ${emerging ? `<h2>Des sujets nouveaux, hors de tes mots-clés</h2><ul>${emerging}</ul>` : ""}
 ${c.discovery ? `<h2>Une source à découvrir</h2><p class="t">${c.discovery.url ? `<a href="${esc(c.discovery.url)}">${esc(c.discovery.title)}</a>` : esc(c.discovery.title)}</p><p class="m">${esc(c.discovery.why)}</p>` : ""}
@@ -93,6 +94,7 @@ export function reportText(r: Report): string {
     ...(c.debates?.length ? [`Avis opposés\n${c.debates.map((d) => `- ${d.subject} : « ${d.for.title} » (${d.for.detail}), mais « ${d.against.title} » (${d.against.detail})`).join("\n")}`] : []),
     ...more("À écouter", c.podcasts),
     ...more("À lire", c.articles),
+    ...(c.trial ? [`À essayer en équipe : ${c.trial.idea ?? `une idée de « ${c.trial.title} »`}`] : []),
     ...(c.rising.length ? [`Thèmes qui montent : ${c.rising.map((t) => t.word).join(", ")}`] : []),
     ...(c.emerging?.length ? [`Sujets nouveaux : ${c.emerging.map((t) => t.word).join(", ")}`] : []),
   ].join("\n\n");

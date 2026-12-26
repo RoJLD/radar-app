@@ -3,10 +3,12 @@ import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
+import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
 import { setupAudio } from './audio.js';
 import { setupSignals } from './signals.js';
+import { setupVideos } from './videos.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
@@ -14,7 +16,7 @@ import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } fr
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [], links: {} };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [], links: {}, trials: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
 // a notification opens /?v=rapports
@@ -421,7 +423,7 @@ function renderReports() {
   $('rp-list').innerHTML = (S.reports || [])
     .map((r) => {
       const l = reportLine(r);
-      return `<div class="card"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div><button class="btn" data-report="${esc(r.id)}">Lire</button></div>`;
+      return `<div class="card"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div><div class="acts">${trialButton(r, S.trials)}<button class="btn" data-report="${esc(r.id)}">Lire</button></div></div>`;
     })
     .join('');
   renderChannels();
@@ -562,6 +564,7 @@ function render() {
   renderDiscover();
   renderReports();
   renderLibrary();
+  videos.render();
   renderAccount();
   renderGithubExport();
   banner(S.offline ? `Hors ligne : dernière copie du ${new Date(S.savedAt).toLocaleString('fr-FR')}.` : '');
@@ -665,6 +668,7 @@ async function load() {
   void audio.refresh();
   door.refresh();
   actions.refresh();
+  trials.refresh();
 }
 
 async function signedIn(promise, done) {
@@ -1081,6 +1085,7 @@ document.addEventListener('click', async (e) => {
     api.patchSettings({ filter: b.dataset.f }).catch(() => {}); // a filter not saved offline is no loss
     return;
   }
+  if (b.dataset.try) return trials.open(S.reports.find((r) => r.id === b.dataset.try));
   if (b.dataset.prepare) return actions.prepare(b.dataset.prepare);
   if (b.dataset.seen) {
     const n = S.items.find((x) => x.id === b.dataset.seen);
@@ -1366,6 +1371,8 @@ $('dg-freq').addEventListener('change', async (e) => {
   }
 });
 
+const videos = setupVideos({ card: (n) => itemCard(n), items: () => S.items, follows: visibleFollows });
+
 const recipes = setupRecipes({
   api,
   toast,
@@ -1389,6 +1396,16 @@ const actions = setupActions({
     S.links = links;
     renderFeed();
     renderLibrary();
+  },
+});
+
+const trials = setupTrials({
+  api,
+  toast,
+  failed,
+  changed(list) {
+    S.trials = list;
+    renderReports();
   },
 });
 

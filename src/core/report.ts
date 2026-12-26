@@ -6,6 +6,7 @@ import { escapeRe, found, isRepeat, plain } from "./relevance.ts";
 import type { Signal } from "./signals.ts";
 import { figuresLine, type Debate } from "./debates.ts";
 import { isContested, type Story } from "./stories.ts";
+import { trialFrom, type TrialIdea } from "./trials.ts";
 
 export const REPORT_FREQUENCIES = ["weekly", "monthly"] as const;
 export type ReportFrequency = (typeof REPORT_FREQUENCIES)[number];
@@ -54,6 +55,8 @@ export interface ReportContent {
   debates?: { subject: string; for: ReportView; against: ReportView }[];
   /** Set when the follow is a question (its name ends with « ? »): the answer of the period before, when there was one. */
   question?: { before: string | null };
+  /** One thing to try, from one of its articles (core/trials.ts). */
+  trial?: TrialIdea;
   /** An AI's few lines, when asked; the answer, when the follow is a question. */
   summary?: string;
 }
@@ -237,12 +240,17 @@ export function buildReport({
     .slice(0, MAX_TOLD + MAX_CONTESTED)
     .map((s) => ({ title: s.items[0]!.title, url: s.items[0]!.url, publishers: s.publishers, disputed: s.disputed, ...(s.figures.length && { figures: s.figures.map(figuresLine) }) }));
   const view = (i: Item): ReportView => ({ title: i.title, url: i.url, detail: publisherOf(i) });
-  return {
-    name,
-    found: ranked.length,
+  const entries = {
     favourite: favourite && toEntry(favourite),
     podcasts: pick(rest.filter((i) => i.audioUrl)),
     articles: pick(rest.filter((i) => !i.audioUrl)),
+  };
+  const trial = trialFrom(entries);
+  return {
+    name,
+    found: ranked.length,
+    ...entries,
+    ...(trial && { trial }),
     rising,
     silent,
     ...(emerging.length && { emerging: emerging.map((s) => ({ word: s.term, count: s.count, publishers: s.publishers.length })) }),

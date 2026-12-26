@@ -17,6 +17,8 @@ export interface Entry {
   /** What the source says of it, as plain text: read by the sort by relevance and the reports. */
   summary?: string;
   publishedAt?: string | null;
+  /** How long a video lasts, in minutes (at least 1), when its source says. */
+  minutes?: number | null;
   contentHash?: string | null;
 }
 
@@ -73,6 +75,13 @@ export interface LinkOffer {
   language: string | null;
 }
 
+/** What a source says of one address (POST /api/links): its title, who publishes it, how long it lasts. */
+export interface LinkAbout {
+  title: string;
+  detail: string;
+  minutes: number | null;
+}
+
 /** A setting the page asks for when attaching the source (a venue's CSS selector). */
 export interface SettingField {
   key: string;
@@ -97,6 +106,8 @@ export interface Adapter {
   search?(q: string, ctx: { fetch: typeof fetch }): Promise<SearchHit[]>;
   /** Where the source says the work can be watched or read, when it says (GET /api/follows/:id/links). */
   links?(ref: string, ctx: { fetch: typeof fetch }): Promise<LinkOffer[]>;
+  /** What a link the user keeps is, when this source knows that address; null for an address of another site. */
+  about?(url: string, ctx: { fetch: typeof fetch }): Promise<LinkAbout | null>;
 }
 
 /** The User-Agent Radar sends: a generic reader's name, and nothing about its user. */
