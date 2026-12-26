@@ -181,6 +181,16 @@ Radar listens on this machine only. To share outside, set both variables and poi
 | `RADAR_SHARE_PORT` | a port that answers these reads and nothing else of Radar, such as `8791` |
 | `RADAR_SHARE_ORIGIN` | the https address the tunnel gives it |
 
+### For your own agents
+
+Claude Code and other tools that speak MCP can read Radar on the computer that holds it: search what you read, kept or received, see what is new, and read the reports. From Radar's folder, in PowerShell:
+
+```powershell
+claude mcp add --scope user radar -- node "$PWD\node_modules\tsx\dist\cli.mjs" "$PWD\src\node\mcp.ts"
+```
+
+It opens the store's file read-only, so an agent can change nothing, and it works whether Radar runs or not. It opens no port. What an agent reads there goes to the AI that agent uses. `claude mcp remove --scope user radar` takes it back.
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share this code for any noncommercial purpose.
