@@ -3,6 +3,7 @@
 import { Hono, type Context } from "hono";
 import { InputError, type Follow } from "../core/model.ts";
 import { planRecipe } from "../core/recipes.ts";
+import { storiesOf } from "../core/stories.ts";
 import type { Adapter } from "../core/sources.ts";
 import { dayOf } from "../core/deadlines.ts";
 import { DEADLINE_ID } from "../sources/page.ts";
@@ -10,6 +11,7 @@ import type { SourceStore } from "../store/sources.ts";
 import type { Store } from "../store/store.ts";
 
 const MAX_DEADLINES = 50;
+const STORIES_DAYS = 35;
 
 export interface RecipeDeps {
   signedIn: (c: Context) => Promise<string>;
@@ -52,6 +54,13 @@ export function recipeRoutes({ signedIn, store, sources, adapters, now = () => n
       follows.push(follow);
     }
     return c.json({ follows, added }, 201);
+  });
+
+  // What several publishers tell, among the items of the last weeks; the page folds each story in one card.
+  app.get("/api/stories", async (c) => {
+    const since = new Date(now().getTime() - STORIES_DAYS * 86_400_000).toISOString();
+    const items = (await store.listItems(await signedIn(c))).filter((i) => (i.publishedAt ?? i.createdAt) >= since);
+    return c.json(storiesOf(items).map((s) => ({ ids: s.items.map((i) => i.id), publishers: s.publishers, disputed: s.disputed })));
   });
 
   app.get("/api/deadlines", async (c) => {

@@ -2,7 +2,8 @@
 import type { SqlDb } from "@hub/web-kit/store";
 import { MAIL_TRIES, mailDueAt } from "../core/delivery.ts";
 import type { Relevance } from "../core/relevance.ts";
-import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
+import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, isQuestion, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
+import { storiesOf } from "../core/stories.ts";
 import type { Reason } from "../core/suggest.ts";
 import { toItem, type ItemRow } from "./store.ts";
 import type { Period } from "../core/digest.ts";
@@ -111,16 +112,19 @@ export class ReportStore {
     const { every, email } = JSON.parse(f.report) as ReportSettings;
     const period = reportPeriod(now, every, back);
     const before = reportPeriod(now, every, back + 1);
-    const previous = await this.db.first<{ created_at: string }>("SELECT created_at FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, before.start]);
+    const previous = await this.db.first<{ created_at: string; content: string }>("SELECT created_at, content FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, before.start]);
     const rows = await this.db.all<ItemRow & { summary: string }>("SELECT * FROM items WHERE follow_id = ?", [f.id]);
     const items = rows.map((r) => ({ ...toItem(r), summary: r.summary }));
+    const read = itemsOf(items, period, previous?.created_at ?? null);
     const content = buildReport({
       name: f.name,
-      items: itemsOf(items, period, previous?.created_at ?? null),
+      items: read,
+      stories: storiesOf(read),
       before: items.filter((i) => inPeriod(dateOf(i), before)),
       topics: f.relevance ? (JSON.parse(f.relevance) as Relevance).topics : [],
       silent: await this.silent(f.id, now),
     });
+    if (isQuestion(f.name)) content.question = { before: previous ? ((JSON.parse(previous.content) as ReportContent).summary ?? null) : null };
     const waiting = await this.db.all<{ title: string; url: string | null; reasons: string }>("SELECT title, url, reasons FROM suggestions WHERE user_id = ? AND kind = 'feed' AND state = 'new' ORDER BY created_at DESC", [f.user_id]);
     for (const s of waiting) {
       const reason = (JSON.parse(s.reasons) as Reason[]).find((r) => r.followId === f.id);

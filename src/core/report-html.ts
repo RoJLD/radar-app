@@ -55,6 +55,7 @@ ${list ? `<h2>Les rapports</h2><ul class="e">${list}</ul>` : "<h2>Rien pour l’
 export function reportHtml(r: Report): string {
   const c = r.content;
   const rising = c.rising.map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "titre")}, contre ${t.before} la période précédente</li>`).join("");
+  const told = (c.told ?? []).map((t) => `<li>${t.url ? `<a href="${esc(t.url)}">${esc(t.title)}</a>` : esc(t.title)}<p class="m">${plural(t.publishers.length, "média")} : ${esc(t.publishers.join(", "))}${t.disputed ? " · un titre parle d’un démenti ou d’un désaccord" : ""}</p></li>`).join("");
   const silent = c.silent.map((s) => `<li>${esc(s.name)} : ${esc(s.why)}</li>`).join("");
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -62,8 +63,10 @@ export function reportHtml(r: Report): string {
 <style>${STYLE}</style></head><body>
 <h1>${esc(reportTitle(r))}</h1>
 <p class="m">${plural(c.found, "contenu retenu", "contenus retenus")}${r.final ? "" : ` · période en cours, au ${day(r.createdAt)}`}</p>
-${c.summary ? `<p class="ai">${esc(c.summary)}</p><p class="m">Synthèse écrite par une IA à partir des titres et des extraits.</p>` : ""}
+${c.summary ? `${c.question ? "<h2>La réponse, à ce jour</h2>" : ""}<p class="ai">${esc(c.summary)}</p><p class="m">${c.question ? "Réponse" : "Synthèse"} écrite par une IA à partir des titres et des extraits.</p>` : ""}
+${c.question?.before ? `<h2>La réponse d’avant</h2><p class="s">${esc(c.question.before)}</p>` : ""}
 ${c.favourite ? `<h2>Le coup de cœur</h2><div class="fav">${entry(c.favourite)}</div>` : "<h2>Rien de nouveau</h2><p>Aucun contenu n’a passé le tri sur cette période.</p>"}
+${told ? `<h2>Ce que plusieurs médias racontent</h2><ul>${told}</ul>` : ""}
 ${section("Podcasts", c.podcasts)}${section("Articles", c.articles)}
 ${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
 ${c.discovery ? `<h2>Une source à découvrir</h2><p class="t">${c.discovery.url ? `<a href="${esc(c.discovery.url)}">${esc(c.discovery.title)}</a>` : esc(c.discovery.title)}</p><p class="m">${esc(c.discovery.why)}</p>` : ""}
@@ -81,6 +84,7 @@ export function reportText(r: Report): string {
     reportTitle(r),
     ...(c.summary ? [c.summary] : []),
     `Coup de cœur : ${line(c.favourite)}`,
+    ...(c.told?.length ? [`Ce que plusieurs médias racontent\n${c.told.slice(0, 3).map((t) => `- ${t.title} (${t.publishers.length} médias)`).join("\n")}`] : []),
     ...more("À écouter", c.podcasts),
     ...more("À lire", c.articles),
     ...(c.rising.length ? [`Thèmes qui montent : ${c.rising.map((t) => t.word).join(", ")}`] : []),

@@ -19,16 +19,23 @@ export const RECIPES = [
     pages: 'Les pages officielles à surveiller, une adresse par ligne (facultatif)',
     hint: 'Radar suit les lois, aides, formations et appels à projets sur ce sujet. Il relève les dates limites écrites sur les pages.',
   },
+  {
+    id: 'question',
+    label: 'Une question, dans le temps',
+    name: 'Ta question',
+    about: 'De quoi elle parle : des mots équivalents, séparés par des virgules',
+    on: 'Et surtout de : des mots équivalents, séparés par des virgules',
+    hint: 'Exemple : « L’IA change-t-elle le rôle des managers ? », avec « IA, intelligence artificielle » puis « manager, encadrement ». Chaque mois, un rapport fait le point. Si l’IA des résumés est activée, elle rédige une réponse et dit ce qui a changé ; sinon tu as les articles, triés.',
+  },
 ];
 const SHOWN = 3;
+const FIELDS = ['name', 'precision', 'about', 'on', 'pages'];
 
 /** The form's values as the API takes them. */
-export const recipeBody = (recipe, { name, precision, pages }) => ({
-  recipe,
-  name: name.trim(),
-  precision: precision.trim(),
-  pages: pages.split('\n').map((p) => p.trim()).filter(Boolean),
-});
+export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '' }) =>
+  recipe === 'question'
+    ? { recipe, name: name.trim(), about: about.trim(), on: on.trim() }
+    : { recipe, name: name.trim(), precision: precision.trim(), pages: pages.split('\n').map((p) => p.trim()).filter(Boolean) };
 
 const dayNumber = (iso) => Date.UTC(...iso.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))) / 86400000;
 
@@ -54,12 +61,14 @@ export function deadlinesView(list, now = new Date(), all = false) {
 export function setupRecipes({ api, toast, failed, added }) {
   const box = document.createElement('details');
   box.className = 'rel recipe';
-  box.innerHTML = `<summary>Suivre une entreprise, un droit ou une aide</summary>
+  box.innerHTML = `<summary>Suivre une entreprise, un droit ou une question</summary>
     <form class="src-form">
       <label class="field"><span>Ce que tu veux suivre</span><select name="recipe">${RECIPES.map((r) => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select></label>
       <p class="tag" data-hint></p>
-      <label class="field"><span data-for="name"></span><input name="name" required maxlength="80" autocomplete="off"></label>
+      <label class="field"><span data-for="name"></span><input name="name" required maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="precision"></span><input name="precision" maxlength="80" autocomplete="off"></label>
+      <label class="field"><span data-for="about"></span><input name="about" maxlength="200" autocomplete="off"></label>
+      <label class="field"><span data-for="on"></span><input name="on" maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="pages"></span><textarea name="pages" rows="2" inputmode="url" placeholder="https://…"></textarea></label>
       <div class="row end"><button class="btn primary">Suivre</button></div>
     </form>`;
@@ -72,7 +81,11 @@ export function setupRecipes({ api, toast, failed, added }) {
   const describe = () => {
     const r = RECIPES.find((x) => x.id === field('recipe').value);
     box.querySelector('[data-hint]').textContent = r.hint;
-    for (const s of box.querySelectorAll('[data-for]')) s.textContent = r[s.dataset.for];
+    for (const s of box.querySelectorAll('[data-for]')) {
+      s.textContent = r[s.dataset.for] || '';
+      s.parentElement.hidden = !r[s.dataset.for];
+    }
+    for (const n of ['about', 'on']) field(n).required = Boolean(r[n]);
   };
   field('recipe').addEventListener('change', describe);
   describe();
@@ -82,8 +95,8 @@ export function setupRecipes({ api, toast, failed, added }) {
     const b = form.querySelector('button');
     b.disabled = true;
     try {
-      const r = await api.addRecipe(recipeBody(field('recipe').value, { name: field('name').value, precision: field('precision').value, pages: field('pages').value }));
-      for (const n of ['name', 'precision', 'pages']) field(n).value = '';
+      const r = await api.addRecipe(recipeBody(field('recipe').value, Object.fromEntries(FIELDS.map((n) => [n, field(n).value]))));
+      for (const n of FIELDS) field(n).value = '';
       added(r.follows);
       toast(r.added ? `${r.follows[0].name} : suivi, lu au prochain passage du radar` : `${r.follows[0].name} : déjà suivi`);
     } catch (err) {

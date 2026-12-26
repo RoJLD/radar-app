@@ -39,11 +39,17 @@ Optional. Set these variables in the environment that starts the server, never i
 
 Gmail gives a password for applications once the account has two-step verification. Then choose « L'envoyer par e-mail » in a follow's sources, and try it from the Rapports tab.
 
-### A company, a right or a grant
+### A company, a right or a question
 
-In the Suivis tab, « Suivre une entreprise, un droit ou une aide » asks for a name and adds the news of the last month, sorted by relevance. The search goes to Google News, with the name you typed. The pages you give are watched for their changes. Job offers are not collected.
+In the Suivis tab, « Suivre une entreprise, un droit ou une question » asks for a name and adds the news of the last month, sorted by relevance. The search goes to Google News, with the name you typed. The pages you give are watched for their changes. Job offers are not collected.
 
 The limits written on watched pages (« dépôt avant le 30 juin 2027 ») appear above the feed, with the line that says them. They are read by rules, in French: check the page before you rely on one.
+
+A question is followed with the words that name its two sides. Its monthly report gathers what was published on both; with the AI of the summaries on, it answers the question from those titles and extracts, starting from the answer of the month before.
+
+### One fact, several publishers
+
+Articles whose titles tell the same fact within five days are one card in the feed, with the other publishers under it, and the reports list the facts told the most. The grouping compares the titles' rare words. It says how many publishers tell a fact, not that it is true: they often repeat one another.
 
 ### Links to read later
 
