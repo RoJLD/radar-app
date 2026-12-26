@@ -529,7 +529,7 @@ function renderAccount() {
     return;
   }
   $('account').innerHTML =
-    `<p>Connecté : <b>${esc(me.user.displayName)}</b></p><section id="account-safety" class="opts" hidden></section>` +
+    `<p>${me.user.id === 'local' ? 'Cet appareil est connecté à ton Radar.' : `Connecté : <b>${esc(me.user.displayName)}</b>`}</p><section id="account-safety" class="opts" hidden></section>` +
     (me.user.id === 'local' && onThisPc ? '' : '<button class="btn" id="add-passkey">Ajouter une passkey (cet appareil)</button>') +
     '<button class="btn" id="export">Exporter mes données</button>' +
     '<button class="btn" id="logout">Se déconnecter</button>' +

@@ -187,3 +187,4 @@ main>#door-in{margin-bottom:16px}
 .action .row{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
 .action .btn{min-height:36px;padding:0 12px;font-size:14px}
 #v-gardes h2{margin-top:16px}
+#door-in[hidden],#signup[hidden],#signin[hidden]{display:none}
