@@ -44,7 +44,7 @@ jobs:
           retention-days: 14
 
   voice:
-    # The month's audio is made by a voice of Windows, where Radar runs: only a Windows machine can try it.
+    # What only a Windows machine can try: the voice that reads the month, and the launcher of the desktop shortcut.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
           node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm vitest run tests/audio.test.ts
+      - run: pnpm vitest run tests/audio.test.ts tests/launch.test.ts
 
   compat-prev:
     # The last release's tests on this commit's code: what the last tag promised still holds. A test that has to
