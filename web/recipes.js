@@ -162,11 +162,21 @@ export function setupRecipes({ api, toast, failed, added }) {
     }
   });
 
+  /** Opens the form on a recipe. */
+  const open = (id) => {
+    box.open = true;
+    field('recipe').value = id;
+    describe();
+    box.scrollIntoView({ block: 'start' });
+    field('name').focus({ preventScroll: true });
+  };
+
   let list = [];
   due.addEventListener('click', (e) => {
     if (e.target.closest('button')) due.innerHTML = deadlinesView(list, new Date(), true);
   });
   return {
+    open,
     async refresh() {
       try {
         list = await api.deadlines();

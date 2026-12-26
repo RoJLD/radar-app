@@ -92,8 +92,8 @@ export function itemLine(item, follow) {
   return Number.isInteger(item.score) ? `${line} · pertinence ${item.score}` : line;
 }
 
-/** The ready-made themes still to add (GET /api/packs): those the user does not follow. */
-export const packsToAdd = (packs, follows) => (packs || []).filter((p) => !follows.some((f) => f.category === 'theme' && f.name === p.name));
+/** The ready-made themes still to add (GET /api/packs): those the user does not follow, the trades apart (start.js). */
+export const packsToAdd = (packs, follows) => (packs || []).filter((p) => !p.trade && !follows.some((f) => f.category === 'theme' && f.name === p.name));
 
 /** Keywords typed in one field, separated by commas or lines. */
 export const keywordsOf = (text) => [...new Set(String(text).split(/[,\n]/).map((w) => w.trim()).filter(Boolean))];

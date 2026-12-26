@@ -197,3 +197,10 @@ main>#door-in{margin-bottom:16px}
 /* the question about a thing tried, above the feed */
 .ask{background:var(--card);border-radius:16px;padding:16px 20px;margin-bottom:16px}
 .ask .row{display:flex;flex-wrap:wrap;gap:8px}
+/* the first start */
+.start{background:var(--card);border-radius:16px;padding:20px;margin-bottom:16px}.start h2{margin:4px 0 8px}
+.start .checks{gap:12px;margin:16px 0}.start .checks label{align-items:flex-start}.start .checks input{width:22px;height:22px;flex:none;margin:2px 0 0;accent-color:var(--blue)}.start .checks small{color:var(--mute)}
+.start .row,.start-ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.start-ideas .btn{white-space:normal;text-align:left}
+.start li+li{margin-top:6px}
+.recipe .card{background:var(--bg)}
+.recipe{scroll-margin-top:64px}

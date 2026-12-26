@@ -24,6 +24,10 @@ While the server runs, it reads the sources and builds the reports by itself (`R
 
 A theme with its sources, its keywords and its report can be added in one click from the Suivis tab. Write yours in `data/packs.json`, which Git ignores; `fixtures/packs.json` shows the form, with an invented theme.
 
+### Ready-made by trade
+
+On its first start Radar asks for your trade: manager, human resources, teacher, craftsperson or small business. Each recipe is a theme with public feeds, most of them of the French administration, its keywords and its monthly report (`src/core/trades.ts`). They stay in the Suivis tab, under « Partir d’un métier ». None uses Google News, whose feeds are for a personal use.
+
 ### On your phone
 
 At first Radar answers this computer alone, with no sign-in. To read it on your other devices, on your own private network:

@@ -194,7 +194,7 @@ describe("the ready-made themes", () => {
   it("are added in one go, completed when added again, and read by the ingestor", async () => {
     const w = await world();
     const app = createRadar({ db: w.db, auth: { mode: "local", userId: ALICE }, store: w.store, sources: w.sources, packs: () => [{ ...parsePacks(samplePacks)[0]!, relevance: R }] });
-    const packs = async () => (await (await app.request("/api/packs")).json()) as { id: string; sources: number; followId: string | null }[];
+    const packs = async () => (await (await app.request("/api/packs")).json() as { id: string; sources: number; followId: string | null; trade: boolean }[]).filter((p) => !p.trade);
     const add = async (id = "jardin") => app.request(`/api/packs/${id}`, { method: "POST" });
     expect(await packs()).toEqual([expect.objectContaining({ id: "jardin", sources: 3, followId: null })]);
     expect((await add("nope")).status).toBe(404);
