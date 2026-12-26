@@ -124,8 +124,10 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addRecipe: (body) => call('POST', '/api/recipes', body),
     /** What several publishers tell: [{ids, publishers, disputed}], the ids of S.items. */
     stories: () => call('GET', '/api/stories'),
-    /** The projects and the items that touch one, {projects, touches}; the actions prepared, and what Radar fills in for an item. */
+    /** The projects and the items that touch one, {projects, touches, decisions}; the actions prepared, and what Radar fills in for an item. */
     projects: () => call('GET', '/api/projects'),
+    /** The projects of the user's brain on that machine: [{id, title, decisions}]; none elsewhere. */
+    brain: () => call('GET', '/api/brain').catch(() => []),
     saveProject: (body) => call('POST', '/api/projects', body),
     deleteProject: (id) => call('DELETE', `/api/projects/${encodeURIComponent(id)}`),
     draft: (itemId) => call('GET', `/api/items/${encodeURIComponent(itemId)}/draft`),

@@ -57,6 +57,8 @@ import { connectFocusBridge } from "../bus/focus.ts";
 import { connectHubBus } from "../bus/hub.ts";
 import { reportTeller } from "../bus/reports.ts";
 import type { HubNotice } from "../core/hub-digest.ts";
+import { brainFrom } from "./brain.ts";
+import type { BrainProject } from "../core/brain.ts";
 import { hubDigestFrom, hubDigestPath } from "./hub-digest.ts";
 import { agendaItems, MAX_AGENDA_ITEMS } from "../core/agenda.ts";
 import type { BridgeStatus } from "../core/reward.ts";
@@ -96,9 +98,9 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, hubDigest, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }) }),
+    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
@@ -194,7 +196,8 @@ export async function main(): Promise<void> {
   const ai = aiRunnerFrom(process.env);
   const push = pushSetup(dirname(dbPath));
   const hubNotices = hubDigestFrom(hubDigestPath(process.env));
-  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []) });
+  const brain = brainFrom(process.env.RADAR_BRAIN);
+  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
   const reports = new ReportStore(db);
   if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   const suggestions = new SuggestionStore(db, store, sources);
@@ -231,6 +234,7 @@ export async function main(): Promise<void> {
     console.log(`radar: App Focus bridge ${b.available ? `on (${process.env.HUB_BUS_URL})` : `off (${b.why})`}`);
     const a = agenda.status();
     console.log(`radar: Envies' agenda (hub/radar/etat/agenda) ${a.available ? "on" : `off (${a.why})`}`);
+    console.log(`radar: the brain's projects and decisions ${brain ? `read from ${process.env.RADAR_BRAIN}: ${brain().length} project(s)` : "off (RADAR_BRAIN is not set)"}`);
     console.log(`radar: GitHub export ${github.missing.length ? `off (missing ${github.missing.join(", ")})` : `to ${github.repo} (${github.branch})`}`);
     console.log(`radar: e-mail ${mailer.send ? "on" : `off (missing ${mailer.missing.join(", ")})`}, notifications ${push.send ? "on" : `off (${push.offReason})`}, AI summaries ${ai.runner ? `by ${ai.runner.name}` : `off (${ai.why})`}`);
   });
