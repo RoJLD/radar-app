@@ -91,6 +91,13 @@ export class ReportStore {
     return { ...r, content };
   }
 
+  /** Adds what the AI proposes to try. */
+  async addIdea(r: Report, idea: string): Promise<Report> {
+    const content = { ...r.content, trial: { ...r.content.trial!, idea } };
+    await this.db.run("UPDATE reports SET content = ? WHERE id = ?", [JSON.stringify(content), r.id]);
+    return { ...r, content };
+  }
+
   /** The final reports to send by e-mail now: not sent yet, and their next try due. */
   async mailDue(): Promise<{ userId: string; report: Report }[]> {
     const rows = await this.db.all<ReportRow & { user_id: string }>("SELECT * FROM reports WHERE email = 1 AND final = 1 AND mailed_at IS NULL AND mail_tries < ? ORDER BY created_at", [MAIL_TRIES]);

@@ -70,6 +70,12 @@ Articles whose titles tell the same fact within five days are one card in the fe
 
 In « Mes projets », name a project and the words that concern it. An article whose title holds one of them says « Touche : » and the project's name, and the draft is linked to it. Radar compares words only.
 
+### From reading to doing
+
+Each report proposes one thing to try with your team, from one of its articles: the first that says how to do something, else its favourite. With the AI of the summaries on, for a follow that asks for it, the idea is worded for you; else you word it. « Essayer », in the Rapports tab, keeps it with a day.
+
+On that day Radar asks above the feed whether it worked, and by a notification when they are on, never before 9. Under the reports, « Ton bilan » counts by month what you marked seen, kept and applied (the actions done and the trials answered). It counts your own gestures only: Radar still does not record clicks or reading time.
+
 ### With your own log of decisions
 
 Set `RADAR_BRAIN` to a folder on the machine that runs Radar (on Windows, `.\tools\settings.ps1 -Brain <folder>` keeps it), and an article that touches a project also shows up to three decisions of that project to read again: those that hold the same word, those that say it in their title first. A decision that a later « REVERSAL: <its title> » takes back is left out. Radar says that both speak of the word, not that the decision is wrong.

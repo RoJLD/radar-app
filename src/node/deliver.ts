@@ -18,19 +18,28 @@ export interface DeliverDeps {
   tell?: ((userId: string, report: Report) => Promise<void>) | null;
   /** The AI's opening lines; none: the host offers none. */
   summarise?: Summarise;
+  /** The AI's wording of the thing to try. */
+  suggestTrial?: Summarise;
   log: (line: string) => void;
 }
 
 /** Builds the reports due and delivers them; how many were built. */
-export async function buildAndDeliver({ reports, mailer, mayMail, notify, tell, summarise, log }: DeliverDeps): Promise<number> {
+export async function buildAndDeliver({ reports, mailer, mayMail, notify, tell, summarise, suggestTrial, log }: DeliverDeps): Promise<number> {
   const built = await reports.buildDue();
   for (const { userId, report, settings } of built) {
-    if (settings.summary && summarise) {
+    if (settings.summary) {
+      let whole = report;
       try {
-        const text = await summarise(userId, report.content);
-        if (text) await reports.addSummary(report, text);
+        const text = await summarise?.(userId, whole.content);
+        if (text) whole = await reports.addSummary(whole, text);
       } catch (e) {
         log(`radar: a report's summary failed, the report goes without: ${(e as Error).message}`);
+      }
+      try {
+        const idea = whole.content.trial && (await suggestTrial?.(userId, whole.content));
+        if (idea) await reports.addIdea(whole, idea);
+      } catch (e) {
+        log(`radar: a report's trial was not worded: ${(e as Error).message}`);
       }
     }
     if (!settings.notify) continue;

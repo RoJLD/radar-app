@@ -68,6 +68,7 @@ ${c.question?.before ? `<h2>La réponse d’avant</h2><p class="s">${esc(c.quest
 ${c.favourite ? `<h2>Le coup de cœur</h2><div class="fav">${entry(c.favourite)}</div>` : "<h2>Rien de nouveau</h2><p>Aucun contenu n’a passé le tri sur cette période.</p>"}
 ${told ? `<h2>Ce que plusieurs médias racontent</h2><ul>${told}</ul>` : ""}
 ${section("Podcasts", c.podcasts)}${section("Articles", c.articles)}
+${c.trial ? `<h2>Une chose à essayer en équipe</h2>${c.trial.idea ? `<p class="t">${esc(c.trial.idea)}</p><p class="m">Proposé par une IA, d’après ` : "<p>Prends une idée de ce contenu, et essaie-la avec ton équipe : "}${c.trial.url ? `<a href="${esc(c.trial.url)}">${esc(c.trial.title)}</a>` : esc(c.trial.title)}</p>` : ""}
 ${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
 ${c.discovery ? `<h2>Une source à découvrir</h2><p class="t">${c.discovery.url ? `<a href="${esc(c.discovery.url)}">${esc(c.discovery.title)}</a>` : esc(c.discovery.title)}</p><p class="m">${esc(c.discovery.why)}</p>` : ""}
 ${silent ? `<h2>Les sources muettes</h2><ul>${silent}</ul>` : ""}
@@ -87,6 +88,7 @@ export function reportText(r: Report): string {
     ...(c.told?.length ? [`Ce que plusieurs médias racontent\n${c.told.slice(0, 3).map((t) => `- ${t.title} (${t.publishers.length} médias)`).join("\n")}`] : []),
     ...more("À écouter", c.podcasts),
     ...more("À lire", c.articles),
+    ...(c.trial ? [`À essayer en équipe : ${c.trial.idea ?? `une idée de « ${c.trial.title} »`}`] : []),
     ...(c.rising.length ? [`Thèmes qui montent : ${c.rising.map((t) => t.word).join(", ")}`] : []),
   ].join("\n\n");
 }

@@ -137,6 +137,12 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addAction: (body) => call('POST', '/api/actions', body),
     patchAction: (id, patch) => call('PATCH', `/api/actions/${encodeURIComponent(id)}`, patch),
     deleteAction: (id) => call('DELETE', `/api/actions/${encodeURIComponent(id)}`),
+    /** What the user tries from their reports, and their months: [{start, seen, kept, done, tried, worked}]. */
+    trials: () => call('GET', '/api/trials'),
+    addTrial: (body) => call('POST', '/api/trials', body),
+    patchTrial: (id, patch) => call('PATCH', `/api/trials/${encodeURIComponent(id)}`, patch),
+    deleteTrial: (id) => call('DELETE', `/api/trials/${encodeURIComponent(id)}`),
+    balance: () => call('GET', '/api/balance'),
     deadlines: () => call('GET', '/api/deadlines'),
     removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
