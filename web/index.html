@@ -148,9 +148,9 @@
 <dialog id="door-dlg" aria-labelledby="door-title">
   <div class="src-form">
     <h3 id="door-title">Relier un appareil</h3>
-    <p class="tag">Vise ce code avec l’appareil photo de ton téléphone. Le lien sert une fois et s’éteint après dix minutes.</p>
+    <p class="tag" id="door-help"></p>
     <div id="door-qr"></div>
-    <label class="field"><span>Ou ouvre ce lien sur l’appareil. Ne l’envoie à personne : il ouvre ton Radar.</span><div class="row"><input id="door-link" readonly><button type="button" class="btn" id="door-copy">Copier</button></div></label>
+    <label class="field"><span id="door-label"></span><div class="row"><input id="door-link" readonly><button type="button" class="btn" id="door-copy">Copier</button></div></label>
     <div class="row end"><button type="button" class="btn" id="door-close">Fermer</button></div>
   </div>
 </dialog>

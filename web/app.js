@@ -1388,6 +1388,7 @@ setupLinks({
 });
 
 const door = setupDoor({
+  api,
   toast,
   failed,
   reload: load,

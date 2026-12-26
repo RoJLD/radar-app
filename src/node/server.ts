@@ -39,7 +39,7 @@ import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
 import type { Hono } from "hono";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { createRadar, mayMail, type AuthMode } from "../api/radar.ts";
+import { createRadar, mayMail, type AuthMode, type Phone } from "../api/radar.ts";
 import { githubConfigFrom, type GithubConfig } from "../export/github.ts";
 import { runIngest } from "../core/ingest.ts";
 import { startRoutine } from "./routine.ts";
@@ -70,6 +70,7 @@ import { Store } from "../store/store.ts";
 import { seedFile } from "./seed.ts";
 import { shareDoor } from "../api/flux.ts";
 import { doorOf } from "../auth/door.ts";
+import { readPlace, startPrivateDoor } from "./private-door.ts";
 import { SharingStore } from "../store/sharing.ts";
 
 export const LOCAL_USER = "local";
@@ -98,9 +99,9 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
+    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
@@ -153,6 +154,13 @@ export function shareFrom(env: Record<string, string | undefined>, port: number)
   return { port: sharePort, origin: originFrom(origin, "RADAR_SHARE_ORIGIN") };
 }
 
+/** The port of 127.0.0.1 the private network's tool carries the devices to: RADAR_HTTPS_PORT, else 8793. */
+export function privatePortFrom(env: Record<string, string | undefined>, port: number): number {
+  const listen = Number(env.RADAR_HTTPS_PORT?.trim() || 8793);
+  if (!Number.isInteger(listen) || listen < 1 || listen > 65535 || listen === port) throw new Error(`radar: RADAR_HTTPS_PORT must be a port other than ${port}`);
+  return listen;
+}
+
 export async function main(): Promise<void> {
   const port = portFrom(process.argv.slice(2), process.env);
   const mode = authFrom(process.env, port);
@@ -197,9 +205,16 @@ export async function main(): Promise<void> {
   const push = pushSetup(dirname(dbPath));
   const hubNotices = hubDigestFrom(hubDigestPath(process.env));
   const brain = brainFrom(process.env.RADAR_BRAIN);
-  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
+  const httpsDir = join(dirname(dbPath), "https");
+  const place = auth.mode === "local" ? readPlace(httpsDir) : null;
+  const phone = place && { origin: `https://${place.name}:${place.port}`, install: `http://${place.name}:${place.port}/`, expiresAt: place.expiresAt };
+  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
   const reports = new ReportStore(db);
   if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
+  if (place) {
+    const listen = privatePortFrom(process.env, port);
+    startPrivateDoor({ dir: httpsDir, place, port, listen }, () => console.log(`radar: https for ${place.name} on 127.0.0.1:${listen}, certificate until ${place.expiresAt.slice(0, 10)}`));
+  }
   const suggestions = new SuggestionStore(db, store, sources);
   const routine =
     process.env.RADAR_ROUTINE === "off"

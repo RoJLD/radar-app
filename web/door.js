@@ -34,19 +34,33 @@ function element(tag, props, text) {
   return el;
 }
 
+const LINK = {
+  title: 'Relier un appareil',
+  help: 'Vise ce code avec l’appareil photo de ton téléphone. Le lien sert une fois et s’éteint après dix minutes.',
+  label: 'Ou ouvre ce lien sur l’appareil. Ne l’envoie à personne : il ouvre ton Radar.',
+};
+const CERTIFICATE = {
+  title: 'Installer le certificat',
+  help: 'Une seule fois par téléphone, avant de le relier. Vise ce code : la page dit quoi faire. Le certificat ne vaut que pour ce PC.',
+  label: 'Ou ouvre cette adresse sur le téléphone, relié à ton réseau privé.',
+};
+
 /** What the box says and offers for a state of the opening. */
-export function doorView(state) {
+export function doorView(state, phone = null) {
   if (!state || !state.owner) return null;
-  if (state.level === 'me') return { open: false, text: 'Radar ne répond que sur ce PC. Une fois l’adresse privée prête (Tailscale), ouvre-le à tes autres appareils : chacun se connectera, ce PC aussi.', origin: state.origin || '' };
+  if (state.level === 'me') return { open: false, text: 'Radar ne répond que sur ce PC. Une fois l’adresse privée prête, ouvre-le à tes autres appareils : chacun se connectera, ce PC aussi.', origin: phone?.origin || state.origin || '' };
   return { open: true, text: `Radar répond aussi à ${state.origin}. Chaque appareil se connecte.`, origin: state.origin };
 }
 
-/** @param {{ toast: (m: string) => void, failed: (e: unknown) => void, reload: () => Promise<void>, addPasskey: () => Promise<unknown> }} deps */
-export function setupDoor({ toast, failed, reload, addPasskey }) {
+/** @param {{ api: { phone: () => Promise<unknown> }, toast: (m: string) => void, failed: (e: unknown) => void, reload: () => Promise<void>, addPasskey: () => Promise<unknown> }} deps */
+export function setupDoor({ api, toast, failed, reload, addPasskey }) {
   const kit = import('/kit/opening.js').then(({ createOpeningClient }) => createOpeningClient());
   kit.catch(() => undefined); // an older server, or offline: nothing to open
 
-  function show(link) {
+  function show(link, { title, help, label } = LINK) {
+    $('door-title').textContent = title;
+    $('door-help').textContent = help;
+    $('door-label').textContent = label;
     $('door-link').value = link;
     $('door-qr').replaceChildren();
     drawQr(link).catch(() => undefined); // the link below stays
@@ -61,8 +75,8 @@ export function setupDoor({ toast, failed, reload, addPasskey }) {
     }
   }
 
-  function draw(state) {
-    const v = doorView(state);
+  function draw(state, phone) {
+    const v = doorView(state, phone);
     $('door').hidden = !v;
     if (!v) return;
     const box = [element('p', { className: 'tag' }, v.text)];
@@ -94,6 +108,11 @@ export function setupDoor({ toast, failed, reload, addPasskey }) {
       });
       box.push(form);
     }
+    if (phone) {
+      const install = element('button', { className: 'btn', type: 'button' }, 'Installer le certificat (une fois)');
+      install.addEventListener('click', () => show(phone.install, CERTIFICATE));
+      box.push(install, element('p', { className: 'tag' }, `Certificat valable jusqu’au ${new Date(phone.expiresAt).toLocaleDateString('fr-FR')}.`));
+    }
     $('door-box').replaceChildren(...box);
   }
 
@@ -122,7 +141,8 @@ export function setupDoor({ toast, failed, reload, addPasskey }) {
     },
     /** Reads the setting again; a server without it (or offline) shows nothing. */
     async refresh() {
-      draw(await kit.then((k) => k.state()).catch(() => null));
+      const [state, phone] = await Promise.all([kit.then((k) => k.state()), api.phone().catch(() => null)]).catch(() => [null, null]);
+      draw(state, phone);
     },
   };
 }

@@ -28,9 +28,12 @@ A theme with its sources, its keywords and its report can be added in one click 
 
 At first Radar answers this computer alone, with no sign-in. To read it on your other devices, on your own private network:
 
-1. Give it an https address with [Tailscale](https://tailscale.com): `tailscale serve --bg --https=8790 http://127.0.0.1:8790`.
-2. In Radar, Digest tab, « Sur ton téléphone »: enter that address, then scan the code with your phone. The link works once, for ten minutes.
-3. On the phone, add a passkey, so that you can come back without a link. Install the page on the home screen to get its notifications.
+1. On Windows with [Tailscale](https://tailscale.com), or a control server of your own such as Headscale, run `.\tools\phone.ps1`. It makes a certificate on this computer, good for its private name alone, throws away the key that signed it, and asks Tailscale to carry the port.
+2. In Radar, Digest tab, « Sur ton téléphone »: « Installer le certificat » shows a code to scan. The page it opens says what to do, once a phone.
+3. Then « Ouvrir » and scan the second code. That link works once, for ten minutes.
+4. On the phone, add a passkey, so that you can come back without a link. Install the page on the home screen to get its notifications.
+
+If your address has a public certificate already (`tailscale serve --bg --https=8790 http://127.0.0.1:8790`), skip the script and the certificate, and enter the address in Radar. `.\tools\phone.ps1 -Remove` takes everything back. The certificate lasts about two years.
 
 Once open, every device signs in, this computer too: its desktop shortcut does it by itself. « Refermer » closes it at once and keeps your data. Radar stays yours alone: it makes no link for someone else.
 

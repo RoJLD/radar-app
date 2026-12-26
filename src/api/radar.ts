@@ -65,8 +65,17 @@ export interface RadarDeps {
   brain?: (userId: string) => BrainProject[];
   /** Where the readers outside the PC reach what is shared (RADAR_SHARE_ORIGIN); none: this server's own address. */
   shareOrigin?: string;
+  /** Where the owner's devices reach this host, once it has its certificate (src/node/private-door.ts). */
+  phone?: Phone;
   /** The notifications (Web Push): the server's public key and its sender; none: off. */
   push?: { publicKey: string | null; send: PushSend | null; offReason?: string };
+}
+
+export interface Phone {
+  origin: string;
+  /** The page that gives a device the root to install. */
+  install: string;
+  expiresAt: string;
 }
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -81,7 +90,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), actions = new ActionStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), actions = new ActionStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -129,6 +138,11 @@ export function createRadar({ db, auth, store = new Store(db), accounts = accoun
     if (err instanceof InputError) return c.json({ error: err.message, field: err.field }, 400);
     console.error(err);
     return c.json({ error: "internal error" }, 500);
+  });
+
+  app.get("/api/phone", async (c) => {
+    await signedIn(c);
+    return c.json(phone ?? null);
   });
 
   // The readers elsewhere, by their address alone.
