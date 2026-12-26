@@ -2,7 +2,8 @@
 // follows' sources, the ingest API and the user API, the same on Node and Workers.
 import type { Opening } from "@hub/web-kit/opening";
 import { Hono, type Context } from "hono";
-import { InputError } from "../core/model.ts";
+import { HttpRefusal, InputError } from "../core/model.ts";
+import { serviceRoutes, type Services, type Startup } from "./services.ts";
 import type { Pack } from "../core/packs.ts";
 import { TRADES } from "../core/trades.ts";
 import type { BridgeStatus } from "../core/reward.ts";
@@ -68,6 +69,10 @@ export interface RadarDeps {
   /** Has the host's AI answer a question from its sources (src/node/ai.ts); none: the search alone. */
   answer?: Answer;
   sharing?: SharingStore;
+  /** What the host does by itself, with its switches (src/node/services.ts); none: it decides. */
+  services?: Services | null;
+  /** The start with the computer (Windows only). */
+  startup?: Startup | null;
   /** The ready-made themes the host offers (data/packs.json on Node). */
   packs?: () => Pack[];
   /** What makes a subject rise (core/signals.ts); data/signals.json on Node. */
@@ -105,7 +110,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), actions = new ActionStore(db), trials = new TrialStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, actions = new ActionStore(db), trials = new TrialStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -159,6 +164,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
     await signedIn(c);
     return c.json(phone ?? null);
   });
+  app.route("/", serviceRoutes({ services, startup, signedIn, jsonBody }));
 
   // The readers elsewhere, by their address alone.
   app.route("/", fluxRoutes({ store, sharing, ...(shareOrigin && { origin: shareOrigin }) }));
@@ -456,12 +462,3 @@ const withText = (r: Report) => ({ ...r, text: reportText(r) });
 
 /** Whether the host's address may receive a user's reports: the local user's, or the account it names. */
 export const mayMail = (mode: AuthMode["mode"], mailer: Pick<Mailer, "account">, userId: string): boolean => (mode === "local" ? true : mailer.account === userId);
-
-class HttpRefusal extends Error {
-  constructor(
-    public readonly status: 401 | 403 | 404,
-    message: string,
-  ) {
-    super(message);
-  }
-}

@@ -1,6 +1,6 @@
 // Radar's service worker: the app shell from its cache, so the app opens offline; the API is never cached here
 // (web/api.js keeps the last feed). Raise VERSION with any change of the shell's files.
-const VERSION = 'radar-shell-v38';
+const VERSION = 'radar-shell-v39';
 const SHELL = [
   '/',
   '/index.html',
@@ -38,6 +38,7 @@ const SHELL = [
   '/kit/passkey.js',
   '/kit/opening.js',
   '/door.js',
+  '/services.js',
 ];
 // The server is asked each time, never the browser's own cache: that one can hold a file from before an update. An
 // unchanged file costs a 304.

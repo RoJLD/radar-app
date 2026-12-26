@@ -13,6 +13,7 @@ import { setupVideos } from './videos.js';
 import { setupStart } from './start.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
+import { setupServices } from './services.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
@@ -670,6 +671,7 @@ async function load() {
   void signals.refresh();
   void audio.refresh();
   door.refresh();
+  void services.refresh();
   actions.refresh();
   trials.refresh();
 }
@@ -1447,6 +1449,8 @@ const door = setupDoor({
   reload: load,
   addPasskey: () => signedIn(registerPasskey(api, { deviceLabel: deviceLabel() }), 'Passkey ajoutée'),
 });
+
+const services = setupServices({ api, toast, failed });
 
 window.addEventListener('online', load);
 

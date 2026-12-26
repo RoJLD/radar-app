@@ -44,7 +44,7 @@ import { dirname, join, resolve } from "node:path";
 import { createRadar, mayMail, type AuthMode, type Phone } from "../api/radar.ts";
 import { githubConfigFrom, type GithubConfig } from "../export/github.ts";
 import { runIngest } from "../core/ingest.ts";
-import { startRoutine } from "./routine.ts";
+import { startRoutine, type Routine } from "./routine.ts";
 import { createPush } from "@hub/web-kit/push";
 import type { Mailer } from "../core/delivery.ts";
 import { parsePacks, type Pack } from "../core/packs.ts";
@@ -81,6 +81,8 @@ import type { Voice } from "../api/audio.ts";
 import { signalsIn } from "./signals.ts";
 import type { SignalSettings } from "../core/signals.ts";
 import { SharingStore } from "../store/sharing.ts";
+import type { Service, Services, Startup } from "../api/services.ts";
+import { servicesIn, startupOf } from "./services.ts";
 
 export const LOCAL_USER = "local";
 const REPO = join(import.meta.dirname, "..", "..");
@@ -108,9 +110,9 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, brain, services, startup, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; services?: Services | null; startup?: Startup | null; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
+    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(brain && { brain }), services, startup }),
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
@@ -218,7 +220,14 @@ export async function main(): Promise<void> {
   const place = auth.mode === "local" ? readPlace(httpsDir) : null;
   const phone = place && { origin: `https://${place.name}:${place.port}`, install: `http://${place.name}:${place.port}/`, expiresAt: place.expiresAt };
   const signals = () => signalsIn(dirname(dbPath));
-  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), signals, voice: voiceFrom(process.env, join(dirname(dbPath), "audio")), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
+  // What the routine does, one switch each; a reading asked by hand goes once, whatever its switch.
+  let asked = false;
+  const offered: Service[] = ["sources", "reports", ...(ai.runner ? (["ai"] as const) : [])];
+  const services = servicesIn(dirname(dbPath), offered, () => {
+    asked = true;
+    routine?.poke();
+  });
+  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), signals, voice: voiceFrom(process.env, join(dirname(dbPath), "audio")), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []), ...(auth.mode === "local" && process.env.RADAR_ROUTINE !== "off" && { services }), ...(auth.mode === "local" && { startup: startupOf({ root: REPO, port }) }) });
   const reports = new ReportStore(db, undefined, undefined, signals);
   if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   if (place) {
@@ -226,20 +235,26 @@ export async function main(): Promise<void> {
     startPrivateDoor({ dir: httpsDir, place, port, listen }, () => console.log(`radar: https for ${place.name} on 127.0.0.1:${listen}, certificate until ${place.expiresAt.slice(0, 10)}`));
   }
   const suggestions = new SuggestionStore(db, store, sources);
-  const routine =
+  const routine: Routine | null =
     process.env.RADAR_ROUTINE === "off"
       ? null
       : startRoutine({
           log: console.log,
           turn: async () => {
-            const r = await runIngest({ sink: sources.sink(), adapters });
-            if (r.added) agenda.poke();
-            for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
-            const proposed = await suggestions.lookDue(fetch, console.log);
-            if (proposed) console.log(`radar: ${proposed} thing(s) to follow proposed`);
-            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(ai.runner && { summarise: summariser(db, ai.runner), suggestTrial: trialWriter(db, ai.runner) }), log: console.log });
+            if (services.on("sources") || asked) {
+              asked = false;
+              const r = await runIngest({ sink: sources.sink(), adapters });
+              if (r.added) agenda.poke();
+              for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
+              const proposed = await suggestions.lookDue(fetch, console.log);
+              if (proposed) console.log(`radar: ${proposed} thing(s) to follow proposed`);
+              if (r.checked) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s)`);
+            }
+            if (!services.on("reports")) return;
+            const writer = services.on("ai") ? ai.runner : null;
+            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(writer && { summarise: summariser(db, writer), suggestTrial: trialWriter(db, writer) }), log: console.log });
             await askTrials({ trials: new TrialStore(db), notify: push.send && createPush({ db, ...push }).notify, log: console.log });
-            if (r.checked || built) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s), ${built} report(s) built`);
+            if (built) console.log(`radar: ${built} report(s) built`);
           },
         });
   const changed = () => {

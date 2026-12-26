@@ -241,3 +241,13 @@ export function parseSettingsPatch(body: unknown): Partial<Settings> {
   if (!Object.keys(patch).length) throw new InputError("body", "nothing to change: filter, reward, digestFrequency, focusBridge, algorithm or discover");
   return patch;
 }
+
+/** A refusal the API answers with its status. */
+export class HttpRefusal extends Error {
+  constructor(
+    public readonly status: 401 | 403 | 404,
+    message: string,
+  ) {
+    super(message);
+  }
+}

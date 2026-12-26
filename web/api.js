@@ -81,6 +81,13 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     me: () => call('GET', '/auth/me'),
     /** Where the owner's devices reach this host: {origin, install, expiresAt}, or null. */
     phone: () => call('GET', '/api/phone'),
+    /** What Radar does by itself, {sources, reports, ai}: on or off; null when the host decides. */
+    services: () => call('GET', '/api/services'),
+    setService: (id, on) => call('PATCH', `/api/services/${encodeURIComponent(id)}`, { on }),
+    readSources: () => call('POST', '/api/services/sources/read', {}),
+    /** Whether Radar starts with Windows: {state}; null elsewhere than on its own PC. */
+    startup: () => call('GET', '/api/startup', undefined, 60000),
+    setStartup: (on) => call('PUT', '/api/startup', { on }, 60000),
     /** {mode, invite}: whether a new account needs an invitation. */
     authMode: () => call('GET', '/auth/mode'),
     authPost: (path, body = {}) => call('POST', `/auth/${path}`, body),
