@@ -149,6 +149,12 @@ Paste one in the Gardés tab, or share it to Radar from a phone where the app is
 
 Off by default, in the Digest tab. When on, Radar sends AniList the number of each anime you follow, and Apple Podcasts two or three words of each theme sorted by relevance. Nothing is followed without you.
 
+### The hub's logbook
+
+Off until you attach it: on the PC that runs the hub, a follow can take the source « Journal de bord du hub ». Radar then tells, as lines of your feed, what your other apps did: a work session ended in App Focus, a plant watered. The words come from a short table (`src/sources/hub-journal.ts`, the hub's `contracts/logbook.json`), never from the apps' messages, and the lines stay private like the rest of your feed.
+
+Radar reads the household journal the hub's bridge keeps, at `http://127.0.0.1:8795` (`HUB_JOURNAL_URL` names another port of this computer). The bridge serves it on its own PC only: a Radar installed on another PC than the hub's cannot read it yet, and the source says so.
+
 ### With the hub's notification centre
 
 On the PC that runs the hub, Radar and its notification centre work together:
