@@ -1,7 +1,8 @@
 // The actions prepared from an item and the user's projects (core/actions.ts). A draft proposed is not kept; one
 // the user saves is. No route here sends anything anywhere.
 import { Hono, type Context } from "hono";
-import { draftOf, icsOf, parseAction, parseProject, touched } from "../core/actions.ts";
+import { draftOf, icsOf, parseAction, parseProject, touched, wordsIn } from "../core/actions.ts";
+import { rereader, type BrainProject, type ToReread } from "../core/brain.ts";
 import { InputError } from "../core/model.ts";
 import type { ActionStore } from "../store/actions.ts";
 import type { Store } from "../store/store.ts";
@@ -14,24 +15,34 @@ async function body(c: Context): Promise<Record<string, unknown>> {
 
 const web = (url: string | null): string | null => (url && /^https?:\/\//i.test(url) ? url : null);
 
-export function actionRoutes({ signedIn, store, actions, now = () => new Date() }: { signedIn: (c: Context) => Promise<string>; store: Store; actions: ActionStore; now?: () => Date }): Hono {
+export function actionRoutes({ signedIn, store, actions, brain, now = () => new Date() }: { signedIn: (c: Context) => Promise<string>; store: Store; actions: ActionStore; brain: (userId: string) => BrainProject[]; now?: () => Date }): Hono {
   const app = new Hono();
   const itemOf = async (userId: string, id: unknown) => (await store.listItemsWithSummary(userId)).find((i) => i.id === id);
   const none = (c: Context, what: string) => c.json({ error: `no such ${what}` }, 404);
 
-  /** The projects, and the feed's items that touch one: {projects, touches: {itemId: [projectId]}}. */
+  /**
+   * The projects, the feed's items that touch one, and the decisions of the user's brain to read again with them:
+   * {projects, touches: {itemId: [projectId]}, decisions: {itemId: [{project, word, date, title, line}]}}.
+   */
   app.get("/api/projects", async (c) => {
     const userId = await signedIn(c);
     const projects = await actions.projects(userId);
     const touches: Record<string, string[]> = {};
+    const decisions: Record<string, ToReread[]> = {};
     if (projects.length) {
+      const reread = rereader(brain(userId));
       for (const i of await store.listItems(userId)) {
         const on = touched(i.title, projects);
-        if (on.length) touches[i.id] = on.map((p) => p.id);
+        if (!on.length) continue;
+        touches[i.id] = on.map((p) => p.id);
+        const list = on.flatMap((p) => reread(p.name, wordsIn(i.title, p)));
+        if (list.length) decisions[i.id] = list;
       }
     }
-    return c.json({ projects, touches });
+    return c.json({ projects, touches, decisions });
   });
+  /** The brain's projects, to pick a name from: [{id, title, decisions}], how many decisions; none without a brain. */
+  app.get("/api/brain", async (c) => c.json(brain(await signedIn(c)).map((p) => ({ id: p.id, title: p.title, decisions: p.decisions.length }))));
   app.post("/api/projects", async (c) => {
     const userId = await signedIn(c);
     return c.json(await actions.saveProject(userId, parseProject(await body(c))), 201);

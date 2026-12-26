@@ -40,14 +40,14 @@ const MAX_TITLE = 300;
 const MAX_NOTE = 2000;
 const EXTRACT = 400;
 
+/** Whether a text holds a word: the start of one, or the whole of it when it is short. */
+export const says = (text: string, word: string): boolean => found(plain(text), [plain(word)], word.length <= SHORT).length > 0;
+
+/** The words of a project that a title holds. */
+export const wordsIn = (title: string, project: Project): string[] => project.words.filter((w) => says(title, w));
+
 /** The projects a title touches. */
-export function touched(title: string, projects: readonly Project[]): Project[] {
-  const t = plain(title);
-  return projects.filter((p) => {
-    const words = p.words.map(plain);
-    return found(t, words.filter((w) => w.length > SHORT)).length + found(t, words.filter((w) => w.length <= SHORT), true).length > 0;
-  });
-}
+export const touched = (title: string, projects: readonly Project[]): Project[] => projects.filter((p) => wordsIn(title, p).length > 0);
 
 /** What Radar proposes from an item: its first limit still to come, its extract, the project it touches. */
 export function draftOf(item: { title: string; summary: string }, projects: readonly Project[], now: Date): ActionFields {

@@ -55,7 +55,24 @@ Articles whose titles tell the same fact within five days are one card in the fe
 
 « Préparer » under an article opens a draft: a task, an event or a message, filled in from the title, the extract and the first date limit they hold. Change it, then keep it: it waits in « À faire », in the Gardés tab. Radar sends nothing. You carry it yourself: an event as a file your calendar opens, a message in your own mail app, without a recipient, and any of them as a text to paste.
 
-In « Mes projets », name a project and the words that concern it. An article whose title holds one of them says « Touche : » and the project's name, and the draft is linked to it. Radar compares words only: it does not read your projects.
+In « Mes projets », name a project and the words that concern it. An article whose title holds one of them says « Touche : » and the project's name, and the draft is linked to it. Radar compares words only.
+
+### With your own log of decisions
+
+Set `RADAR_BRAIN` to a folder on the machine that runs Radar, and an article that touches a project also shows up to three decisions of that project to read again: those that hold the same word, those that say it in their title first. A decision that a later « REVERSAL: <its title> » takes back is left out. Radar says that both speak of the word, not that the decision is wrong.
+
+The folder holds `projects.yaml`, a registry:
+
+```yaml
+my-house:
+  title: My house, its works and its bills
+  root: .                      # relative to the folder; without it, no decisions
+  decisions: notes/house.md    # relative to the root, one path or a list; notes/decisions.md by default
+```
+
+A log is Markdown, one heading for each decision: `## 2027-01-31 — The title`, or `## ADR-012: The title (2027-01-31)`. Beside `house.md`, the files of a folder `house/` are read too. In « Mes projets », pick the project by its name in the registry.
+
+Radar only reads that folder, for the machine's own account. Nothing of it is stored in Radar, shared, put in a report or sent to an AI.
 
 ### Links to read later
 

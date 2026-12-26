@@ -20,10 +20,16 @@ export const actionText = (a, project) => [`${a.title}${project ? ` (projet ${pr
 /** The message in the user's own mail app: no recipient, and it leaves only when they send it there. */
 export const mailLink = (a) => `mailto:?subject=${encodeURIComponent(a.title)}&body=${encodeURIComponent([a.note, a.url].filter(Boolean).join('\n\n').replace(/\r?\n/g, '\r\n'))}`;
 
-/** Under a card's line: the projects its title touches. */
-export function touchLine(item, { projects = [], touches = {} } = {}) {
+/** The decisions of the brain that hold the article's word: shown, never judged. */
+const rereadList = (list) =>
+  list && list.length
+    ? `<details class="story"><summary>${list.length > 1 ? `${list.length} décisions` : 'Une décision'} à relire</summary><ul>${list.map((d) => `<li>${esc(d.title)}<small>${esc(d.date.split('-').reverse().join('/'))} · parle aussi de « ${esc(d.word)} »</small>${d.line ? `<small>${esc(d.line)}</small>` : ''}</li>`).join('')}</ul></details>`
+    : '';
+
+/** Under a card's line: the projects its title touches, and their decisions to read again. */
+export function touchLine(item, { projects = [], touches = {}, decisions = {} } = {}) {
   const names = (touches[item.id] || []).map((id) => projects.find((p) => p.id === id)?.name).filter(Boolean);
-  return names.length ? `<small class="touch">Touche : ${esc(names.join(', '))}</small>` : '';
+  return names.length ? `<small class="touch">Touche : ${esc(names.join(', '))}</small>${rereadList(decisions[item.id])}` : '';
 }
 
 const words = (s) => s.split(',').map((w) => w.trim()).filter(Boolean);
@@ -34,7 +40,8 @@ export function setupActions({ api, toast, failed, changed }) {
     <details class="rel" id="prj-box"><summary>Mes projets</summary>
       <p class="tag">Radar signale les articles dont le titre contient un de ces mots. Tout reste dans Radar.</p>
       <div id="prj-list"></div>
-      <form class="src-form" id="prj-form"><label class="field"><span>Nom du projet</span><input name="name" required maxlength="80" autocomplete="off"></label>
+      <form class="src-form" id="prj-form"><label class="field"><span>Nom du projet</span><input name="name" required maxlength="80" autocomplete="off" list="prj-names"></label><datalist id="prj-names"></datalist>
+      <p class="tag" id="prj-brain" hidden>Choisis un projet de ton Brain dans la liste, et Radar montrera aussi ses décisions qui parlent des mêmes mots. Il lit ton Brain sur ce PC, sans rien y écrire.</p>
       <label class="field"><span>Mots qui le concernent, séparés par des virgules</span><input name="words" maxlength="1000" autocomplete="off"></label>
       <div class="row end"><button class="btn primary">Enregistrer</button></div></form></details>`;
   document.getElementById('v-gardes').prepend(at);
@@ -100,7 +107,9 @@ export function setupActions({ api, toast, failed, changed }) {
   /** Reads all again; the feed's « Touche » lines follow. */
   async function refresh() {
     try {
-      const [p, actions] = await Promise.all([api.projects(), api.actions()]);
+      const [p, actions, brain] = await Promise.all([api.projects(), api.actions(), api.brain()]);
+      at.querySelector('#prj-names').innerHTML = brain.map((b) => `<option value="${esc(b.id)}">${esc(b.title.slice(0, 90))}</option>`).join('');
+      at.querySelector('#prj-brain').hidden = !brain.length;
       state = { ...p, actions };
     } catch {
       state = { projects: [], touches: {}, actions: null }; // offline, or an older server
@@ -136,7 +145,8 @@ export function setupActions({ api, toast, failed, changed }) {
       e.target.reset();
       await refresh();
       const n = Object.values(state.touches).length;
-      toast(n ? `Projet gardé : ${n} article${n > 1 ? 's' : ''} du fil touche${n > 1 ? 'nt' : ''} tes projets` : 'Projet gardé');
+      const m = Object.keys(state.decisions || {}).length;
+      toast(n ? `Projet gardé : ${n} article${n > 1 ? 's' : ''} du fil touche${n > 1 ? 'nt' : ''} tes projets${m ? `, dont ${m} avec des décisions à relire` : ''}` : 'Projet gardé');
     } catch (err) {
       failed(err);
     }
