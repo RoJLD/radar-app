@@ -70,6 +70,8 @@ export interface Item {
   /** When they kept it in their library; null: not kept. */
   savedAt: string | null;
   seen: boolean;
+  /** When they saw it; null: not seen, or seen without a known date (migrations/0017_seen_at.sql). */
+  seenAt: string | null;
   createdAt: string;
 }
 
