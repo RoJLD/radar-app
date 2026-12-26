@@ -7,8 +7,8 @@ export const SERVICES = ["sources", "reports", "ai"] as const;
 export type Service = (typeof SERVICES)[number];
 
 export interface Services {
-  /** The services this host has, on or off. */
-  read(): Partial<Record<Service, boolean>>;
+  /** The services this host has, on or off; `unsure`: the user's choices could not be read, what sends or costs is off. */
+  read(): Partial<Record<Service, boolean>> & { unsure?: true };
   set(service: Service, on: boolean): void;
   /** Reads the sources due once, even with « sources » off. */
   readNow(): void;
