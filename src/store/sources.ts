@@ -171,6 +171,8 @@ export class SourceStore {
     const relevance = src.relevance ? (JSON.parse(src.relevance) as Relevance) : null;
     const { kept, rejected } = r.error ? { kept: [], rejected: [] } : await this.sorted(src.follow_id, r.entries, relevance);
     const unseen = baseline ? (relevance ? firstPicks(kept, this.now()) : new Set<string>()) : new Set(kept.map((e) => e.externalId));
+    // A flaw in what one uses today is news, even on a first check.
+    for (const e of kept) if (e.kind === "alert") unseen.add(e.externalId);
     if (!r.error) {
       for (const e of kept) {
         writes.push({

@@ -54,11 +54,13 @@ Gmail gives a password for applications once the account has two-step verificati
 
 ### A company, a right or a question
 
-In the Suivis tab, « Suivre une entreprise, un droit ou une question » asks for a name and adds the news of the last month, sorted by relevance. The search goes to Google News, with the name you typed. The pages you give are watched for their changes. Job offers are not collected.
+In the Suivis tab, « Suivre une entreprise, un droit, une question ou des outils » asks for a name and adds the news of the last month, sorted by relevance. The search goes to Google News, with the name you typed. The pages you give are watched for their changes. Job offers are not collected.
 
 The limits written on watched pages (« dépôt avant le 30 juin 2027 ») appear above the feed, with the line that says them. They are read by rules, in French: check the page before you rely on one.
 
 A question is followed with the words that name its two sides. Its monthly report gathers what was published on both; with the AI of the summaries on, it answers the question from those titles and extracts, starting from the answer of the month before.
+
+« Les outils d’une app » takes a `package.json`, a `requirements.txt` or a list, and follows each package: its new versions, patches left out, and the known flaws of the npm versions you use. Radar sends npm, PyPI or GitHub the name of each package, and npm the version, never the file.
 
 ### One fact, several publishers
 
