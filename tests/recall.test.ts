@@ -17,7 +17,7 @@ const ask = (q: string, scope?: string) => parseQuestion(q, scope, NOW);
 let n = 0;
 const item = (more: Partial<RecallItem>): RecallItem => ({
   id: `i${++n}`, followId: "f", source: "rss", externalId: `e${n}`, title: "Un titre", detail: "Le Journal", url: `https://x.example/${n}`, audioUrl: null,
-  publishedAt: "2026-06-01T08:00:00.000Z", priority: "later", score: null, feedback: null, savedAt: null, seen: true, seenAt: "2026-06-02T08:00:00.000Z",
+  publishedAt: "2026-06-01T08:00:00.000Z", priority: "later", score: null, feedback: null, savedAt: null, minutes: null, seen: true, seenAt: "2026-06-02T08:00:00.000Z",
   createdAt: "2026-06-01T09:00:00.000Z", summary: "", follow: "Travail", ...more,
 });
 
