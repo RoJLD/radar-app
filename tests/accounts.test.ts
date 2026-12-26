@@ -211,3 +211,16 @@ describe("the account", () => {
     expect((await app.request("/api/account", { method: "DELETE" })).status).toBe(400);
   });
 });
+
+// @hub/web-kit 0.34.1: the device's sign-in and its removal can cross; the removal wins.
+it("opens nothing for a lost device whose passkey was removed while it signed in", async () => {
+  const { accounts } = setup();
+  const key = (id: string) => ({ id, userId: "user-1", publicKey: new Uint8Array([1, 2, 3]), counter: 0, transports: [], deviceLabel: id });
+  await accounts.addPasskey(key("pc"), "Alice");
+  await accounts.addPasskey(key("phone"));
+  const phone = (await accounts.openSession("user-1", "phone"))!;
+  expect(await accounts.removePasskey("user-1", "phone", undefined)).toBe(true);
+  expect(await accounts.openSession("user-1", "phone")).toBe(null);
+  expect(await accounts.addPasskey(key("another"), null, phone)).toBe(false);
+  expect(await accounts.openSession("user-1", "pc")).toEqual(expect.any(String));
+});
