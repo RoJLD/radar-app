@@ -2,14 +2,14 @@
 // company's news (job offers are left to the app that applies to them); « droits » follows a subject's laws, grants,
 // calls for projects and trainings; « question » follows what is published on one, for its reports to answer; « outils » the
 // versions and the flaws of what an app is built with; « prix », « bien » and « abonnement » what touches one's money; « agenda » the events of
-// public calendars. The news come from Google News' feed for the search; the pages given are watched
+// public calendars; « savoir » the studies and the books on a subject. The news come from Google News' feed for the search; the pages given are watched
 // for their changes (sources/page.ts), in a follow of their own, since every change there counts whatever its words.
 import { InputError } from "./model.ts";
 import { packagesIn } from "../sources/package.ts";
 import { found, plain, type Relevance } from "./relevance.ts";
 import type { ReportSettings } from "./report.ts";
 
-export const RECIPES = ["entreprise", "droits", "question", "outils", "prix", "bien", "abonnement", "agenda"] as const;
+export const RECIPES = ["entreprise", "droits", "question", "outils", "prix", "bien", "abonnement", "agenda", "savoir"] as const;
 export type RecipeId = (typeof RECIPES)[number];
 export const MAX_PAGES = 5;
 const MAX_NAME = 80;
@@ -20,10 +20,10 @@ export interface PlannedFollow {
   name: string;
   relevance: Relevance | null;
   report: ReportSettings | null;
-  sources: { source: "rss" | "page" | "package" | "price" | "renewal" | "events"; ref: string; settings?: Record<string, unknown> }[];
+  sources: { source: "rss" | "page" | "package" | "price" | "renewal" | "events" | "hal" | "arxiv" | "bnf"; ref: string; settings?: Record<string, unknown> }[];
 }
 
-type Named = Exclude<RecipeId, "question" | "outils" | "prix" | "bien" | "abonnement" | "agenda">;
+type Named = Exclude<RecipeId, "question" | "outils" | "prix" | "bien" | "abonnement" | "agenda" | "savoir">;
 const TOPICS: Record<Named, string[]> = {
   entreprise: [
     "recrut", "embauch", "emploi", "nomm", "nomination", "dirige", "directeur", "directrice", "direction", "pdg", "stratégi", "résultat", "croissance", "chiffre d'affaires",
@@ -109,6 +109,15 @@ function planAgenda(b: Record<string, unknown>): PlannedFollow[] {
   return [{ name: text(b.name, "name"), relevance: null, report: null, sources: refs.map((ref) => ({ source: "events" as const, ref, settings: { match: b.match } })) }];
 }
 
+/** What research and publishing bring on a subject, {name, about, on, english}: studies, books, and preprints when English words are given. */
+function planKnowledge(b: Record<string, unknown>): PlannedFollow[] {
+  const settings = { with: b.on };
+  const english = typeof b.english === "string" ? b.english.trim() : "";
+  const sources: PlannedFollow["sources"] = [{ source: "hal", ref: String(b.about ?? ""), settings }, { source: "bnf", ref: String(b.about ?? ""), settings }];
+  if (english) sources.push({ source: "arxiv", ref: english });
+  return [{ name: text(b.name, "name"), relevance: null, report: { every: "monthly", email: false, notify: false, summary: false }, sources }];
+}
+
 /** The addresses given, each once; checked by their adapter. */
 function pagesOf(b: Record<string, unknown>): string[] {
   const pages = b.pages ?? [];
@@ -122,6 +131,7 @@ export function planRecipe(b: Record<string, unknown>): PlannedFollow[] {
   if (!RECIPES.includes(recipe)) throw new InputError("recipe", `recipe must be one of ${RECIPES.join(", ")}`);
   if (recipe === "question") return planQuestion(b);
   if (recipe === "outils") return planTools(b);
+  if (recipe === "savoir") return planKnowledge(b);
   if (recipe === "agenda") return planAgenda(b);
   if (recipe === "prix" || recipe === "bien" || recipe === "abonnement") return planMoney(recipe, b);
   const name = text(b.name, "name");

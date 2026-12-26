@@ -64,9 +64,11 @@ The limits written on watched pages (« dépôt avant le 30 juin 2027 ») appear
 
 A question is followed with the words that name its two sides. Its monthly report gathers what was published on both; with the AI of the summaries on, it answers the question from those titles and extracts, starting from the answer of the month before.
 
-« Les outils d’une app » takes a `package.json`, a `requirements.txt` or a list, and follows each package: its new versions, patches left out, and the known flaws of the npm versions you use. Radar sends npm, PyPI or GitHub the name of each package, and npm the version, never the file.
+« Les outils d’une app » takes a `package.json`, a `requirements.txt` or a list, and follows each package: its new versions, patches left out, and the known flaws of the npm and PyPI versions you use, from npm and OSV. Radar sends npm, PyPI, OSV or GitHub the name of each package, and its version to look for flaws, never the file.
 
 « Ce qui se passe près de chez moi » reads public calendars, an iCalendar address (`.ics`) or a page that describes its events with schema.org: concerts, exhibitions, associations, conferences. Each event to come is told once, and again when its date changes. A repeated event counts for its first date only.
+
+« Les études et les livres sur un sujet » searches HAL, the BnF's catalogue and, with English words, arXiv, once a day, through their public APIs. Radar sends them the words, nothing else.
 
 « Le prix d’un produit » reads the price a shop writes on its page for the search engines (schema.org) and says when it goes down, or when it reaches yours. « Un bien immobilier » watches the pages you give. « Un abonnement » keeps its renewal date and its notice, and puts the last day to cancel among the dates not to miss. Radar reads robots.txt first, and a site that refuses is not read.
 

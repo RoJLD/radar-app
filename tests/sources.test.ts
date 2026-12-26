@@ -523,8 +523,8 @@ describe("the YouTube adapter (Data API)", () => {
   });
 
   it("is offered only where the owner's key is set", () => {
-    expect(Object.keys(adaptersFor({}))).toEqual(["anilist", "mangaupdates", "peertube", "venue", "events", "package", "price", "renewal", "page", "rss"]);
+    expect(Object.keys(adaptersFor({}))).toEqual(["anilist", "mangaupdates", "peertube", "venue", "events", "hal", "arxiv", "bnf", "package", "price", "renewal", "page", "rss"]);
     expect(Object.keys(adaptersFor({ RADAR_YOUTUBE_KEY: " " }))).not.toContain("youtube");
-    expect(Object.keys(adaptersFor({ RADAR_YOUTUBE_KEY: KEY }))).toEqual(["anilist", "mangaupdates", "youtube", "peertube", "venue", "events", "package", "price", "renewal", "page", "rss"]);
+    expect(Object.keys(adaptersFor({ RADAR_YOUTUBE_KEY: KEY }))).toEqual(["anilist", "mangaupdates", "youtube", "peertube", "venue", "events", "hal", "arxiv", "bnf", "package", "price", "renewal", "page", "rss"]);
   });
 });
