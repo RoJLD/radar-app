@@ -28,6 +28,8 @@
 // The hub's bus: off without HUB_BUS_URL. On it, the reward mode's bridge with App Focus (SPEC §5.5) and the releases
 // to come published for Envies' agenda, hub/radar/etat/agenda (SPEC §5.6): the local user's, or in passkey mode the
 // account RADAR_AGENDA_ACCOUNT names (a user id).
+// On it too, each report ready whose follow asks for a notification (hub/radar/rapport_pret), for the hub's notification
+// centre. What that centre keeps for the digest is shown in Radar's (RADAR_HUB_DIGEST, hub-digest.ts).
 //   $env:HUB_BUS_URL = 'mqtt://127.0.0.1:1883'; $env:HUB_BUS_PASSWORD_RADAR = …   # as the identity « radar »
 import { privateData } from "@hub/web-kit/alone/private";
 import { DEFAULT_CSP, originFrom } from "@hub/web-kit/server";
@@ -53,6 +55,9 @@ import { ReportStore } from "../store/reports.ts";
 import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
 import { connectFocusBridge } from "../bus/focus.ts";
 import { connectHubBus } from "../bus/hub.ts";
+import { reportTeller } from "../bus/reports.ts";
+import type { HubNotice } from "../core/hub-digest.ts";
+import { hubDigestFrom, hubDigestPath } from "./hub-digest.ts";
 import { agendaItems, MAX_AGENDA_ITEMS } from "../core/agenda.ts";
 import type { BridgeStatus } from "../core/reward.ts";
 import type { Adapter } from "../core/sources.ts";
@@ -90,9 +95,9 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, hubDigest, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }) }),
+    routes: createRadar({ db, auth, ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }) }),
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
@@ -185,7 +190,8 @@ export async function main(): Promise<void> {
   const mailer = mailerFrom(process.env);
   const ai = aiRunnerFrom(process.env);
   const push = pushSetup(dirname(dbPath));
-  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)) });
+  const hubNotices = hubDigestFrom(hubDigestPath(process.env));
+  const app = buildServer({ db, auth, port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []) });
   const reports = new ReportStore(db);
   if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   const suggestions = new SuggestionStore(db, store, sources);
@@ -200,7 +206,7 @@ export async function main(): Promise<void> {
             for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
             const proposed = await suggestions.lookDue(fetch, console.log);
             if (proposed) console.log(`radar: ${proposed} thing(s) to follow proposed`);
-            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, ...(ai.runner && { summarise: summariser(db, ai.runner) }), log: console.log });
+            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(ai.runner && { summarise: summariser(db, ai.runner) }), log: console.log });
             if (r.checked || built) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s), ${built} report(s) built`);
           },
         });

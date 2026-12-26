@@ -1,6 +1,6 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
-import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
+import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupLinks, sharedLink } from './links.js';
 import { setupRecipes } from './recipes.js';
@@ -9,7 +9,7 @@ import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } fr
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [] };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
 // a notification opens /?v=rapports
@@ -361,6 +361,12 @@ function renderDigest() {
   $('dg-top').innerHTML = d.top.length ? d.top.map((n) => itemCard(n)).join('') : '<div class="empty">Rien d’urgent : profite.</div>';
   $('reward').checked = S.settings.reward;
   $('focus-bridge').checked = Boolean(S.settings.focusBridge);
+}
+
+async function refreshHub() {
+  S.hub = await api.hubDigest();
+  $('dg-hub').hidden = !S.hub.length;
+  $('dg-hub-list').innerHTML = hubNotices(S.hub);
 }
 
 function renderDiscover() {
@@ -979,6 +985,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   if (b.dataset.v) {
     view = b.dataset.v;
+    if (view === 'digest') void refreshHub();
     if (view === 'digest') void safety?.panel.then((p) => p?.refresh()); // the devices signed in since the page opened
     document.querySelectorAll('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
     VIEWS.forEach((v) => ($('v-' + v).hidden = v !== view));

@@ -142,6 +142,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     patchSettings: (patch) => call('PATCH', '/api/settings', patch),
     /** The reward mode: {reward, focusBridge, bridge: {available, connected, why}, unlocked, until, session} (SPEC §5.5). */
     reward: () => call('GET', '/api/reward'),
+    /** The hub's other apps' notices kept for the digest: [{title, body, app, at}]; none on a host without the hub. */
+    hubDigest: () => call('GET', '/api/hub-digest').catch(() => []),
     /** The last finished period's digest: {frequency, digest, nextAt}. */
     digest: () => call('GET', '/api/digest'),
   };

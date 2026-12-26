@@ -215,6 +215,14 @@ export function storedDigestView(answer, items, follows) {
   };
 }
 
+/** The hub's other apps' notices ([{title, body, app, at}]) as the digest shows them, newest first; '' when none. */
+export function hubNotices(list) {
+  return [...(list || [])]
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+    .map((n) => `<div class="card"><span class="dot" style="background:var(--mute)"></span><div><b>${esc(n.title)}</b><small>${esc([n.body, day(n.at)].filter(Boolean).join(' · '))}</small></div></div>`)
+    .join('');
+}
+
 /** The radar's blips: one per unseen item, its angle in its category's quadrant. */
 export function blips(items, follows) {
   const byId = followIndex(follows);

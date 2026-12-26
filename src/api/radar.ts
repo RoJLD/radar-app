@@ -12,6 +12,7 @@ import type { SqlDb } from "@hub/web-kit/store";
 import { NO_MAILER, type Mailer } from "../core/delivery.ts";
 import { createPush, type PushSend } from "@hub/web-kit/push";
 import { REPORT_CSP, reportHtml, reportText, reportTitle } from "../core/report-html.ts";
+import type { HubNotice } from "../core/hub-digest.ts";
 import { ReportStore } from "../store/reports.ts";
 import type { Report } from "../core/report.ts";
 import { SuggestionStore } from "../store/suggestions.ts";
@@ -52,6 +53,8 @@ export interface RadarDeps {
   sharing?: SharingStore;
   /** The ready-made themes the host offers (data/packs.json on Node). */
   packs?: () => Pack[];
+  /** What the hub's notification centre keeps for this user's digest (src/node/hub-digest.ts, Node only). */
+  hubDigest?: (userId: string) => HubNotice[];
   /** Where the readers outside the PC reach what is shared (RADAR_SHARE_ORIGIN); none: this server's own address. */
   shareOrigin?: string;
   /** The notifications (Web Push): the server's public key and its sender; none: off. */
@@ -70,7 +73,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), shareOrigin, packs = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, sharing = new SharingStore(db, reports), shareOrigin, packs = () => [], hubDigest = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -263,6 +266,9 @@ export function createRadar({ db, auth, store = new Store(db), accounts = accoun
   app.route("/", linkRoutes({ signedIn, store, fetch: fetchFn }));
 
   // --- what Radar proposes to follow (core/suggest.ts) ---
+  /** The hub's other apps' notices, shown at the end of the digest: [{title, body, app, at}]. */
+  app.get("/api/hub-digest", async (c) => c.json(hubDigest(await signedIn(c))));
+
   app.get("/api/suggestions", async (c) => c.json(await suggestions.list(await signedIn(c))));
 
   app.post("/api/suggestions/:id", async (c) => {
