@@ -10,6 +10,9 @@
 .PARAMETER Port
   The loopback port of the Radar to start again (default 8790).
 
+.PARAMETER Brain
+  Keep the folder of the notes Radar may read (RADAR_BRAIN) and ask nothing else.
+
 .PARAMETER Forget
   Erase these settings, and start Radar again without them.
 
@@ -18,9 +21,10 @@
 
 .EXAMPLE
   .\tools\settings.ps1
+  .\tools\settings.ps1 -Brain C:\src\my-brain
   .\tools\settings.ps1 -Forget
 #>
-param([int]$Port = 8790, [switch]$Forget, [switch]$NoRestart)
+param([int]$Port = 8790, [string]$Brain, [switch]$Forget, [switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'radar: these settings are encrypted by Windows; elsewhere, set the RADAR_* variables' }
 $root = Split-Path -Parent $PSScriptRoot
@@ -29,6 +33,14 @@ $kept = Join-Path $root 'data\settings.xml'
 if ($Forget) {
     if (Test-Path -LiteralPath $kept) { Remove-Item -LiteralPath $kept }
     Write-Output 'Reglages effaces.'
+} elseif ($Brain) {
+    if (-not (Test-Path -LiteralPath $Brain -PathType Container)) { throw "Ce dossier n'existe pas : $Brain" }
+    $settings = @{}
+    if (Test-Path -LiteralPath $kept) { $settings = Import-Clixml -LiteralPath $kept }
+    $settings['RADAR_BRAIN'] = (Resolve-Path -LiteralPath $Brain).ProviderPath
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $kept) | Out-Null
+    Export-Clixml -InputObject $settings -LiteralPath $kept
+    Write-Output 'Dossier garde sur ce PC.'
 } else {
     $settings = @{}
     if (Test-Path -LiteralPath $kept) { $settings = Import-Clixml -LiteralPath $kept }
