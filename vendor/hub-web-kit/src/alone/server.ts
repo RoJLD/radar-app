@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { execFile, type Exec } from "../ai/node.ts";
 import { Refused, type AloneConfig } from "./config.ts";
 
@@ -43,10 +44,17 @@ export async function ownProcess(cfg: AloneConfig, exec: Exec = execFile, platfo
   }
   if (typeof pid !== "number" || !Number.isInteger(pid) || pid < 2 || !alive(pid)) return null;
   // The number may be another program's since: the command line tells.
-  const r =
+  const ask = () =>
     platform === "win32"
-      ? await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`], {})
-      : await exec("ps", ["-ww", "-o", "args=", "-p", String(pid)], {});
+      ? exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; (Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`], {})
+      : exec("ps", ["-ww", "-o", "args=", "-p", String(pid)], {});
+  let r = await ask();
+  // A busy Windows cancels the question: no answer is not « another program ».
+  for (let i = 0; platform === "win32" && r.code !== 0 && i < 5; i++) {
+    await sleep(1000 * (i + 1));
+    r = await ask();
+  }
+  if (platform === "win32" && r.code !== 0 && alive(pid)) throw new Error(`Windows does not say what the process ${pid} is, try again in a moment: ${(r.err || r.out).trim().split(/\r?\n/)[0]}`);
   const same = (s: string) => (platform === "win32" ? s.toLowerCase() : s);
   return same(r.out).includes(same(entryOf(cfg))) ? pid : null;
 }
@@ -73,6 +81,24 @@ export async function startServer(cfg: AloneConfig, waitMs = 45_000): Promise<vo
   throw new Error(`the server did not start: ${gone || `no answer in ${Math.round(waitMs / 1000)} s`}; see ${log}`);
 }
 
+/** Windows lets go of a killed program's files a moment after its end; until then SQLite reads them as a disk error. */
+async function released(store: string): Promise<void> {
+  for (let i = 0; i < 50 && existsSync(store); i++) {
+    try {
+      const db = new DatabaseSync(store);
+      try {
+        db.prepare("SELECT count(*) FROM sqlite_schema").get();
+        return;
+      } finally {
+        db.close();
+      }
+    } catch (e) {
+      if (((e as { errcode?: number }).errcode ?? 0) % 256 !== 10) return; // not SQLITE_IOERR: its reader will say
+      await sleep(200);
+    }
+  }
+}
+
 /** Stops the server this folder started; false when there was none. */
 export async function stopServer(cfg: AloneConfig, exec: Exec = execFile, platform: string = process.platform): Promise<boolean> {
   const pid = await ownProcess(cfg, exec, platform);
@@ -80,6 +106,7 @@ export async function stopServer(cfg: AloneConfig, exec: Exec = execFile, platfo
     process.kill(pid);
     for (let i = 0; alive(pid) && i < 50; i++) await sleep(100);
     if (alive(pid)) throw new Error(`the server (process ${pid}) does not stop`);
+    if (platform === "win32") await released(cfg.store);
   }
   rmSync(recordOf(cfg), { force: true });
   return pid !== null;

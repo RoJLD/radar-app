@@ -1,8 +1,11 @@
 // The commands of an app that lives alone (hub-apps ADR-2026-12-25-kit-alone), which its tools/app.mjs runs:
 //
 //   node tools/app.mjs status
-//   node tools/app.mjs open | stop | copy
-//   node tools/app.mjs update [--apply]
+//   node tools/app.mjs open | stop | copy [--daily]
+//   node tools/app.mjs restore [<copy>] [--apply]
+//   node tools/app.mjs place [here | network | cloudflare | server | key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply | --rehearse]
+//   node tools/app.mjs update [--apply [--expect <commit>]]
+//   node tools/app.mjs uninstall [--erase-data <app>] [--apply]
 //   node tools/app.mjs link --hub <hub-apps folder> [--apply] | unlink [--apply]
 //   node tools/app.mjs access [me | private | internet | key] [--at <https address>] [--name <your name>] [--apply]
 //
@@ -15,8 +18,11 @@ import { execFile, type Exec } from "../ai/node.ts";
 import { OpeningRefused } from "../opening/state.ts";
 import { access, accessLine, ownerKeyOf } from "./access.ts";
 import { readConfig, readLink, Refused, writeLink, type AloneConfig } from "./config.ts";
-import { closeCopies, copiesOf, copyFolder, copyStore, dailyCopy, folderCopiesOf } from "./copies.ts";
+import { closeCopies, copiesOf, copyFolder, copyStore, dailyCopy, folderCopiesOf, proveCopy, readMarks } from "./copies.ts";
+import { keptData, register, uninstall } from "./uninstall.ts";
 import { closeData } from "./private.ts";
+import { copyFromPlace, firstStart, place, readPlace, restore, type PlaceContext } from "./place.ts";
+import { beginAsked, endAsked, faultOf, VersionMoved } from "./progress.ts";
 import { Hub, sameFolder } from "./hub.ts";
 import { answering, ownProcess, startServer, stopServer } from "./server.ts";
 import { applyUpdate, planUpdate, readJournal, recover } from "./update.ts";
@@ -31,9 +37,11 @@ export interface AloneOptions {
   /** Shows a failure to someone who clicked an icon (--icon): a message box under Windows. */
   alert?: (text: string) => void;
   waitMs?: number;
+  /** How long a new address on the internet is waited for: a minute by default. */
+  addressWaitMs?: number;
 }
 
-const USAGE = "status | open [--no-window] | stop | copy | update [--apply] | link --hub <folder> [--apply] | unlink [--apply] | access [me|private|internet|key] [--at <https address>] [--name <your name>] [--apply]";
+const USAGE = "status | open [--no-window] | stop | copy [--daily] | restore [<copy>] [--apply] | place [here|network|cloudflare|server|key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply|--rehearse] | update [--apply [--expect <commit>]] | uninstall [--erase-data <app>] [--apply] | link --hub <folder> [--apply] | unlink [--apply] | access [me|private|internet|key] [--at <https address>] [--name <your name>] [--apply]";
 
 /* v8 ignore start: real windows, opened by hand only */
 function showPage(url: string): void {
@@ -52,15 +60,17 @@ function alertBox(text: string): void {
 
 /** Runs one command for the app in root; answers its exit code. */
 export async function runAlone(root: string, argv: readonly string[], options: AloneOptions = {}): Promise<number> {
-  const { exec = execFile, platform = process.platform, say = console.log, show = showPage, alert = alertBox, waitMs } = options;
+  const { exec = execFile, platform = process.platform, say = console.log, show = showPage, alert = alertBox, waitMs, addressWaitMs } = options;
   let icon = false;
+  // An update the app's page asked for: the page reads how it ended (./progress.ts).
+  let asked: AloneConfig | null = null;
   try {
     let parsed;
     try {
       parsed = parseArgs({
         args: [...argv],
         allowPositionals: true,
-        options: { apply: { type: "boolean" }, "no-window": { type: "boolean" }, icon: { type: "boolean" }, port: { type: "string" }, hub: { type: "string" }, machine: { type: "string" }, at: { type: "string" }, name: { type: "string" } },
+        options: { apply: { type: "boolean" }, "no-window": { type: "boolean" }, icon: { type: "boolean" }, port: { type: "string" }, hub: { type: "string" }, machine: { type: "string" }, at: { type: "string" }, name: { type: "string" }, from: { type: "string" }, daily: { type: "boolean" }, "erase-data": { type: "string" }, rehearse: { type: "boolean" }, expect: { type: "string" } },
       });
     } catch (e) {
       throw new Refused(`${(e as Error).message} (${USAGE})`);
@@ -69,15 +79,23 @@ export async function runAlone(root: string, argv: readonly string[], options: A
     icon = v.icon === true;
     const command = positionals[0] ?? "status";
     const run = commands[command];
-    if (!run || positionals.length > (command === "access" ? 2 : 1)) throw new Refused(`unknown command: ${positionals.join(" ")} (${USAGE})`);
+    if (!run || positionals.length > (["access", "place", "restore"].includes(command) ? 2 : 1)) throw new Refused(`unknown command: ${positionals.join(" ")} (${USAGE})`);
     const cfg = readConfig(root, v.port === undefined ? undefined : Number(v.port));
+    if (command === "update" && v.apply && v.expect !== undefined) {
+      asked = cfg;
+      beginAsked(root);
+    }
     const link = readLink(root);
     const ctx: Context = {
-      cfg, exec, platform, show, say: (l) => say(`${cfg.app}: ${l}`), waitMs,
+      cfg, exec, platform, show, say: (l) => say(`${cfg.app}: ${l}`), waitMs, addressWaitMs,
       hub: link ? new Hub(link, exec, platform) : null,
       apply: v.apply === true, window: v["no-window"] !== true, hubFolder: v.hub, machine: v.machine, what: positionals[1], at: v.at, name: v.name,
+      from: v.from, daily: v.daily === true, erase: v["erase-data"], rehearse: v.rehearse === true, expect: v.expect,
     };
-    if (command !== "status" && (await recover(cfg, ctx))) ctx.say("the version from before the update is back");
+    if (command !== "status" && (await recover(cfg, ctx))) {
+      ctx.say("the version from before the update is back");
+      if (!asked) endAsked(root, "back", "cut");
+    }
     for (const line of closeData(cfg)) ctx.say(`the data may be readable by others: ${line}`);
     const open = closeCopies(cfg);
     if (open) ctx.say(`the copies of the data in ${cfg.copies} may be readable by others: ${open}`);
@@ -87,7 +105,10 @@ export async function runAlone(root: string, argv: readonly string[], options: A
     const text = (e as Error).message;
     const refused = e instanceof Refused || e instanceof OpeningRefused;
     say(`${refused ? "refused" : "error"}: ${text}`);
-    if (icon) alert(text);
+    // What ended after a change was already written (update, below): this is a stop before any.
+    if (asked) endAsked(root, "refused", faultOf(e), text);
+    // The page that asked hears nothing when no server is left to answer it.
+    if (icon || (asked && (await answering(asked)) !== "app")) alert(text);
     return refused ? 2 : 1;
   }
 }
@@ -100,15 +121,24 @@ interface Context {
   show: (url: string) => void;
   say: (line: string) => void;
   waitMs: number | undefined;
+  addressWaitMs: number | undefined;
   apply: boolean;
   window: boolean;
   hubFolder: string | undefined;
   machine: string | undefined;
-  /** access: what is asked, the address, the owner's name. */
+  /** access, place, restore: what is asked, the address, the owner's name. */
   what: string | undefined;
   at: string | undefined;
   name: string | undefined;
+  from: string | undefined;
+  daily: boolean;
+  erase: string | undefined;
+  rehearse: boolean;
+  /** update: the only version to take, the one the person saw in the app's page. */
+  expect: string | undefined;
 }
+
+const placeOf = (c: Context): PlaceContext => ({ cfg: c.cfg, exec: c.exec, platform: c.platform, say: c.say, waitMs: c.waitMs, addressWaitMs: c.addressWaitMs, apply: c.apply, linked: c.hub !== null, stop: () => stopAll(c) });
 
 const dataOf = (cfg: AloneConfig) => cfg.folder ?? cfg.store;
 
@@ -121,9 +151,16 @@ async function stopAll({ cfg, hub, exec, platform }: Context): Promise<boolean> 
 
 async function open(c: Context): Promise<void> {
   const { cfg, hub, say } = c;
+  const { place: at, origin } = readPlace(cfg);
+  // One set of data: the one here is what the app left with.
+  if (at !== "here") {
+    say(`lives at ${origin}`);
+    return c.window ? c.show(`${origin}/`) : undefined;
+  }
   try {
     const copy = dailyCopy(cfg);
     if (copy) say(`the day's copy of the data: ${copy}`);
+    if (proveCopy(cfg)) say("the copy was restored apart, and is whole");
   } catch (e) {
     say(`NO COPY today: ${(e as Error).message}`);
   }
@@ -164,27 +201,69 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
     say(hub ? `linked to the hub in ${hub.link.hub}${hub.there ? "" : " (which is not there)"}` : "alone");
     const who = await answering(cfg);
     say(who === "app" ? `running on http://127.0.0.1:${cfg.port}/` : who === "other" ? `stopped, and another program uses port ${cfg.port}` : "stopped");
-    const opened = await accessLine(cfg);
+    const { place: where, origin } = readPlace(cfg);
+    if (where !== "here") say(`lives on ${where === "server" ? "your server" : "Cloudflare"}, at ${origin}: the data here is what it left with`);
+    const opened = where === "here" ? await accessLine(cfg) : null;
     if (opened) say(opened);
     const copies = cfg.folder ? folderCopiesOf(cfg) : copiesOf(cfg);
     if (cfg.folder) say(`its data in ${cfg.folder}`);
     say(copies[0] ? `${copies.length} copies of the data, the last ${join(cfg.copies, copies[0])}` : "no copy of the data yet");
+    const { proven } = readMarks(cfg);
+    if (copies[0]) say(proven ? `a copy was restored apart and found whole on ${proven.at.slice(0, 10)}` : "no copy was restored apart yet: the next opening does it");
+    if (!existsSync(cfg.store)) for (const k of keptData(cfg.app)) say(`data kept when the app was taken off: restore "${k}"`);
   },
 
-  access: ({ cfg, say, what, at, name, apply }) => access(cfg, { what, origin: at, name, apply }, say),
+  async access({ cfg, say, what, at, name, apply }) {
+    const { place: where, origin } = readPlace(cfg);
+    if (where !== "here") throw new Refused(`the app lives at ${origin}: who comes in is set on its page there`);
+    await access(cfg, { what, origin: at, name, apply }, say);
+  },
+
+  async place(c) {
+    const { cfg, say, what, at, name, apply, from, rehearse } = c;
+    if (what !== "network") return place(placeOf(c), { what, at, name, from, rehearse });
+    // The app stays here: only who reaches it changes.
+    const now = readPlace(cfg);
+    if (now.place !== "here") throw new Refused(`the app lives at ${now.origin}: bring it back first (place here)`);
+    if (rehearse) throw new Refused("--rehearse is for cloudflare alone");
+    await firstStart(placeOf(c));
+    await access(cfg, { what: "private", origin: at, name, apply }, say);
+  },
+
+  async restore(c) {
+    const ran = (await answering(c.cfg)) === "app";
+    try {
+      await restore(placeOf(c), c.what);
+    } finally {
+      if (ran && c.apply && readPlace(c.cfg).place === "here" && (await answering(c.cfg)) === "none") await open({ ...c, window: false });
+    }
+  },
 
   async stop(c) {
     c.say((await stopAll(c)) ? "stopped" : "nothing to stop");
   },
 
-  async copy({ cfg, say }) {
+  async copy(c) {
+    const { cfg, say } = c;
+    const brought = await copyFromPlace(placeOf(c));
+    if (brought) return say(`the data at ${readPlace(cfg).origin}, copied here: ${brought}`);
+    if (c.daily) {
+      say(dailyCopy(cfg) ?? "the day's copy is already made");
+      if (proveCopy(cfg)) say("the copy was restored apart, and is whole");
+      return;
+    }
     say([copyStore(cfg), copyFolder(cfg)].filter(Boolean).join(" and ") || "no data yet, nothing to copy");
   },
 
   async update(c) {
     const { cfg, say } = c;
+    const end: typeof endAsked = (...said) => { if (c.expect !== undefined && c.apply) endAsked(...said); };
     const plan = await planUpdate(cfg, c.exec);
-    if (plan.from === plan.to && !plan.kit) return say(`already up to date (${plan.from.slice(0, 7)})`);
+    if (c.expect !== undefined && c.expect !== plan.to) throw new VersionMoved(`the published version is now ${plan.to.slice(0, 7)}, not ${c.expect.slice(0, 7)}: nothing was changed`);
+    if (plan.from === plan.to && !plan.kit) {
+      end(cfg.root, "done");
+      return say(`already up to date (${plan.from.slice(0, 7)})`);
+    }
     say(`${plan.from.slice(0, 7)} -> ${plan.to.slice(0, 7)}`);
     for (const line of plan.news) say(`  ${line}`);
     if (plan.kit) say(`  the kit at ${plan.kit.slice(0, 7)}`);
@@ -195,8 +274,11 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
     try {
       const { copies } = await applyUpdate(cfg, plan, c);
       say(`updated; the data from before: ${copies.join(" and ") || "none"}`);
+      end(cfg.root, "done");
     } catch (e) {
       failed = e;
+      const why = ((e as Error).cause as Error | undefined)?.message ?? (e as Error).message;
+      end(cfg.root, readJournal(cfg) ? "stuck" : e instanceof Refused ? "refused" : "back", faultOf(e), why);
     }
     if (ran && !readJournal(cfg)) {
       try {
@@ -206,10 +288,28 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
       }
     }
     if (failed) throw failed;
+    const { place: where } = readPlace(cfg);
+    if (where !== "here") say(`updated here; to send it where the app lives: place ${where} --apply`);
+  },
+
+  // For install.ps1: exit 0 when the line is there, 2 when it is to write.
+  async register({ cfg, exec, platform, say, apply }) {
+    if (platform !== "win32") return say("only Windows keeps a list of apps");
+    const changed = await register(cfg, exec, apply);
+    if (changed && !apply) throw new Refused("not in Windows' list of apps yet: --apply writes it");
+    say("in Windows' list of apps: its « Désinstaller » keeps the data");
+  },
+
+  async uninstall(c) {
+    const { cfg, exec, platform, say, apply, erase } = c;
+    const { place: where, origin } = readPlace(cfg);
+    if (where !== "here") throw new Refused(`the app lives at ${origin}: place here --apply first, or its way back goes with this folder`);
+    await uninstall({ cfg, exec, platform, say, apply, erase, stop: () => stopAll(c), unlink: c.hub ? () => commands.unlink!(c) : null });
   },
 
   async link(c) {
     const { cfg, say } = c;
+    if (readPlace(cfg).place !== "here") throw new Refused("the app does not live on this computer: place here --apply first");
     const folder = c.hubFolder ?? c.hub?.link.hub ?? process.env.HUB_ROOT;
     if (!folder) throw new Refused("say where the hub is: link --hub <hub-apps folder>");
     const machine = c.machine ?? c.hub?.link.machine;

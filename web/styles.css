@@ -181,6 +181,8 @@ dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dial
 #door-form{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}
 #door-form input{flex:1 1 240px;min-height:44px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
 main>#door-in{margin-bottom:16px}
+/* The kit's update band: its own style sticks it to the tabs. */
+main>section:not([id]){margin-top:16px!important}
 
 /* what is prepared from an article, and the projects */
 .touch{color:var(--blue);font-weight:600}
