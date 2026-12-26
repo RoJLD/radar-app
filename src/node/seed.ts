@@ -5,7 +5,7 @@
 //   RADAR_DB=data/other.db pnpm seed
 //
 // The server seeds the same way at start when RADAR_SEED names such a file (local mode only): the artifact face's
-// sandbox record (kit.json artifact, hub-apps ADR-059) starts it on a throwaway store with fixtures/face-seed.json.
+// sandbox record (kit.json artifact, ADR-059) starts it on a throwaway store with fixtures/face-seed.json.
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Category, FollowStatus, Priority, Progress } from "../core/model.ts";

@@ -2,17 +2,17 @@
 
 The hub kit's shared web code (ADR-017): the store and the server that Radar built and Plantes copied, written once
 here and copied into each web app, since 0.2.0 the server side of the AI entry (ADR-027), and since 0.3.0 the page's
-offline outbox (ADR-028), since 0.4.0 the devkit's backlog route (ADR-032), since 0.5.0 Web Push (ADR-038), since 0.6.0 the sign-in routes' rate limit (ADR-043), since 0.7.0 the ingest contract (ADR-046), since 0.8.0 the artifact faces' fixture and masking (ADR-059), since 0.9.0 the outbox's state for the kit's status chip (ADR-084), since 0.10.0 the app's switch to stay on (ADR-2026-12-16-keep-on-switch), since 0.11.0 the switch between hubs (ADR-2026-12-20-hubs-way-back), since 0.12.0 the page's last reads (ADR-2026-12-23-page-first-reads), since 0.13.0 whose writes the outbox holds (ADR-2026-12-24-outbox-owner), since 0.14.0 Lieux, the places the apps share (ADR-2026-12-25-lieux-place-format), since 0.15.0 the sign-in by passkey and the access to a space (ADR-2026-12-25-kit-access-piece), since 0.16.0 an app that lives without the hub (ADR-2026-12-25-kit-alone), since 0.20.0 the refusal of a write another site's page sent (ADR-2026-12-25-kit-writes-same-site), since 0.25.0 a request's largest size and HTTPS only (ADR-2026-12-25-kit-small-guards), and since 0.24.0 the setting that opens an app to others while it runs (ADR-2026-12-25-kit-opening-setting), and since 0.26.0 the other ways to tell someone and the choice of an AI provider (ADR-2026-12-25-kit-alerts-and-ai-choice). Private; TypeScript sources, compiled by the app's own tools (tsx, vitest, tsc, wrangler),
+offline outbox (ADR-028), since 0.4.0 the devkit's backlog route (ADR-032), since 0.5.0 Web Push (ADR-038), since 0.6.0 the sign-in routes' rate limit (ADR-043), since 0.7.0 the ingest contract (ADR-046), since 0.8.0 the artifact faces' fixture and masking (ADR-059), since 0.9.0 the outbox's state for the kit's status chip (ADR-084), since 0.10.0 the app's switch to stay on (ADR-2026-12-16-keep-on-switch), since 0.11.0 the switch between hubs (ADR-2026-12-20-hubs-way-back), since 0.12.0 the page's last reads (ADR-2026-12-23-page-first-reads), since 0.13.0 whose writes the outbox holds (ADR-2026-12-24-outbox-owner), since 0.14.0 Lieux, the places the apps share (ADR-2026-12-25-lieux-place-format), since 0.15.0 the sign-in by passkey and the access to a space (ADR-2026-12-25-kit-access-piece), since 0.16.0 an app that lives without the hub (ADR-2026-12-25-kit-alone), since 0.20.0 the refusal of a write another site's page sent (ADR-2026-12-25-kit-writes-same-site), since 0.25.0 a request's largest size and HTTPS only (ADR-2026-12-25-kit-small-guards), and since 0.24.0 the setting that opens an app to others while it runs (ADR-2026-12-25-kit-opening-setting), and since 0.26.0 the other ways to tell someone and the choice of an AI provider (ADR-2026-12-25-kit-alerts-and-ai-choice). TypeScript sources, compiled by the app's own tools (tsx, vitest, tsc, wrangler),
 and the page's modules in plain JavaScript (`src/client`).
 
-**Do not edit a copy.** An app's `vendor/hub-web-kit/` is written by `hub.ps1 kit-update` from hub-apps `kit/web`,
-read-only, with its stamp `hub-web-kit.stamp.json`. A change goes into hub-apps `kit/web` (tests, a version bump),
+**Do not edit a copy.** An app's `vendor/hub-web-kit/` is written by `hub.ps1 kit-update` from hub `kit/web`,
+read-only, with its stamp `hub-web-kit.stamp.json`. A change goes into hub `kit/web` (tests, a version bump),
 then `kit-update` takes it to the apps. `hub.ps1 status` shows a copy edited by hand.
 
 ## Taking it in an app
 
 ```powershell
-# in hub-apps
+# in hub
 .\hub.ps1 kit-update <app>          # the plan
 .\hub.ps1 kit-update <app> -Apply   # writes vendor\hub-web-kit and its stamp, nothing else
 ```
@@ -25,7 +25,7 @@ dependencies: the app's own.
 
 - **From before 0.25.0: a request larger than 32 MiB is now refused** with 413, « body too large », before any route sees
   it. An app that takes larger files gives its own limit, in bytes, with some room above its largest file:
-  `buildServer({ ..., bodyMax: 50_000_000 })` (or `workerEntry`) for files of 45 MB. Coulisses does it. A file sent as
+  `buildServer({ ..., bodyMax: 50_000_000 })` (or `workerEntry`) for files of 45 MB. Theatre does it. A file sent as
   base64 in JSON weighs a third more than on disk: count 32 MiB as about 24 MiB of file. The route keeps its own, smaller check.
 - **From before 0.29.1: the app's `web/sw.js` has two lines to change.** Until then the server's files carried no
   `Cache-Control`, so a browser kept them for a tenth of their age, and an updated page could stay half old, half new for
@@ -45,11 +45,11 @@ dependencies: the app's own.
 | `@hub/web-kit/store/sqlite` | `openSqlite(path)` (foreign keys, WAL), `migrate(db, dir)` (the app's `migrations/*.sql` in name order, each in a transaction, recorded in `_migrations`; since 0.36.2 a store a newer version of the app has migrated is refused, `NewerStoreError`, no data changed; the same files as `wrangler d1 migrations apply`), `sqliteDb(db)` |
 | `@hub/web-kit/server` | the page's guards on any host: `DEFAULT_CSP`, `cspWith({ "img-src": ["blob:"] })`, `setSecurityHeaders`, `setHsts` (0.25.0), `API_PREFIXES`, `originFrom(raw, name)` (an origin, nothing after it), `hostOf(origin)` |
 | `@hub/web-kit/server/node` | `buildServer({ routes, port, webRoot, mounts, allowedHosts, admit, csp, apiPrefixes, spaFallback, authLimit, bodyMax })` (since 0.6.0 `/auth/*` rate limited by default; since 0.24.0 `admit(request)` decides the hosts, for an app opened while it runs), `startServer({ fetch, port })` (127.0.0.1 only), `portFrom(argv, env, { envVar, fallback, name })`, `hostAllowed` |
-| `@hub/web-kit/server/limit` | the rate limit (0.6.0, hub-apps ADR-043): `rateLimit({ windowMs, max, methods, key, maxKeys, now })`, `clientAddress(c)` (loopback-aware), `isLoopback`, `peerAddress`; also exported by `./server/node`. No Node import (Workers) |
-| `@hub/web-kit/server/writes` | a write comes from the app's own page (0.20.0, hub-apps ADR-2026-12-25-kit-writes-same-site): `writeAllowed(request)`, `FOREIGN_WRITE`; `buildServer` and `workerEntry` ask it before every route, nothing to turn on; also exported by `./server/node`. No Node import (Workers) |
-| `@hub/web-kit/server/body` | the largest body of a request (0.25.0, hub-apps ADR-2026-12-25-kit-small-guards): `BODY_MAX` (32 MiB), `TOO_LARGE`, `withinBody(request, max)`; `buildServer` and `workerEntry` ask it before every route and answer 413 past it, `bodyMax` changes it. No Node import (Workers) |
+| `@hub/web-kit/server/limit` | the rate limit (0.6.0, ADR-043): `rateLimit({ windowMs, max, methods, key, maxKeys, now })`, `clientAddress(c)` (loopback-aware), `isLoopback`, `peerAddress`; also exported by `./server/node`. No Node import (Workers) |
+| `@hub/web-kit/server/writes` | a write comes from the app's own page (0.20.0, ADR-2026-12-25-kit-writes-same-site): `writeAllowed(request)`, `FOREIGN_WRITE`; `buildServer` and `workerEntry` ask it before every route, nothing to turn on; also exported by `./server/node`. No Node import (Workers) |
+| `@hub/web-kit/server/body` | the largest body of a request (0.25.0, ADR-2026-12-25-kit-small-guards): `BODY_MAX` (32 MiB), `TOO_LARGE`, `withinBody(request, max)`; `buildServer` and `workerEntry` ask it before every route and answer 413 past it, `bodyMax` changes it. No Node import (Workers) |
 | `@hub/web-kit/server/worker` | `workerEntry({ originVar, binding, create, scheduled })`: the Cloudflare Workers module over D1 |
-| `@hub/web-kit/accounts` | the sign-in by passkey (0.15.0, hub-apps ADR-2026-12-25-kit-access-piece): `ACCOUNTS_MIGRATION`, `SIGN_IN_TRACE_MIGRATION` (0.27.0), `new Accounts(db, { sessions, trace })`, `passkeyAuth(accounts, { origin, name, cookie, lib, invite, onNewUser, texts })` (`routes`: `/auth/*`; `currentUser(c)`, `sameOrigin(c)`, `forget(c)`), `SIGN_IN_TEXTS`, `sha256`, `randomToken`. No Node import (Workers) |
+| `@hub/web-kit/accounts` | the sign-in by passkey (0.15.0, ADR-2026-12-25-kit-access-piece): `ACCOUNTS_MIGRATION`, `SIGN_IN_TRACE_MIGRATION` (0.27.0), `new Accounts(db, { sessions, trace })`, `passkeyAuth(accounts, { origin, name, cookie, lib, invite, onNewUser, texts })` (`routes`: `/auth/*`; `currentUser(c)`, `sameOrigin(c)`, `forget(c)`), `SIGN_IN_TEXTS`, `sha256`, `randomToken`. No Node import (Workers) |
 | `@hub/web-kit/accounts/common` | a common account, off by default (0.23.0, below): `COMMON_ACCOUNT_MIGRATION`, `commonAccount(accounts, signIn, { db, lib, provider, back, texts })` (`routes`: `/auth/common*`; `withoutOwnKey()`). No Node import (Workers) |
 | `@hub/web-kit/client/common-account` | its page's side (0.23.0), served under `/kit/common-account.js`: `createCommonAccount()` (`state`, `start`, `leave`, `outcome`), `COMMON_OUTCOME_TEXTS` |
 | `@hub/web-kit/opening` | who can reach the app, changed while it runs (0.24.0, below): `OPENING_MIGRATION`, `createOpening({ db, port, name, cookie, lib, localUser, more, texts })` (`routes`: `/api/opening*`, `/auth/key`, `/auth/*`; `admit` for `buildServer`, `guard`, `userOf(c)`, `personOf(request)`, `accounts`, `store`), `publicOrigin`, `OpeningRefused`. No Node import |
@@ -60,33 +60,33 @@ dependencies: the app's own.
 | `@hub/web-kit/client/account` | an account's safety on the page (0.28.0), served under `/kit/account.js`: `mountAccount(el, { text, button, signIn, locale })`, `ACCOUNT_TEXT`, `SAYS_PASSKEY` |
 | `@hub/web-kit/ai` | the AI entry's server (ADR-027): `createAi({ runner, cap, guard, userOf })` (`fetch(request)` for `/api/ai/sample`, `sample`, `json`), `apiRunner({ apiKey, models })`, `memoryCap(n)`, `storeCap(db, n)`, `checkShape`, `parseJsonReply`, `AiError`; since 0.26.0 the choice of a provider: `createAiChoice`, `memoryVault`, `PROVIDERS`, `settingRunner`, `receiver`. No Node import (Workers) |
 | `@hub/web-kit/ai/node` | `cliRunner({ readOnlyTools, cwd, models })` (`claude -p`), `brainUsageGuard()` (`brain usage guard`), `execFile`; since 0.26.0 `aiVault(appId)`, where the choice of a provider is kept |
-| `@hub/web-kit/dev/node` | the devkit's backlog route (0.4.0, hub-apps ADR-032): `devRoutes({ project, items, root, docs, command, timeoutMs, cacheMs })` answers `GET /api/hub/dev`; `devRequestAllowed(request)`, `itemsOf`, `waitingOf`, `docsOf`, `DEV_PATH`. Node only (it spawns the brain) |
-| `@hub/web-kit/hub/node` | the app's switch « Laisser allumée » (0.10.0, hub-apps ADR-2026-12-16-keep-on-switch): `hubRoutes({ app, env, timeoutMs })` answers `GET` and `POST /api/hub/keep`; `hubRequestAllowed(request, write)`, `KEEP_PATH`. Node only (it runs `hub.ps1 keep`) |
-| `@hub/web-kit/hub/switch` | the switch between hubs (0.11.0, hub-apps ADR-2026-12-20-hubs-way-back): `switchRoutes({ env, timeoutMs, probeMs })` answers `GET /api/hub/hubs` (and `?state=1`) and `POST /api/hub/open`; `HUB_PLACE`, `HUBS_PATH`, `OPEN_PATH`. Node only (it runs `hub.ps1 hubs` and `open`) |
+| `@hub/web-kit/dev/node` | the devkit's backlog route (0.4.0, ADR-032): `devRoutes({ project, items, root, docs, command, timeoutMs, cacheMs })` answers `GET /api/hub/dev`; `devRequestAllowed(request)`, `itemsOf`, `waitingOf`, `docsOf`, `DEV_PATH`. Node only (it spawns the brain) |
+| `@hub/web-kit/hub/node` | the app's switch « Laisser allumée » (0.10.0, ADR-2026-12-16-keep-on-switch): `hubRoutes({ app, env, timeoutMs })` answers `GET` and `POST /api/hub/keep`; `hubRequestAllowed(request, write)`, `KEEP_PATH`. Node only (it runs `hub.ps1 keep`) |
+| `@hub/web-kit/hub/switch` | the switch between hubs (0.11.0, ADR-2026-12-20-hubs-way-back): `switchRoutes({ env, timeoutMs, probeMs })` answers `GET /api/hub/hubs` (and `?state=1`) and `POST /api/hub/open`; `HUB_PLACE`, `HUBS_PATH`, `OPEN_PATH`. Node only (it runs `hub.ps1 hubs` and `open`) |
 | `@hub/web-kit/client/hubs` | the page's way back (0.11.0), served under `/kit/hubs.js`: `openHub(place)` answers `""`, or why Hub d'apps did not open |
-| `@hub/web-kit/push` | Web Push's server side (0.5.0, hub-apps ADR-038): `createPush({ db, publicKey, send, offReason, userOf, accept, testMessage })` (`routes`: `GET /api/push`, `POST /api/push/subscribe`, `/unsubscribe`, `/test`; `notify(user, message)`; `store`), `PUSH_MIGRATION`, `pushStore(db)`, `isPushEndpoint`, `validKeys`, `targetOf`, `pushWriteAllowed`, `PUSH_DOMAINS`, `MAX_DEVICES`. No Node import (Workers) |
+| `@hub/web-kit/push` | Web Push's server side (0.5.0, ADR-038): `createPush({ db, publicKey, send, offReason, userOf, accept, testMessage })` (`routes`: `GET /api/push`, `POST /api/push/subscribe`, `/unsubscribe`, `/test`; `notify(user, message)`; `store`), `PUSH_MIGRATION`, `pushStore(db)`, `isPushEndpoint`, `validKeys`, `targetOf`, `pushWriteAllowed`, `PUSH_DOMAINS`, `MAX_DEVICES`. No Node import (Workers) |
 | `@hub/web-kit/push/node` | the sender and the keys (0.5.0): `nodeSender(vapid, { fetch, accept, ttl })`, `encrypt` (RFC 8291), `vapidAuthorization` (RFC 8292), `vapidFrom`, `newVapidKeys` (the private key always on its 32 bytes since 0.13.0: `vapidKeysOf(ecdh)`, `scalar32(key)`; `vapidFrom` reads a shorter one an earlier kit wrote), `secretPath(name)`, `readPushConfig(root)`, `loadPushKeys(root)`, `writeVapidKeys(root, { replace })`. Node only |
-| `@hub/web-kit/reminders` | one message a day to each person, at their hour (0.34.0, hub-apps ADR-2026-12-25-kit-reminders): `createReminders({ name, members, message, handled, devices, send, alerts, now, log })` gives `run()` (one pass), `start(everyMs)` (a pass now, then every 15 minutes, never two at once; answers the stop) and `toDevices(user, message)` (the page's try). The app says who may be reminded and what is due, and keeps its own tables: nothing to migrate. A device that is gone is forgotten; a day where nobody was reached is tried again at the next pass. Also `timeIn`, `dayIn`, `reminderDue` |
+| `@hub/web-kit/reminders` | one message a day to each person, at their hour (0.34.0, ADR-2026-12-25-kit-reminders): `createReminders({ name, members, message, handled, devices, send, alerts, now, log })` gives `run()` (one pass), `start(everyMs)` (a pass now, then every 15 minutes, never two at once; answers the stop) and `toDevices(user, message)` (the page's try). The app says who may be reminded and what is due, and keeps its own tables: nothing to migrate. A device that is gone is forgotten; a day where nobody was reached is tried again at the next pass. Also `timeIn`, `dayIn`, `reminderDue` |
 | `@hub/web-kit/client/push` | the page's push helper (0.5.0), served under `/kit/push.js`: `pushSupported`, `permission`, `pushState`, `currentSubscription`, `subscribe({ label })`, `unsubscribe`, `sendTest`, `PushError` |
-| `@hub/web-kit/alerts` | the other ways to tell someone (0.26.0, hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice, below): `createAlerts({ db, app, ways, push, userOf, texts, onFailure })` (`routes`: `GET /api/alerts`, `POST /api/alerts/start`, `/confirm`, `/test`, `/stop`; `tell(user, message)`, `view(user)`, `forget(user)`), `ALERTS_MIGRATION`, `WAYS`. No Node import |
+| `@hub/web-kit/alerts` | the other ways to tell someone (0.26.0, ADR-2026-12-25-kit-alerts-and-ai-choice, below): `createAlerts({ db, app, ways, push, userOf, texts, onFailure })` (`routes`: `GET /api/alerts`, `POST /api/alerts/start`, `/confirm`, `/test`, `/stop`; `tell(user, message)`, `view(user)`, `forget(user)`), `ALERTS_MIGRATION`, `WAYS`. No Node import |
 | `@hub/web-kit/alerts/node` | what this machine can send with, and the owner's setting of it (0.26.0): `loadWays({ app, env, names })`, `waysSetup({ app, ways })` (`/api/alerts/setup`, on this PC only), `mailer(box)` (SMTP on node:tls). Node only |
 | `@hub/web-kit/secrets/node` | one private file per secret, where the kit already keeps its keys (0.26.0): `fileSecrets({ env, home })` (`read`, `keep`, `forget`, `file`). Works without the brain. Node only |
 | `@hub/web-kit/client/alerts` | the page's side of the alerts (0.26.0), served under `/kit/alerts.js`: `mountAlerts(el, { app, text, base, setup })`, `ALERT_TEXT` |
 | `@hub/web-kit/client/ai-choice` | the page's side of the choice of an AI (0.26.0), served under `/kit/ai-choice.js`: `mountAiChoice(el, { app, text, base, onChange })`, `AI_TEXT` |
-| `@hub/web-kit/ingest` | the ingest contract (0.7.0, hub-apps ADR-046), Radar's made generic: `runIngest({ sink, check, failed, limit })`, `Sink` (`due`, `report`), `httpSink(apiBase, token, { fetch, prefix, timeoutMs })`, `ingestRoutes({ token, due, report, parse, prefix })` (`GET /ingest/due`, `POST /ingest/report`, a bearer token), `sameToken`, `bearerOf`, `dueLimit`. No Node import (Workers) |
-| `@hub/web-kit/feeds` | the app's own collection or Aqueduc's (the Grand ETL), as its setting says (0.36.0, hub-apps ADR-2026-12-26-kit-feeds, below): `collectMode(raw)`, `collect({ mode, keys, read, keyOf, valueOf, own })`, `readFeed({ root, topic, maxAgeMs, purpose })`, `writeFeed`, `writeWants`, `dataRoot(env)`. Node only (it reads files) |
-| `@hub/web-kit/client/fixture` | the artifact face's fixture (0.8.0, hub-apps ADR-059), plain JavaScript with no import, in Node and in the page (served under `/kit/fixture.js`): `recordFixture({ fetch, base, paths, scopes, source })` (each read, `{ each, key, path, limit }` one per item; `hubkit.fixture/v1`, a failed read kept with its status, one the network refused in `missed`), `fixtureFetch(fixture, { fallback, origin })` (a recorded read as it was, an unrecorded one 404, a write 403 `{ readOnly: true }`, outside the scopes the fallback), `installFixture(fixture, { win, badge })` (the page's `fetch`, no service worker, `HUB_FACE`, a badge; `uninstall()`), `isFixture`, `FIXTURE_FORMAT`, `FIXTURE_SCOPES` |
-| `@hub/web-kit/face` | the artifact faces' masking and leak check (0.8.0, hub-apps ADR-053 and ADR-059), plain JavaScript: `faceMasks({ roots, home, localAppData, user, machines })`, `maskData(json, masks)` (`{ text, counts }`: the paths as written, escaped once or twice and with forward slashes, other drives, the user's and machine's names, local ports, secrets by key and by shape, e-mail addresses; a name or a drive right after a JSON escape such as Windows PowerShell's `\u0027` too, since 0.13.0), `maskPage(html, masks)`, `findLeaks(html, data, masks)`, `externalLoads(html)`, `ALLOWED_HOSTS`, `TOKEN`, `SECRET_KEY`, `EMAIL`, `LOCAL_PORT` |
+| `@hub/web-kit/ingest` | the ingest contract (0.7.0, ADR-046), Radar's made generic: `runIngest({ sink, check, failed, limit })`, `Sink` (`due`, `report`), `httpSink(apiBase, token, { fetch, prefix, timeoutMs })`, `ingestRoutes({ token, due, report, parse, prefix })` (`GET /ingest/due`, `POST /ingest/report`, a bearer token), `sameToken`, `bearerOf`, `dueLimit`. No Node import (Workers) |
+| `@hub/web-kit/feeds` | the app's own collection or Aqueduc's (the Grand ETL), as its setting says (0.36.0, ADR-2026-12-26-kit-feeds, below): `collectMode(raw)`, `collect({ mode, keys, read, keyOf, valueOf, own })`, `readFeed({ root, topic, maxAgeMs, purpose })`, `writeFeed`, `writeWants`, `dataRoot(env)`. Node only (it reads files) |
+| `@hub/web-kit/client/fixture` | the artifact face's fixture (0.8.0, ADR-059), plain JavaScript with no import, in Node and in the page (served under `/kit/fixture.js`): `recordFixture({ fetch, base, paths, scopes, source })` (each read, `{ each, key, path, limit }` one per item; `hubkit.fixture/v1`, a failed read kept with its status, one the network refused in `missed`), `fixtureFetch(fixture, { fallback, origin })` (a recorded read as it was, an unrecorded one 404, a write 403 `{ readOnly: true }`, outside the scopes the fallback), `installFixture(fixture, { win, badge })` (the page's `fetch`, no service worker, `HUB_FACE`, a badge; `uninstall()`), `isFixture`, `FIXTURE_FORMAT`, `FIXTURE_SCOPES` |
+| `@hub/web-kit/face` | the artifact faces' masking and leak check (0.8.0, ADR-053 and ADR-059), plain JavaScript: `faceMasks({ roots, home, localAppData, user, machines })`, `maskData(json, masks)` (`{ text, counts }`: the paths as written, escaped once or twice and with forward slashes, other drives, the user's and machine's names, local ports, secrets by key and by shape, e-mail addresses; a name or a drive right after a JSON escape such as Windows PowerShell's `\u0027` too, since 0.13.0), `maskPage(html, masks)`, `findLeaks(html, data, masks)`, `externalLoads(html)`, `ALLOWED_HOSTS`, `TOKEN`, `SECRET_KEY`, `EMAIL`, `LOCAL_PORT` |
 | `@hub/web-kit/alone` | an app without the hub, and linked to it (0.16.0, below): `runAlone(root, argv, options)`, the commands of the app's `tools/app.mjs`; since 0.22.1 an app that does not commit its kit too. Node only, no dependency |
 | `@hub/web-kit/alone/private` | the app's data for its owner alone (0.29.0): `privateData(root)`, called by the app's server before it opens its store, makes `data/` and closes it to the machine's other users (0700), with the folder `kit.json` `alone.folder` names; each `tools/app.mjs` command does it too. The hub and the backups run as the owner and still read it. A folder that is not the app's own (the home, `/tmp`) is left as it is, and said. Under Windows, nothing: the folder has the rights of the one it is in |
-| `@hub/web-kit/update/node` | an app's own updates (0.41.0, hub-apps ADR-2026-12-26-kit-update-notice, below): `createUpdate({ root, port })` gives `routes` (`GET` and `POST /api/app/update`), `look()` and `start()` (a look at the start, then once a day; answers what stops it). Node only (it runs `git` and `tools/app.mjs`) |
+| `@hub/web-kit/update/node` | an app's own updates (0.41.0, ADR-2026-12-26-kit-update-notice, below): `createUpdate({ root, port })` gives `routes` (`GET` and `POST /api/app/update`), `look()` and `start()` (a look at the start, then once a day; answers what stops it). Node only (it runs `git` and `tools/app.mjs`) |
 | `@hub/web-kit/client/update` | its page's side (0.41.0), served under `/kit/update.js`: `mountUpdate({ app, text, into })` (the band, the wait, how it went; answers `{ look, stop }`), `UPDATE_TEXT` |
 | `@hub/web-kit/testing` | `memoryDb(migrationsDir)`, `fakeD1(db)` (D1 played by node:sqlite) for the app's tests; since 0.28.0 `watchWrites(db)`, `readsThatWrite(app, watch, ask)` |
-| `@hub/web-kit/client/outbox` | the page's offline outbox (0.3.0, hub-apps ADR-028), a browser module in plain JavaScript (types in JSDoc), served as it is: the web template mounts `src/client` at `/kit`. `createOutbox({ send, store, newId, now, owner })` gives `add(event)`, `pending()`, `flush()`, `watch(target, onError)`, and since 0.9.0 (ADR-084) `status()` and `subscribe(listener)`, since 0.13.0 (hub-apps ADR-2026-12-24-outbox-owner) `owner()`, `setOwner(person)` and `signOut({ queued })`; `indexedDbStore(name)`, `memoryStore()`, `jsonSender(url)`, `OutboxSendError`, `SIGN_OUT_QUEUED` |
-| `@hub/web-kit/client/reads` | the page's last data (0.12.0, hub-apps ADR-2026-12-23-page-first-reads), a browser module like the outbox, served under `/kit/reads.js`. `createReads({ store, fetch, now, timeoutMs, storeMs })` gives `get(path)`, `last(path)` and `clear()`; `indexedDbReads(name)`, `memoryReads()`, `keepable(res)`, `ageText(at, { now, locale })`, `ReadError` |
-| `@hub/web-kit/client/records` | the page's records (0.36.1, hub-apps ADR-2026-12-25-kit-page-base, below), a browser module served under `/kit/records.js`: `createRecords({ lists, places })`, `artifactPlace({ own })`, `serverPlace(name)`, `localPlace(name)`, `memoryPlace(initial)`, `RecordRefused`, `MAX_RECORD_BYTES` |
+| `@hub/web-kit/client/outbox` | the page's offline outbox (0.3.0, ADR-028), a browser module in plain JavaScript (types in JSDoc), served as it is: the web template mounts `src/client` at `/kit`. `createOutbox({ send, store, newId, now, owner })` gives `add(event)`, `pending()`, `flush()`, `watch(target, onError)`, and since 0.9.0 (ADR-084) `status()` and `subscribe(listener)`, since 0.13.0 (ADR-2026-12-24-outbox-owner) `owner()`, `setOwner(person)` and `signOut({ queued })`; `indexedDbStore(name)`, `memoryStore()`, `jsonSender(url)`, `OutboxSendError`, `SIGN_OUT_QUEUED` |
+| `@hub/web-kit/client/reads` | the page's last data (0.12.0, ADR-2026-12-23-page-first-reads), a browser module like the outbox, served under `/kit/reads.js`. `createReads({ store, fetch, now, timeoutMs, storeMs })` gives `get(path)`, `last(path)` and `clear()`; `indexedDbReads(name)`, `memoryReads()`, `keepable(res)`, `ageText(at, { now, locale })`, `ReadError` |
+| `@hub/web-kit/client/records` | the page's records (0.36.1, ADR-2026-12-25-kit-page-base, below), a browser module served under `/kit/records.js`: `createRecords({ lists, places })`, `artifactPlace({ own })`, `serverPlace(name)`, `localPlace(name)`, `memoryPlace(initial)`, `RecordRefused`, `MAX_RECORD_BYTES` |
 | `@hub/web-kit/records` | their server side (0.36.1): `RECORDS_MIGRATION`, `recordsRoutes({ db, lists, ownerOf, check })` (`GET` and `POST /api/records`). No Node import (Workers) |
-| `@hub/web-kit/client/lieux` | Lieux (0.14.0, hub-apps ADR-2026-12-25-lieux-place-format), the places the apps share, `lieux/v1`: `readPlace(doc)` (the check, a `PlaceError` when it is not one), `walls`, `wallOf`, `openingCenter`, `outline`, `placeBounds`, `buildModel(place)` (the 3D model as data), `wallBoxes`, `fromMaison(plan, home, { id, nom })`, `toMaison(place)` (`{ plan, home, lost }`). A browser module served under `/kit/lieux.js`, which Node runs too; beside it `client/lieux-polygon` (areas, inside, simple outlines) and `client/lieux-sun` (`sunAt`, `sunDirection`, the clock's solar time) |
+| `@hub/web-kit/client/lieux` | Lieux (0.14.0, ADR-2026-12-25-lieux-place-format), the places the apps share, `lieux/v1`: `readPlace(doc)` (the check, a `PlaceError` when it is not one), `walls`, `wallOf`, `openingCenter`, `outline`, `placeBounds`, `buildModel(place)` (the 3D model as data), `wallBoxes`, `fromMaison(plan, home, { id, nom })`, `toMaison(place)` (`{ plan, home, lost }`). A browser module served under `/kit/lieux.js`, which Node runs too; beside it `client/lieux-polygon` (areas, inside, simple outlines) and `client/lieux-sun` (`sunAt`, `sunDirection`, the clock's solar time) |
 | `@hub/web-kit/client/lieux-view` | its 3D view (0.14.0): `createView(THREE, stage, options)` (`update(place, { sun, dark, extra })`, `zoom`, `render`, `dispose`), `buildScene(THREE, model, colors)`, the orbit camera. The app gives its own three.js |
 
 ## The last reads (the page)
@@ -150,7 +150,7 @@ await outbox.flush().catch(() => {}); // try now; offline, the queue waits
   way makes the outbox send it again), and answer `{ results: [{ id, status }] }`. Plantes' `POST /api/events` does
   this with its events table.
 - The service worker never caches `/api/`: the outbox, not the cache, carries the writes.
-- Its state (0.9.0, hub-apps ADR-084), what the kit's status chip (`ui/status.js`) shows: `await outbox.status()`
+- Its state (0.9.0, ADR-084), what the kit's status chip (`ui/status.js`) shows: `await outbox.status()`
   answers `{ pending, flushing, error, refused, flushed }`, its count read from the store (an earlier page's events
   included); `outbox.subscribe(listener)` tells it at once, then at each event queued and each flush that starts,
   ends or fails, and answers the function that stops it. `error` is the last flush's failure, `{ status, message }`
@@ -158,7 +158,7 @@ await outbox.flush().catch(() => {}); // try now; offline, the queue waits
   events the last flush saw refused; `flushed` is when a flush last reached the server (ISO). A listener that throws
   stops neither the queue nor the other listeners. `hubui.status.mount({ outbox })` reads it.
 
-Whose writes (0.13.0, hub-apps ADR-2026-12-24-outbox-owner). On a shared device one person's queued write must never
+Whose writes (0.13.0, ADR-2026-12-24-outbox-owner). On a shared device one person's queued write must never
 leave under another's session. An app with a sign-in says who writes:
 
 ```js
@@ -190,7 +190,7 @@ await fetch("/auth/logout", { method: "POST" });
 
 The store's adapters: D1 (`d1Db`) and SQLite (`sqliteDb`), the defaults (KF-3: local, offline, no Docker). A third
 slot is named, not built: `@hub/web-kit/store/postgres`, for the server profile on a server node, over its live
-Supabase with one schema and one role per app (brain wi-brain-hub-kit-store-postgres). It keeps the same
+Supabase with one schema and one role per app. It keeps the same
 `SqlDb` (its `?` rewritten as `$n`, `batch` in one transaction), so an app's store code does not change.
 
 The Node server, as both apps had it, the stricter where they differed:
@@ -316,7 +316,7 @@ view.update(place, { sun: sunDirection({ latitude: 48.85, nord: place.nord ?? 0 
 
 ### Dressed (kit 0.41.0, ADR-2026-12-25-lieux-dressed-view)
 
-The rendering of Coulisses' La Générale: boards or tiles, skirting and cornices, framed windows, doors ajar, furniture by
+The rendering of Theatre's La Générale: boards or tiles, skirting and cornices, framed windows, doors ajar, furniture by
 category, lamps that light, and the wall between the eye and the room not drawn.
 
 ```js
@@ -345,7 +345,7 @@ stage.facing(camera.position);        // on the plan too: take away what `group`
   `update`), which leaves every door ajar; false when no such door is drawn (web-kit 0.19.0). An app that remembers its
   doors keeps their angles itself and sets them after each `build`: never by looking for a turned group in the scene.
 - Nothing of this is stored by the kit, and `lieux/v1` has no new field: an app keeps its looks and its dress under `ext.<app id>`.
-- The renderer is the app's: Coulisses' colours need `ACESFilmicToneMapping` and an exposure of 1.12, as `createView` sets.
+- The renderer is the app's: Theatre's colours need `ACESFilmicToneMapping` and an exposure of 1.12, as `createView` sets.
 
 ## The AI entry (`@hub/web-kit/ai`, ADR-027)
 
@@ -572,7 +572,7 @@ await alerts.tell("local", { title: "Garden", body: "Water the tomatoes", url: "
 
 **In an app already in service**: `kit-update <app> -Apply`; copy `ALERTS_MIGRATION` as the next migration; add the lines
 above to the server, `<section id="alerts" hidden></section>` and `mountAlerts` to the page, and both files to the shell with
-its version raised. An app with a table of its own (Coulisses) keeps it, or copies its rows with its own migration.
+its version raised. An app with a table of its own (Theatre) keeps it, or copies its rows with its own migration.
 
 ## The sign-in rate limit (`@hub/web-kit/server/limit`, ADR-043)
 
@@ -605,7 +605,7 @@ import * as webauthn from "@simplewebauthn/server";
 import { Accounts, passkeyAuth } from "@hub/web-kit/accounts";
 import { callerOf, createAccess } from "@hub/web-kit/access";
 
-const signIn = passkeyAuth(new Accounts(db), { origin, name: "Coulisses", cookie: "coulisses", lib: webauthn, invite });
+const signIn = passkeyAuth(new Accounts(db), { origin, name: "Theatre", cookie: "theatre", lib: webauthn, invite });
 app.route("/", signIn.routes);
 
 const access = createAccess({ db });
@@ -741,7 +741,7 @@ tile, the page asks who one is once the session has ended (30 days): open it by 
 
 ### In an app already in service
 
-It has accounts, one organiser per space and links in clear. The names below are Coulisses'.
+It has accounts, one organiser per space and links in clear. The names below are Theatre's.
 
 1. **Stop the app and copy its database**: the copy is the last way back.
 2. **Accounts: no migration** when the tables are the copied code's (Radar: `sessions: "sessions"`). Keep the same `origin`
@@ -970,7 +970,7 @@ expect(await readsThatWrite(app, watch, (path) => app.request(path.replace(":id"
 
 What is due goes by the server's own round, not by whoever opens a page.
 
-## Changing it (in hub-apps)
+## Changing it (in hub)
 
 ```powershell
 cd kit\web

@@ -256,7 +256,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   });
 
   // Where the follow's sources say it can be watched or read (AniList's streaming pages): offered as its link, on the
-  // user's click; Radar never reads those pages (ADR « A follow's link offered by its source »).
+  // user's click; Radar never reads those pages.
   app.get("/api/follows/:id/links", async (c) => {
     const userId = await signedIn(c);
     if (!(await store.getFollow(userId, c.req.param("id")))) return c.json({ error: "no such follow" }, 404);

@@ -20,7 +20,7 @@ import { ALICE, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
 import { mailView, reportLine } from "../web/logic.js";
 
-const ENV = { RADAR_SMTP_HOST: "smtp.example.org", RADAR_SMTP_USER: "radar@example.org", RADAR_SMTP_PASSWORD: "invented" };
+const ENV = { RADAR_SMTP_HOST: "smtp.example.org", RADAR_SMTP_USER: "radar@example.org", RADAR_SMTP_PASSWORD: "x".repeat(8) };
 const open: Server[] = [];
 const dirs: string[] = [];
 afterEach(() => {

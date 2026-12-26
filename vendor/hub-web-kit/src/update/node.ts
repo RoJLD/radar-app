@@ -1,5 +1,5 @@
 // @hub/web-kit/update/node: an app that lives alone says in its page that a version is out, and takes it on a click
-// (hub-apps ADR-2026-12-26-kit-update-notice). Its page's side is ../client/update.js.
+// (ADR-2026-12-26-kit-update-notice). Its page's side is ../client/update.js.
 //
 //   const update = createUpdate({ root: REPO, port: listen });
 //   routes.route("/", update.routes);      // GET and POST /api/app/update

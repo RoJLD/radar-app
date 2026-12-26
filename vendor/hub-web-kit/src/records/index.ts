@@ -1,4 +1,4 @@
-// The records' server side (hub-apps ADR-2026-12-25-kit-page-base): what the page's records (client/records.js) read and
+// The records' server side (ADR-2026-12-25-kit-page-base): what the page's records (client/records.js) read and
 // write when the page is an app of the hub. One table for the app's lists, each record its JSON, and the routes, over
 // SqlDb: SQLite on this PC, D1 on Workers.
 //
@@ -19,7 +19,7 @@ import { pushWriteAllowed as writeAllowed } from "../push/index.ts";
 import type { SqlDb } from "../store/db.ts";
 
 /** The records' two tables: the app's migration. */
-export const RECORDS_MIGRATION = `-- The app's records (hub-apps ADR-2026-12-25-kit-page-base): one row per record of each list, its JSON whole. owner: whose
+export const RECORDS_MIGRATION = `-- The app's records (ADR-2026-12-25-kit-page-base): one row per record of each list, its JSON whole. owner: whose
 -- lists they are (a person, a space), "local" for an app of one person on this PC.
 CREATE TABLE IF NOT EXISTS records (
   owner TEXT NOT NULL,

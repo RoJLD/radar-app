@@ -1,10 +1,10 @@
-// Lieux dressed: the furniture, as numbers (hub-apps ADR-2026-12-25-lieux-dressed-view), taken from Coulisses' library
+// Lieux dressed: the furniture, as numbers (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's library
 // (web/objets-core.js): each object is simple shapes computed for the size it is given. Pure: no screen, no storage, no
 // file. An app with shapes of its own gives them to createThings (lieux-things.js). Served as it is at /kit.
 //
 // A LOOK is how an item is drawn, never where it stands or how big it is:
 //   { de, modele?, teintes?: { material: "#rrggbb" }, finis?: { material: "mat" | "satine" | "brillant" | "metal" } }
-// `de` names an object. Where a look is kept is the app's affair (Coulisses: `ext.coulisses.look`).
+// `de` names an object. Where a look is kept is the app's affair (Theatre: `ext.theatre.look`).
 
 /** @typedef {any} Any */
 /** @typedef {{ de: string, modele?: string, teintes?: Record<string, string>, finis?: Record<string, string> }} Look */
@@ -103,7 +103,7 @@ export const OBJECTS = [
   { id: "valise", famille: "accessoires", w: 0.6, d: 0.2, h: 0.45, solid: false, prop: true, teintes: { cuir: ["#a1362c", 0, 0.6], metal: ["#c79942", 0.9, 0.35] }, parts: (w, d, h) => [B("cuir", 0, h * 0.45, 0, w, h * 0.9, d), ...[-1, 1].map((i) => B("cuir", i * 0.07, h * 0.94, 0, 0.02, h * 0.1, 0.03)), B("cuir", 0, h * 0.985, 0, 0.16, h * 0.03, 0.03), ...[-1, 1].map((i) => B("metal", i * w * 0.3, h * 0.78, d / 2, 0.05, 0.04, 0.012)), B("metal", 0, h * 0.6, 0, w + 0.004, 0.01, d + 0.004)] },
   { id: "portant", famille: "accessoires", w: 1.4, d: 0.5, h: 1.6, teintes: { metal: [METAL, 0.8, 0.35] }, parts: (w, d, h) => [C("metal", -w / 2 + 0.02, h / 2, 0, 0.03, h, 0.03), C("metal", w / 2 - 0.02, h / 2, 0, 0.03, h, 0.03), B("metal", 0, h - 0.015, 0, w, 0.03, 0.03), B("metal", 0, 0.08, 0, w, 0.025, 0.025), ...[-1, 1].map((i) => B("metal", i * (w / 2 - 0.02), 0.03, 0, 0.03, 0.03, d))] },
   { id: "miroir", famille: "accessoires", w: 0.6, d: 0.4, h: 1.6, teintes: { cadre: ["#b58b3c", 0.6, 0.4], glace: ["#cfe0e6", 0.6, 0.08] }, parts: (w, d, h) => [B("cadre", 0, h / 2, 0, w, h, 0.03), B("glace", 0, h / 2, 0.012, w * 0.86, h * 0.92, 0.012), ...[-1, 1].map((i) => B("cadre", i * w * 0.4, 0.02, 0, 0.04, 0.04, d))] },
-  // What the ready shows are dressed with, and any other set (Coulisses, SPEC §33).
+  // What the ready shows are dressed with, and any other set (Theatre, SPEC §33).
   { id: "bibliotheque", famille: "meubles", w: 1.2, d: 0.35, h: 2, teintes: { bois: [SOMBRE, 0, 0.65], fond: ["#33231a", 0, 0.9], livres: ["#b3402e", 0, 0.8], livres_bleus: ["#2f5d73", 0, 0.8], livres_dores: ["#d6b25e", 0, 0.75], livres_verts: ["#7d8a5a", 0, 0.8] }, parts: (w, d, h) => shelves(w, d, h, 0.4, (x, y, up, n, i, j) => {
     const c = ["livres", "livres_bleus", "livres_dores", "livres_verts"][Math.floor(odd(i + 3, Math.floor(j / 3) + 1) * 4)] ?? "livres", tall = up * (0.62 + 0.28 * odd(i, j));
     return odd(j, i + 9) < 0.1 ? [] : [B(c, x, y + tall / 2, d * 0.02, n * (0.72 + 0.24 * odd(j, i)), tall, d * 0.68)];
@@ -164,7 +164,7 @@ export const OBJECTS = [
     return [S("toit", 0, h - 0.05, 0, w, 0.1, d, 0.03), B("neon", 0, h - 0.11, -d * 0.1, w * 0.7, 0.03, 0.08), ...seq(n + 1).map((i) => B("metal", -w / 2 + 0.05 + ((w - 0.1) * i) / n, h / 2 - 0.05, -d / 2 + 0.06, 0.06, h - 0.1, 0.06)), B("verre", 0, h * 0.5, -d / 2 + 0.06, w - 0.12, h * 0.8, 0.015), B("metal", 0, h * 0.1, -d / 2 + 0.06, w - 0.1, 0.04, 0.04),
       B("metal", w / 2 - 0.05, h / 2 - 0.05, d * 0.2, 0.06, h - 0.1, 0.06), B("affiche", w / 2 - 0.05, h * 0.5, -d * 0.13, 0.04, h * 0.66, d * 0.52), B("metal", w / 2 - 0.05, h * 0.14, -d * 0.13, 0.06, 0.05, d * 0.6)];
   } },
-  // A home's own, for a scan's categories and Maison's drawings: the sofa of Coulisses comes from a file, this one does not.
+  // A home's own, for a scan's categories and Maison's drawings: the sofa of Theatre comes from a file, this one does not.
   { id: "canape", famille: "assises", w: 2.1, d: 0.92, h: 0.85, teintes: { tissu: ["#5f7480", 0, 0.95], pieds: [SOMBRE, 0, 0.6] }, parts: (w, d, h) => {
     const a = Math.min(0.2, w * 0.19), e = Math.min(w, d, h) * 0.07, n = many(w - 2 * a, 0.65, 1, 6), u = (w - 2 * a) / n;
     return [...legs("pieds", w * 0.95, d * 0.9, h * 0.13, 0.05), S("tissu", 0, h * 0.24, 0, w * 0.98, h * 0.24, d * 0.94, e), S("tissu", 0, h * 0.62, -d * 0.37, w * 0.97, h * 0.74, d * 0.24, e * 1.6), S("tissu", -w / 2 + a / 2, h * 0.42, 0.01, a, h * 0.42, d * 0.94, e * 1.4), S("tissu", w / 2 - a / 2, h * 0.42, 0.01, a, h * 0.42, d * 0.94, e * 1.4),

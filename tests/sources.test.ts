@@ -1,4 +1,4 @@
-// The source adapters beyond RSS (wi-radar-sources), on fixtures: no live network in the tests.
+// The source adapters beyond RSS, on fixtures: no live network in the tests.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

@@ -1,4 +1,4 @@
--- The releases to come (wi-radar-calendar-events, SPEC §5.6): what a source says will come out and when (AniList's
+-- The releases to come (SPEC §5.6): what a source says will come out and when (AniList's
 -- next episodes), per follow source, replaced whole by each check that reads them. Derived from the source, so out of
 -- the account's export; it goes with its source (and its follow, and its user). Radar publishes them on the hub's bus
 -- for Envies' agenda (hub/radar/etat/agenda); they never enter the feed.

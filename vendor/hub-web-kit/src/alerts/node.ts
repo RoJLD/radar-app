@@ -1,5 +1,5 @@
-// @hub/web-kit/alerts/node: what this machine can tell people with, and how its owner sets it (hub-apps
-// ADR-2026-12-25-kit-alerts-and-ai-choice). From Coulisses' src/node/channels.ts and channel-setup.ts. ntfy needs no
+// @hub/web-kit/alerts/node: what this machine can tell people with, and how its owner sets it (
+// ADR-2026-12-25-kit-alerts-and-ai-choice). From Theatre's src/node/channels.ts and channel-setup.ts. ntfy needs no
 // account: HUB_NTFY names another server, or « 0 » to offer none. Telegram's token and the mailbox are secrets
 // (../secrets/node.ts): `hub-<app>-telegram`, `hub-<app>-mail`. The owner types them in the app's page, on this PC only;
 // each one is tried before it is kept, then used at once. No answer and no log line ever holds one.

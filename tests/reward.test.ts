@@ -1,6 +1,6 @@
-// The reward mode's bridge with App Focus (SPEC §5.5, wi-radar-focus-bridge): App Focus's hub/focus/session_fin read
+// The reward mode's bridge with App Focus (SPEC §5.5): App Focus's hub/focus/session_fin read
 // from the hub's bus, against an in-memory MQTT broker (aedes) that, like the hub's Mosquitto, admits only the apps'
-// identities with their password and lets each publish under its own prefix (hub-apps docs/bus.md, ADR-019).
+// identities with their password and lets each publish under its own prefix (hub docs/bus.md, ADR-019).
 import type { MqttClient } from "mqtt";
 import { afterEach, describe, expect, it } from "vitest";
 import { connectFocusBridge, type FocusLink } from "../src/bus/focus.ts";

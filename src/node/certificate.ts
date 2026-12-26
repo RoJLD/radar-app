@@ -6,7 +6,7 @@
 import "reflect-metadata"; // @peculiar/x509 asks for it first
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { webcrypto } from "node:crypto";
+import { createPrivateKey, webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { HTTPS_FILES, type Place } from "./private-door.ts";
 
@@ -69,8 +69,8 @@ export async function makeCertificate(rawName: string, now = new Date()): Promis
       await x509.AuthorityKeyIdentifierExtension.create(rootKeys.publicKey),
     ],
   });
-  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)).toString("base64").replace(/.{64}/g, "$&\n");
-  return { root: root.toString("pem"), chain: server.toString("pem"), key: `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----\n`, expiresAt: notAfter.toISOString() };
+  const key = createPrivateKey({ key: Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)), format: "der", type: "pkcs8" }).export({ format: "pem", type: "pkcs8" }).toString();
+  return { root: root.toString("pem"), chain: server.toString("pem"), key, expiresAt: notAfter.toISOString() };
 }
 
 /** Makes a certificate and writes it in `dir`, over the one there. */

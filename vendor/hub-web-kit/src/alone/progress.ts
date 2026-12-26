@@ -1,4 +1,4 @@
-// An update asked from the app's page (../update/node.ts, hub-apps ADR-2026-12-26-kit-update-notice) runs as a process of
+// An update asked from the app's page (../update/node.ts, ADR-2026-12-26-kit-update-notice) runs as a process of
 // its own, because it stops the server that shows the page. data/update-asked.json is what the two say to each other: the
 // server writes the request, the update its end, and the server started after it reads how it went. Private to this
 // folder and to the kit: no other program reads it.

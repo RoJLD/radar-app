@@ -1,4 +1,4 @@
-// The page's last data (hub-apps ADR-2026-12-23-page-first-reads): what the app's own GET answers said last, kept in
+// The page's last data (ADR-2026-12-23-page-first-reads): what the app's own GET answers said last, kept in
 // IndexedDB beside the outbox, so that the page opens on it with its age while the server is off or slow. A browser
 // module, plain JavaScript with its types in JSDoc, served as it is by the web template at /kit
 // (`import { ageText, createReads, indexedDbReads } from "/kit/reads.js"`).

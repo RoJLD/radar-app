@@ -1,6 +1,6 @@
 /* Radar's look, « Nuit et ambre »: the night blue of a radar screen, the amber of its counter on the buttons.
    Its colours are written here and nowhere else, under the hub kit's names, each by day then by night
-   (wi-brain-app-looks). The titles' face, Figtree, is kept beside the app: nothing is asked of the network. */
+  . The titles' face, Figtree, is kept beside the app: nothing is asked of the network. */
 @font-face {
   font-family: "Figtree";
   src: url("/fonts/figtree-400.woff2") format("woff2");

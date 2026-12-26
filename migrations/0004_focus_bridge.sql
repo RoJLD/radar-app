@@ -1,4 +1,4 @@
--- The App Focus bridge (wi-radar-focus-bridge, SPEC §5.5): the user's setting, and the unlocks a completed App Focus
+-- The App Focus bridge (SPEC §5.5): the user's setting, and the unlocks a completed App Focus
 -- session gave each user who had it on (from the hub's bus, hub/focus/session_fin), one per session event.
 ALTER TABLE settings ADD COLUMN focus_bridge INTEGER NOT NULL DEFAULT 0 CHECK (focus_bridge IN (0, 1));
 

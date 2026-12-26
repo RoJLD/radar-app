@@ -1,4 +1,4 @@
-// The restore of a GitHub export from the command line (SPEC §8.1, ADR « Radar's import of a GitHub export »): reads
+// The restore of a GitHub export from the command line (SPEC §8.1): reads
 // radar/follows.json and radar/history.json from a folder or from the user's repo, prints what it would add, update
 // and keep, and writes it with --apply. Nothing of the store is ever deleted.
 //

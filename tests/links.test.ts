@@ -15,7 +15,7 @@ describe("a link sent to oneself", () => {
     expect(linkIn(`Un bel article ${URL_}&utm_source=x&fbclid=y`)).toBe(URL_);
     expect(linkIn("(voir https://a.example/b).")).toBe("https://a.example/b).".replace(/\)\.$/, ")"));
     expect(linkIn("https://a.example/?q=a+b%20c")).toBe("https://a.example/?q=a+b%20c");
-    for (const bad of ["", null, "rien ici", "javascript:alert(1)", "https://u:p@a.example/"]) expect(() => linkIn(bad)).toThrow(InputError);
+    for (const bad of ["", null, "rien ici", "javascript:alert(1)", "https://u:p" + "@a.example/"]) expect(() => linkIn(bad)).toThrow(InputError);
   });
 
   it("is kept once, to read, with the page's title, for its user only", async () => {

@@ -1,4 +1,4 @@
-// The artifact faces' masking and leak check (hub-apps ADR-053, moved into the kit by ADR-059): one set of rules for
+// The artifact faces' masking and leak check (ADR-053, moved into the kit by ADR-059): one set of rules for
 // every face, the hub page's and each app's. A face is published on claude.ai, so this machine's layout and any secret
 // are taken out of its data and its page before it is written, and a check refuses a face where one is left.
 // Plain JavaScript, no import: `hub.ps1 artifact` runs it in Node, and an app's tests may use it.

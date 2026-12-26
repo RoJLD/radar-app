@@ -26,7 +26,7 @@ const SEARCH_QUERY = `query ($q: String) {
   Page(perPage: 10) { media(search: $q, type: ANIME, sort: SEARCH_MATCH) { id siteUrl format seasonYear episodes title { romaji english } } }
 }`;
 
-/** The anime's official pages, as AniList lists them (wi-radar-link-from-sources): one request, on the user's click. */
+/** The anime's official pages, as AniList lists them: one request, on the user's click. */
 const LINKS_QUERY = `query ($id: Int) {
   Media(id: $id, type: ANIME) { id externalLinks { url site type language isDisabled } }
 }`;

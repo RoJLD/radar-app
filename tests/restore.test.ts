@@ -1,5 +1,4 @@
-// The restore of a GitHub export (wi-radar-github-import, SPEC §8.1, ADR « Radar's import of a GitHub export: its
-// keys, its merge and its command »): the format checked, the round trip, the merge that never deletes, a second
+// The restore of a GitHub export (SPEC §8.1): the format checked, the round trip, the merge that never deletes, a second
 // restore that changes nothing, the read from the repo through a fake GitHub, and the CLI. No network.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";

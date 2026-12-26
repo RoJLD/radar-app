@@ -1,4 +1,4 @@
-// The app's look (wi-brain-app-looks): its colours written once in web/look.css under the hub kit's names, the list of
+// The app's look: its colours written once in web/look.css under the hub kit's names, the list of
 // its palettes beside, and every file of it kept by the service worker, so the page has its colours offline too.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

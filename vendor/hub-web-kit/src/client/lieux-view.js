@@ -1,4 +1,4 @@
-// Lieux in 3D (hub-apps ADR-2026-12-25-lieux-place-format), taken out of Maison: a place's model (lieux.js) drawn with
+// Lieux in 3D (ADR-2026-12-25-lieux-place-format), taken out of Maison: a place's model (lieux.js) drawn with
 // three.js, which the APP gives (`createView(THREE, stage)`): each app pins and serves its own three.js from its own
 // origin, and this module imports none. Drawn on demand, never in a loop. An invisible ceiling over each walled room still
 // casts its shadow, so the sun comes in through the openings only. Served as it is at /kit.

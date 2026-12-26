@@ -1,5 +1,5 @@
-// The AI providers an app may offer, and how each is spoken to (hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice), from
-// Coulisses' web/ia-core.js and src/ia-fournisseurs.ts: Ollama's own way, the one OpenAI made common, and Claude's, which
+// The AI providers an app may offer, and how each is spoken to (ADR-2026-12-25-kit-alerts-and-ai-choice), from
+// Theatre's web/ia-core.js and src/ia-fournisseurs.ts: Ollama's own way, the one OpenAI made common, and Claude's, which
 // stays apiRunner (runner.ts). `settingRunner` makes a setting into a runner, so createAi keeps its checks, its cap and
 // its JSON reading whoever answers. By hand with fetch: a library per provider would tie the app to each. No key and no
 // text is put in an error or a log made here. No Node import here.

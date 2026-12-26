@@ -1,5 +1,4 @@
-// The private export to the user's GitHub repo (wi-radar-github-link, SPEC §8.1, ADR « Radar's link to a personal
-// GitHub repo is a private export »): the files, one commit per export through a fake GitHub, the configuration read
+// The private export to the user's GitHub repo (SPEC §8.1): the files, one commit per export through a fake GitHub, the configuration read
 // from the environment (nothing done without it), the API's routes and the CLI. No network.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

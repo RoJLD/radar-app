@@ -1,4 +1,4 @@
-// Lieux dressed: the items in 3D (hub-apps ADR-2026-12-25-lieux-dressed-view), taken from Coulisses' La Générale
+// Lieux dressed: the items in 3D (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's La Générale
 // (web/objets-3d.js). three.js is given. The simple furniture is computed here (lieux-objects.js); a shape of the app's own,
 // read from a file, comes through `shapeOf`. No loader, no network here. Served as it is at /kit.
 import { createSurfaces, joined, sized, soft } from "./lieux-matter.js";

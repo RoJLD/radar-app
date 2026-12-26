@@ -1,4 +1,4 @@
-// @hub/web-kit/hub/switch: what a hub's own page needs to switch to the other hubs and back (hub-apps
+// @hub/web-kit/hub/switch: what a hub's own page needs to switch to the other hubs and back (
 // ADR-2026-12-20-hubs-way-back). Three answers, all through hub.ps1, for this PC's own page only:
 //   GET  /api/hub/hubs          the list of hubs, as hub.ps1 hubs -Json gives it (the kit's menu, ui/hubs.js, draws it)
 //   GET  /api/hub/hubs?state=1  whether each one answers; Hub d'apps too, which has no address in the list
@@ -54,7 +54,7 @@ export function switchRoutes(options: SwitchOptions = {}): Hono {
   const root = env.HUB_ROOT ?? "";
   const machine = env.HUB_MACHINE || env.COMPUTERNAME || hostname();
   const script = root && isAbsolute(root) ? join(root, "hub.ps1") : "";
-  const cache = join(env.LOCALAPPDATA || join(homedir(), ".local", "share"), "hub-apps");
+  const cache = join(env.LOCALAPPDATA || join(homedir(), ".local", "share"), "hub");
 
   const missing = (): string => (!script || !existsSync(script) ? "the hub did not start this app" : MACHINE.test(machine) ? "" : "no machine name");
   const hub = (...args: string[]) =>

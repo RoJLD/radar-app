@@ -1,4 +1,4 @@
-// Lieux dressed, the part without a screen (hub-apps ADR-2026-12-25-lieux-dressed-view), taken from Coulisses' La Générale
+// Lieux dressed, the part without a screen (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's La Générale
 // (web/rendu-core.js): the side walls and the curtains of a stage that says nothing, which walls the audience looks
 // through, what the walls and the floor are painted, the light of each mood and which things give light. Nothing here is
 // written in the place: it is only how it is drawn. Served as it is at /kit.
@@ -6,7 +6,7 @@ import { bbox } from "./lieux-polygon.js";
 import { CEILING, isPolygon, openingCenter, outline, PARTY_WALL, walls } from "./lieux.js";
 
 /**
- * How one place is drawn, given by the app, each field alone (Coulisses keeps its own under `ext.coulisses`):
+ * How one place is drawn, given by the app, each field alone (Theatre keeps its own under `ext.theatre`):
  *   `mur`, `porte`: the walls' and the doors' colour, "#rrggbb"; `sol`: a floor of FLOORS, `teinte`: its colour; `nu`: no
  *   side wall and no curtain; `dehors`: outdoors, the ground goes on around and no skirting; `ronde`: a round stage;
  *   `cotes`: the sides seen from when the place's `public` says nothing; `points`: where an opening on a floor without

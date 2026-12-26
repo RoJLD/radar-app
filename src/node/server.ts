@@ -1,5 +1,5 @@
 // Radar on Node: the PWA (web/) and the API over a local SQLite store, on the hub kit's server
-// (@hub/web-kit/server/node, hub-apps ADR-017): 127.0.0.1 only, the Host check, the page's guards, /auth/* rate limited.
+// (@hub/web-kit/server/node, ADR-017): 127.0.0.1 only, the Host check, the page's guards, /auth/* rate limited.
 //
 // Who the caller is (RADAR_AUTH):
 //   local    (default) one local user, no sign-in: the PC's own app (the hub's launch)
@@ -11,7 +11,7 @@
 //   RADAR_AUTH=passkey pnpm dev           # http://localhost:8790/, sign up with a passkey
 //   RADAR_PORT=8791 RADAR_DB=data/other.db pnpm dev
 //   RADAR_SEED=fixtures/face-seed.json    # local mode: the local user seeded at start from that invented sample when
-//                                         # they follow nothing yet (the artifact face's sandbox record, hub-apps ADR-059)
+//                                         # they follow nothing yet (the artifact face's sandbox record, ADR-059)
 //
 // While it runs, the server reads the sources due and builds the reports (routine.ts); RADAR_ROUTINE=off leaves both to
 // `pnpm ingest` and to another host.

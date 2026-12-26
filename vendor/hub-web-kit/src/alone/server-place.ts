@@ -44,10 +44,10 @@ After=network.target
 
 [Service]
 User=app-${cfg.app}
-WorkingDirectory=/opt/hub-apps/${cfg.app}
-Environment=${COPIES}/var/lib/hub-apps/${cfg.app}/backups
-ExecStart=@NODE@ /opt/hub-apps/${cfg.app}/dist/server.js --port ${cfg.port}
-ReadWritePaths=/var/lib/hub-apps/${cfg.app}
+WorkingDirectory=/opt/hub/${cfg.app}
+Environment=${COPIES}/var/lib/hub/${cfg.app}/backups
+ExecStart=@NODE@ /opt/hub/${cfg.app}/dist/server.js --port ${cfg.port}
+ReadWritePaths=/var/lib/hub/${cfg.app}
 Restart=always
 RestartSec=2
 ${SANDBOX}
@@ -62,10 +62,10 @@ Description=${cfg.app}: the day's copy of its data
 [Service]
 Type=oneshot
 User=app-${cfg.app}
-WorkingDirectory=/opt/hub-apps/${cfg.app}
-Environment=${COPIES}/var/lib/hub-apps/${cfg.app}/backups
-ExecStart=@NODE@ /opt/hub-apps/${cfg.app}/tools/app.mjs copy --daily
-ReadWritePaths=/var/lib/hub-apps/${cfg.app}
+WorkingDirectory=/opt/hub/${cfg.app}
+Environment=${COPIES}/var/lib/hub/${cfg.app}/backups
+ExecStart=@NODE@ /opt/hub/${cfg.app}/tools/app.mjs copy --daily
+ReadWritePaths=/var/lib/hub/${cfg.app}
 ${SANDBOX}
 `;
 
@@ -83,7 +83,7 @@ WantedBy=timers.target
 
 /** The commands on the server. Every name in it was checked: the app's by kit.json's rule, the host by publicOrigin. */
 const installer = (cfg: AloneConfig, origin: string) => `#!/bin/sh
-# ${cfg.app} on this server (hub-apps ADR-2026-12-26-kit-place). A plan by default; --apply does it. Safe to run again: data
+# ${cfg.app} on this server (ADR-2026-12-26-kit-place). A plan by default; --apply does it. Safe to run again: data
 # already here is never replaced by an installation.
 #
 #   sudo sh install.sh [--apply]                     installs, or takes this version, back to the former one if it does not start
@@ -95,8 +95,8 @@ set -eu
 APP=${cfg.app}
 ORIGIN=${origin}
 WHO="app-$APP"
-CODE=/opt/hub-apps/$APP
-DATA=/var/lib/hub-apps/$APP
+CODE=/opt/hub/$APP
+DATA=/var/lib/hub/$APP
 PORT=${cfg.port}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
@@ -155,7 +155,7 @@ if [ "\${1:-}" != --apply ]; then echo "a plan only: sudo sh install.sh --apply 
 [ "$(id -u)" = 0 ] || refuse "run it with sudo"
 
 id "$WHO" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin "$WHO"
-install -d -m 755 /opt/hub-apps /var/lib/hub-apps
+install -d -m 755 /opt/hub /var/lib/hub
 install -d -o "$WHO" -g "$WHO" -m 700 "$DATA"
 BEFORE=
 if [ -d "$CODE" ]; then

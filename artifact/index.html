@@ -100,7 +100,7 @@ const fmt=t=>{try{return new Date(t).toLocaleString('fr-FR',{dateStyle:'medium',
 const day=t=>{try{return new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}catch(_){return ''}};
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(_){return null}};
 
-/* the page's channels (the hub kit's runtime, hub-apps ADR-014): the installed Claude app runs Radar's verb script,
+/* the page's channels (the hub kit's runtime, ADR-014): the installed Claude app runs Radar's verb script,
    else the snapshot the page carries; no local bridge, since the PWA is Radar's face on 127.0.0.1 */
 const SNAP=window.RADAR_SNAPSHOT||null;
 let ROOT=store('radar:root')||'C:\\apps\\radar';

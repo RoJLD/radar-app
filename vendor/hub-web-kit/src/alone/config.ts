@@ -1,4 +1,4 @@
-// @hub/web-kit/alone: an app that lives without the hub, and can be linked to it (hub-apps
+// @hub/web-kit/alone: an app that lives without the hub, and can be linked to it (
 // ADR-2026-12-25-kit-alone). This file: what the app declares (kit.json "alone") and what this copy remembers
 // (data/alone.json). No dependency and only Node's own modules in the whole folder: it runs before the app's
 // dependencies are installed, and while an update replaces them.

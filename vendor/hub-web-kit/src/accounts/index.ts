@@ -1,10 +1,10 @@
 // @hub/web-kit/accounts: sign-up and sign-in by passkey (WebAuthn), the session in an HttpOnly cookie. The code Radar
-// wrote and Coulisses and Carnet de rôle copied, written once (hub-apps ADR-2026-12-25-kit-access-piece). It says who a
+// wrote and Theatre and Script copied, written once (ADR-2026-12-25-kit-access-piece). It says who a
 // person is and never what they may do: roles are ../access.
 //
 //   import * as webauthn from "@simplewebauthn/server";
 //   const accounts = new Accounts(db);
-//   const signIn = passkeyAuth(accounts, { origin, name: "Coulisses", cookie: "coulisses", lib: webauthn });
+//   const signIn = passkeyAuth(accounts, { origin, name: "Theatre", cookie: "theatre", lib: webauthn });
 //   app.route("/", signIn.routes);
 //
 //   POST /auth/register/options {displayName, invite?}   a new account (or, signed in, another passkey for it)
@@ -377,7 +377,7 @@ export const SIGN_IN_TEXTS = {
 export type SignInTexts = typeof SIGN_IN_TEXTS;
 
 export interface PasskeyConfig {
-  /** The page's origin, e.g. https://coulisses.example.org. A passkey is bound to its host name for good. */
+  /** The page's origin, e.g. https://theatre.example.org. A passkey is bound to its host name for good. */
   origin: string;
   /** The app's name, as the device shows it beside the passkey. */
   name: string;

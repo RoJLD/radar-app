@@ -1,4 +1,4 @@
-// Radar's releases to come as Envies' agenda reads them (SPEC §5.6, wi-radar-calendar-events; envies SPEC §4.1): the
+// Radar's releases to come as Envies' agenda reads them (SPEC §5.6, envies SPEC §4.1): the
 // retained state hub/radar/etat/agenda, version 1, data { items: [{ id, date (YYYY-MM-DD), heure? (HH:MM), titre,
 // genre?, detail?, lien? }], updatedAt }. The date and the hour are the day and the time in the server's time zone,
 // the one Envies' « today » uses on the same PC. Pure: the store gives the releases, the bus piece publishes.

@@ -1,5 +1,4 @@
-// The private export to a GitHub repo of the user's own (ADR « Radar's link to a personal GitHub repo is a private
-// export », SPEC §8.1): the user's follows and seen history as readable files, pushed as one commit through GitHub's
+// The private export to a GitHub repo of the user's own (SPEC §8.1): the user's follows and seen history as readable files, pushed as one commit through GitHub's
 // REST API, with a token the user adds to the host's environment. No GitHub sign-in, no OAuth app.
 //
 // Where (the host's configuration, never in git):

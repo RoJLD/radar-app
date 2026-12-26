@@ -1,4 +1,4 @@
-// The page's side of the opening setting (@hub/web-kit/opening), served under /kit/opening.js (hub-apps
+// The page's side of the opening setting (@hub/web-kit/opening), served under /kit/opening.js (
 // ADR-2026-12-25-kit-opening-setting).
 //
 //   import { createOpeningClient } from "/kit/opening.js";

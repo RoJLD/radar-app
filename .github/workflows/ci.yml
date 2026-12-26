@@ -1,4 +1,4 @@
-# The CI of this project, the hub kit's TypeScript CI (hub-apps kit/template-web): the dependencies at the lockfile, lint,
+# The CI of this project, the hub kit's TypeScript CI (hub kit/template-web): the dependencies at the lockfile, lint,
 # typecheck, the tests with their coverage floor (vitest.config.ts), and the advisories of the production
 # dependencies; compat-prev runs the last release's tests on this commit. It replaces the brain's Python CI template,
 # which ran pytest on a TypeScript app and so tested nothing.

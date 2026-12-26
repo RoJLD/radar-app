@@ -1,4 +1,4 @@
-// The page's offline outbox (hub-apps ADR-028): what the user does offline is queued in IndexedDB, each event with
+// The page's offline outbox (ADR-028): what the user does offline is queued in IndexedDB, each event with
 // its own client id, and replayed once the network is back. A browser module, plain JavaScript with its types in
 // JSDoc, so the app's server serves it as it is: the web template mounts this folder at /kit
 // (`import { createOutbox, indexedDbStore, jsonSender } from "/kit/outbox.js"`). Plantes' queue of the round
@@ -10,10 +10,10 @@
 // send the same queue twice. The server's part: it applies each id once (an event sent again, after an answer lost
 // on the way, is a duplicate), and answers { results: [{ id, status }] }.
 //
-// Its state (web-kit 0.9.0, hub-apps ADR-084): `status()` and `subscribe(listener)` tell how many events wait, whether
+// Its state (web-kit 0.9.0, ADR-084): `status()` and `subscribe(listener)` tell how many events wait, whether
 // a flush runs and how the last one ended, what the kit's status chip (ui/status.js) shows.
 //
-// Whose writes (web-kit 0.13.0, hub-apps ADR-2026-12-24-outbox-owner): an app with a sign-in gives the outbox an
+// Whose writes (web-kit 0.13.0, ADR-2026-12-24-outbox-owner): an app with a sign-in gives the outbox an
 // `owner` (null until it knows who is signed in), then `setOwner(id)` once the server says who, at the page's load and at
 // each sign-in, and `signOut({ queued })` before its own sign-out. Each event then carries its author (`owner`), and a
 // flush sends only the events of the person this page is signed in as, never those kept for another; a page that another
@@ -180,7 +180,7 @@ export function indexedDbStore(name, { indexedDB = globalThis.indexedDB, localSt
 }
 
 /**
- * The outbox's state, what a status chip shows (web-kit 0.9.0, hub-apps ADR-084): how many events wait, whether a
+ * The outbox's state, what a status chip shows (web-kit 0.9.0, ADR-084): how many events wait, whether a
  * flush runs, the last flush's failure (status 0: no answer, the network or the server down; otherwise the server's
  * HTTP status), how many events the last flush saw refused, and when a flush last reached the server. For an app with
  * a sign-in (web-kit 0.13.0): `pending` counts the writes of the person this page is signed in as, `others` those kept

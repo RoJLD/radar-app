@@ -77,7 +77,7 @@ describe("the RSS and Atom adapter", () => {
   });
 });
 
-describe("the priority rule (provisional, ddr-2026-12-07-radar-priority-method)", () => {
+describe("the priority rule (provisional, a recorded decision)", () => {
   it("puts the next part of a work now, a video or a programme this week, an article later", () => {
     expect(priorityOf("episode")).toBe("now");
     expect(priorityOf("chapter")).toBe("now");

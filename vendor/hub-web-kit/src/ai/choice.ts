@@ -1,5 +1,5 @@
-// The owner's choice of who answers the app's AI entry (hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice), from
-// Coulisses' src/ia.ts: off until someone chooses, one setting for the app, changed while it runs. The page sends a key
+// The owner's choice of who answers the app's AI entry (ADR-2026-12-25-kit-alerts-and-ai-choice), from
+// Theatre's src/ia.ts: off until someone chooses, one setting for the app, changed while it runs. The page sends a key
 // once and never gets it back. An app offers it by mounting its routes; one that does not keeps the runner it had.
 //
 //   const choice = createAiChoice({ vault: aiVault("garden"), mayChange: hubRequestAllowed });   // both from Node modules

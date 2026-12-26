@@ -1,6 +1,6 @@
-// The ingestor's run, the same wherever it runs (ADR « Radar's architecture »): ask the sink for the sources due,
+// The ingestor's run, the same wherever it runs: ask the sink for the sources due,
 // ask each one's adapter, report what it found. The run, the sink and the HTTP sink are the hub kit's ingest contract
-// (@hub/web-kit/ingest, hub-apps ADR-046); Radar's part is the check of one source by its adapter. The sink is the
+// (@hub/web-kit/ingest, ADR-046); Radar's part is the check of one source by its adapter. The sink is the
 // store itself (local, Workers cron) or the ingest API over HTTP (an ingestor on another host).
 import { runIngest as kitRunIngest, type RunResult, type Sink as KitSink } from "@hub/web-kit/ingest";
 import { priorityOf } from "./priority.ts";

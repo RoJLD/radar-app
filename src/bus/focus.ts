@@ -1,4 +1,4 @@
-// The App Focus bridge on the hub's bus (hub-apps docs/bus.md, ADR-015 and ADR-019; SPEC §5.5): Radar reads App
+// The App Focus bridge on the hub's bus (hub docs/bus.md, ADR-015 and ADR-019; SPEC §5.5): Radar reads App
 // Focus's hub/focus/session_fin and hands each completed session to `onSession`, which unlocks the reward mode of the
 // users who turned the bridge on. Without HUB_BUS_URL, or while the broker is away, the page's own Pomodoro stays.
 import { FOCUS_TOPIC, focusSessionOf, type BridgeStatus, type FocusSession } from "../core/reward.ts";

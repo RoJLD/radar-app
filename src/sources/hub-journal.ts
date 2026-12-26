@@ -1,5 +1,5 @@
 // The hub's logbook (journal de bord): what the household's other apps did, told as lines of the feed. It reads the
-// household journal the hub's bridge keeps (hub-apps docs/bus.md, GET /api/journal) on this computer, and tells only
+// household journal the hub's bridge keeps (hub docs/bus.md, GET /api/journal) on this computer, and tells only
 // the facts of the table below, with the table's words: a message's own texts are never shown but for the keys the
 // table names. Offered only where Radar runs with the hub (HUB_BUS_URL or HUB_JOURNAL_URL), and read only once its
 // user attaches it to a follow.
@@ -7,7 +7,7 @@ import { InputError } from "../core/model.ts";
 import { SourceError, USER_AGENT, readCapped, type Adapter, type Entry } from "../core/sources.ts";
 
 /**
- * The facts that are told: hub-apps contracts/logbook.json (ADR-2026-12-25-logbook), copied here until the kit
+ * The facts that are told: hub contracts/logbook.json (ADR-2026-12-25-logbook), copied here until the kit
  * carries it. A summary takes the named keys of the message's data, when they are a text or a number.
  */
 export const LOGBOOK: Record<string, { title: string; summary?: string }> = {

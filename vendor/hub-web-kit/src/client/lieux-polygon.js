@@ -1,4 +1,4 @@
-// Polygon geometry for the places (Lieux, hub-apps ADR-2026-12-25-lieux-place-format), taken out of Maison: area,
+// Polygon geometry for the places (Lieux, ADR-2026-12-25-lieux-place-format), taken out of Maison: area,
 // inside, distance to an edge, simplicity, bounding box. Pure functions on vertex lists in plan metres, y pointing down.
 // A browser module, plain JavaScript with its types in JSDoc, served as it is at /kit; no import, so Node runs it too.
 

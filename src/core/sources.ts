@@ -65,7 +65,7 @@ export interface SearchHit {
 
 /**
  * Where a source says one may watch or read the work (AniList's official streaming pages): offered as a follow's
- * link, picked by the user; Radar never reads that page (ADR « A follow's link offered by its source »).
+ * link, picked by the user; Radar never reads that page.
  */
 export interface LinkOffer {
   url: string;

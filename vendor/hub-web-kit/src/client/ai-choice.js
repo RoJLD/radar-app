@@ -1,6 +1,6 @@
-// The page's side of the choice of an AI provider (@hub/web-kit/ai's createAiChoice, hub-apps
+// The page's side of the choice of an AI provider (@hub/web-kit/ai's createAiChoice, 
 // ADR-2026-12-25-kit-alerts-and-ai-choice): who answers now and where the words go, for everyone; the setting itself for
-// whoever may change it. From Coulisses' web/ia.js. Served under /kit:
+// whoever may change it. From Theatre's web/ia.js. Served under /kit:
 //
 //   const { mountAiChoice } = await import("/kit/ai-choice.js");
 //   await mountAiChoice("#ai", { app: "Garden" });

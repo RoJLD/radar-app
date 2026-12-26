@@ -1,4 +1,4 @@
-// Where the user stands in a follow (wi-radar-progress-tracking, SPEC §4.1): « Vu » on an episode or a chapter moves
+// Where the user stands in a follow (SPEC §4.1): « Vu » on an episode or a chapter moves
 // the follow's progress to that number, and the releases a check finds raise its total, so « N de retard » counts what
 // came out since. the owner's choice, 2026-12-07 (« Oui, dans Radar »; ADR « Radar tracks where its user stands »).
 import type { Progress } from "./model.ts";

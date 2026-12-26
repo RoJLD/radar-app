@@ -1,6 +1,6 @@
-// The page's side of the kit's alerts (@hub/web-kit/alerts, hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice): each person
+// The page's side of the kit's alerts (@hub/web-kit/alerts, ADR-2026-12-25-kit-alerts-and-ai-choice): each person
 // chooses ntfy, Telegram or a mail, one short step after the other, and on the app's own PC its owner sets Telegram and
-// the mailbox. From Coulisses' web/channels.js and channels-setup.js. Served under /kit:
+// the mailbox. From Theatre's web/channels.js and channels-setup.js. Served under /kit:
 //
 //   const { mountAlerts } = await import("/kit/alerts.js");
 //   await mountAlerts("#alerts", { app: "Garden" });

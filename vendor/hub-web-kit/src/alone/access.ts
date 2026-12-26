@@ -1,4 +1,4 @@
-// Who can reach the app, from the computer that runs it (hub-apps ADR-2026-12-25-kit-opening-setting): the setting the
+// Who can reach the app, from the computer that runs it (ADR-2026-12-25-kit-opening-setting): the setting the
 // app's page changes (../opening), read and written in the store itself. So it works while the app runs or not, and the
 // computer's holder can always close it, or come back in after a lost passkey.
 import { existsSync } from "node:fs";
