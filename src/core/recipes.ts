@@ -1,12 +1,14 @@
 // The guided recipes (POST /api/recipes): from a name, what to follow and how to sort it. « entreprise » follows a
 // company's news (job offers are left to the app that applies to them); « droits » follows a subject's laws, grants,
-// calls for projects and trainings; « question » follows what is published on one, for its reports to answer. The news come from Google News' feed for the search; the pages given are watched
+// calls for projects and trainings; « question » follows what is published on one, for its reports to answer; « outils » the
+// versions and the flaws of what an app is built with. The news come from Google News' feed for the search; the pages given are watched
 // for their changes (sources/page.ts), in a follow of their own, since every change there counts whatever its words.
 import { InputError } from "./model.ts";
+import { packagesIn } from "../sources/package.ts";
 import { found, plain, type Relevance } from "./relevance.ts";
 import type { ReportSettings } from "./report.ts";
 
-export const RECIPES = ["entreprise", "droits", "question"] as const;
+export const RECIPES = ["entreprise", "droits", "question", "outils"] as const;
 export type RecipeId = (typeof RECIPES)[number];
 export const MAX_PAGES = 5;
 const MAX_NAME = 80;
@@ -17,10 +19,10 @@ export interface PlannedFollow {
   name: string;
   relevance: Relevance | null;
   report: ReportSettings | null;
-  sources: { source: "rss" | "page"; ref: string }[];
+  sources: { source: "rss" | "page" | "package"; ref: string; settings?: Record<string, unknown> }[];
 }
 
-type Named = Exclude<RecipeId, "question">;
+type Named = Exclude<RecipeId, "question" | "outils">;
 const TOPICS: Record<Named, string[]> = {
   entreprise: [
     "recrut", "embauch", "emploi", "nomm", "nomination", "dirige", "directeur", "directrice", "direction", "pdg", "stratégi", "résultat", "croissance", "chiffre d'affaires",
@@ -76,11 +78,20 @@ function planQuestion(b: Record<string, unknown>): PlannedFollow[] {
   ];
 }
 
+const MAX_LIST = 50_000;
+
+/** The tools of an app, {name, list}: the new versions and the flaws of each (sources/package.ts). */
+function planTools(b: Record<string, unknown>): PlannedFollow[] {
+  if (typeof b.list !== "string" || !b.list.trim() || b.list.length > MAX_LIST) throw new InputError("list", `list must be a text of 1 to ${MAX_LIST} characters`);
+  return [{ name: text(b.name, "name"), relevance: null, report: null, sources: packagesIn(b.list).map((p) => ({ source: "package" as const, ...p })) }];
+}
+
 /** What a recipe follows, from {recipe, name, precision, pages}; the pages' addresses are checked by their adapter. */
 export function planRecipe(b: Record<string, unknown>): PlannedFollow[] {
   const recipe = b.recipe as RecipeId;
   if (!RECIPES.includes(recipe)) throw new InputError("recipe", `recipe must be one of ${RECIPES.join(", ")}`);
   if (recipe === "question") return planQuestion(b);
+  if (recipe === "outils") return planTools(b);
   const name = text(b.name, "name");
   // A word that tells it from its namesakes (« Orange » and « télécom »), asked of the search.
   const precision = text(b.precision, "precision", true);
