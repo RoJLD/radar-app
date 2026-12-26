@@ -73,6 +73,8 @@ export interface RadarDeps {
   services?: Services | null;
   /** The start with the computer (Windows only). */
   startup?: Startup | null;
+  /** A version that is out, and its « Mettre à jour et relancer » (@hub/web-kit/update/node): one local user only. */
+  update?: Hono;
   /** The ready-made themes the host offers (data/packs.json on Node). */
   packs?: () => Pack[];
   /** What makes a subject rise (core/signals.ts); data/signals.json on Node. */
@@ -110,7 +112,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, actions = new ActionStore(db), trials = new TrialStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, update, actions = new ActionStore(db), trials = new TrialStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -165,6 +167,8 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
     return c.json(phone ?? null);
   });
   app.route("/", serviceRoutes({ services, startup, signedIn, jsonBody }));
+  // After the door's guard. It answers a change from this computer's own page only.
+  if (update && auth.mode === "local") app.route("/", update);
 
   // The readers elsewhere, by their address alone.
   app.route("/", fluxRoutes({ store, sharing, ...(shareOrigin && { origin: shareOrigin }) }));

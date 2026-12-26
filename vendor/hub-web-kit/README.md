@@ -42,7 +42,7 @@ dependencies: the app's own.
 | Import | What |
 |---|---|
 | `@hub/web-kit/store` | `SqlDb` (`all`, `first`, `run`, `batch`), `Statement`, `d1Db(d1)`: one store over D1 and SQLite; `batch` applies its writes all or none. No Node import (Workers) |
-| `@hub/web-kit/store/sqlite` | `openSqlite(path)` (foreign keys, WAL), `migrate(db, dir)` (the app's `migrations/*.sql` in name order, each in a transaction, recorded in `_migrations`; the same files as `wrangler d1 migrations apply`), `sqliteDb(db)` |
+| `@hub/web-kit/store/sqlite` | `openSqlite(path)` (foreign keys, WAL), `migrate(db, dir)` (the app's `migrations/*.sql` in name order, each in a transaction, recorded in `_migrations`; since 0.36.2 a store a newer version of the app has migrated is refused, `NewerStoreError`, no data changed; the same files as `wrangler d1 migrations apply`), `sqliteDb(db)` |
 | `@hub/web-kit/server` | the page's guards on any host: `DEFAULT_CSP`, `cspWith({ "img-src": ["blob:"] })`, `setSecurityHeaders`, `setHsts` (0.25.0), `API_PREFIXES`, `originFrom(raw, name)` (an origin, nothing after it), `hostOf(origin)` |
 | `@hub/web-kit/server/node` | `buildServer({ routes, port, webRoot, mounts, allowedHosts, admit, csp, apiPrefixes, spaFallback, authLimit, bodyMax })` (since 0.6.0 `/auth/*` rate limited by default; since 0.24.0 `admit(request)` decides the hosts, for an app opened while it runs), `startServer({ fetch, port })` (127.0.0.1 only), `portFrom(argv, env, { envVar, fallback, name })`, `hostAllowed` |
 | `@hub/web-kit/server/limit` | the rate limit (0.6.0, hub-apps ADR-043): `rateLimit({ windowMs, max, methods, key, maxKeys, now })`, `clientAddress(c)` (loopback-aware), `isLoopback`, `peerAddress`; also exported by `./server/node`. No Node import (Workers) |
@@ -79,6 +79,8 @@ dependencies: the app's own.
 | `@hub/web-kit/face` | the artifact faces' masking and leak check (0.8.0, hub-apps ADR-053 and ADR-059), plain JavaScript: `faceMasks({ roots, home, localAppData, user, machines })`, `maskData(json, masks)` (`{ text, counts }`: the paths as written, escaped once or twice and with forward slashes, other drives, the user's and machine's names, local ports, secrets by key and by shape, e-mail addresses; a name or a drive right after a JSON escape such as Windows PowerShell's `\u0027` too, since 0.13.0), `maskPage(html, masks)`, `findLeaks(html, data, masks)`, `externalLoads(html)`, `ALLOWED_HOSTS`, `TOKEN`, `SECRET_KEY`, `EMAIL`, `LOCAL_PORT` |
 | `@hub/web-kit/alone` | an app without the hub, and linked to it (0.16.0, below): `runAlone(root, argv, options)`, the commands of the app's `tools/app.mjs`; since 0.22.1 an app that does not commit its kit too. Node only, no dependency |
 | `@hub/web-kit/alone/private` | the app's data for its owner alone (0.29.0): `privateData(root)`, called by the app's server before it opens its store, makes `data/` and closes it to the machine's other users (0700), with the folder `kit.json` `alone.folder` names; each `tools/app.mjs` command does it too. The hub and the backups run as the owner and still read it. A folder that is not the app's own (the home, `/tmp`) is left as it is, and said. Under Windows, nothing: the folder has the rights of the one it is in |
+| `@hub/web-kit/update/node` | an app's own updates (0.41.0, hub-apps ADR-2026-12-26-kit-update-notice, below): `createUpdate({ root, port })` gives `routes` (`GET` and `POST /api/app/update`), `look()` and `start()` (a look at the start, then once a day; answers what stops it). Node only (it runs `git` and `tools/app.mjs`) |
+| `@hub/web-kit/client/update` | its page's side (0.41.0), served under `/kit/update.js`: `mountUpdate({ app, text, into })` (the band, the wait, how it went; answers `{ look, stop }`), `UPDATE_TEXT` |
 | `@hub/web-kit/testing` | `memoryDb(migrationsDir)`, `fakeD1(db)` (D1 played by node:sqlite) for the app's tests; since 0.28.0 `watchWrites(db)`, `readsThatWrite(app, watch, ask)` |
 | `@hub/web-kit/client/outbox` | the page's offline outbox (0.3.0, hub-apps ADR-028), a browser module in plain JavaScript (types in JSDoc), served as it is: the web template mounts `src/client` at `/kit`. `createOutbox({ send, store, newId, now, owner })` gives `add(event)`, `pending()`, `flush()`, `watch(target, onError)`, and since 0.9.0 (ADR-084) `status()` and `subscribe(listener)`, since 0.13.0 (hub-apps ADR-2026-12-24-outbox-owner) `owner()`, `setOwner(person)` and `signOut({ queued })`; `indexedDbStore(name)`, `memoryStore()`, `jsonSender(url)`, `OutboxSendError`, `SIGN_OUT_QUEUED` |
 | `@hub/web-kit/client/reads` | the page's last data (0.12.0, hub-apps ADR-2026-12-23-page-first-reads), a browser module like the outbox, served under `/kit/reads.js`. `createReads({ store, fetch, now, timeoutMs, storeMs })` gives `get(path)`, `last(path)` and `clear()`; `indexedDbReads(name)`, `memoryReads()`, `keepable(res)`, `ageText(at, { now, locale })`, `ReadError` |
@@ -761,7 +763,8 @@ It has accounts, one organiser per space and links in clear. The names below are
    safe: a link withdrawn since stays withdrawn.
 5. **The code**: read `of`, `spacesOf` and `guard` instead of `owner_id`; find a member by `open` instead of their token; add,
    rename and remove a member in both places; draw a link on the page instead of showing it.
-6. **The way back**, while the old columns are there: put the former version back, it ignores the new tables. It does not
+6. **The way back**, while the old columns are there: put the former version back, started with `HUB_NEWER_STORE=accept`
+   (since 0.36.2 a version older than its store refuses it); it ignores the new tables. It does not
    know what was done since (a second organiser, a new link), and **a link withdrawn since opens again**, as the old column
    still holds it. Otherwise restore the copy.
 7. **Later**, when the former version will not come back: one release stops calling `adoptPersonal` and its migration puts
@@ -842,8 +845,11 @@ The app declares its port and its store in `kit.json`: `"alone": { "port": 8830,
 | `status` | the version, alone or linked, running or not, the copies of the data |
 | `open` | the day's copy of the data, the server started when it does not answer, the page in a window (`--no-window`: the server alone). Linked, the hub opens it, with its bus; if the hub cannot, the app opens alone and says so |
 | `stop` | stops the server this folder started, or asks the linked hub to |
-| `copy` | a checked copy of the store in `data/backups/`, now. The copies are their owner's alone (0700, 0600; since 0.27.5, each command closes the older ones too); under Windows they have the rights of the folder the app is in |
+| `restore [<copy>]` | the plan: the copy checked and what it holds; `--apply` puts it where the app lives (0.37.0). The app must start on it, or the former data return; what it replaces is kept aside |
+| `place` | where the app lives, and the move: « Where an app lives » below (0.37.0) |
+| `copy` | a checked copy of the store, now, in the brain's `app-copies/<app>/`, outside the app's folder (0.38.0; the ones made before stay in `data/backups/`, still read). Every 28 days the newest is restored apart to prove it, and `status` says when (`--daily`: the day's, unless it is made; the app on Cloudflare: its data brought here). The copies are their owner's alone (0700, 0600; since 0.27.5, each command closes the older ones too); under Windows they have the rights of the folder the app is in |
 | `update` | what the published `main` brings; `--apply` copies the data, takes it, builds, starts it and asks for its health. Any failure brings back the former code and the former data |
+| `uninstall` | (0.38.0) the plan; `--apply` takes the folder, the icons and the line in Windows' list of apps off, and keeps the data in the brain's `app-data-kept/<app>/`: installed again, `restore <that folder>` gives it back. `--erase-data <app>` erases the data and its copies too. Refused when the folder holds work of yours (a change, a commit never sent) |
 | `link --hub <folder>` | the plan; `--apply` declares this folder to the hub (`hub.ps1 config`), which then leaves its updates to this command. Refused when the hub opens the app from another folder, whose data is its own, or has no machine file for this computer yet: the refusal names the file to write |
 | `unlink` | the plan; `--apply` takes the folder off the hub |
 | `access` | who can reach the app, and the people let in (0.24.0). `access private --at https://<name> [--name <you>]` or `access internet …`: the plan; `--apply` opens it and gives the owner's way in. `access me --apply` closes it at once. `access key`: another way in for the owner |
@@ -852,6 +858,63 @@ Neither `link` nor `unlink` moves the data. Copies are kept 14 days, the newest 
 an app keeps beside it (photos) are not. An update is refused when the code was changed in the folder, when it is not on
 the branch the repo publishes, or when something still answers on the port. `data/update.json` is there while an update runs: if the computer
 stops in the middle, the next command goes back first. Exit codes: 0 done, 1 failed, 2 refused with nothing changed.
+
+### Where an app lives (0.37.0, ADR-2026-12-26-kit-place)
+
+| `place` | The app and its data | What stays yours to do |
+|---|---|---|
+| `network --at https://<name>` | on this computer, reached from your private network (`access private`) | what carries the address here (Tailscale) |
+| `cloudflare --at https://<name>` | a Worker and a D1 database on your account | `wrangler login` once; a domain on that account, or a `*.workers.dev` name |
+| `server --at https://<name>` | on a Linux server with systemd and Node 24 | carry the folder it prepares, run its `install.sh`, give its `Caddyfile` to your web server |
+| `here` | back on this computer, the address closed first; from a server, `--from <its last copy>` | delete there what is left |
+
+Each is a plan; `--apply` does it, `--name <you>` makes your account the first time. `place cloudflare … --rehearse` does it all on
+this computer with no account. `install.ps1 -Alone -Apply -Place <one of them> -At https://<name> -Name <you>` asks it at the installation.
+The new version of an app that lives elsewhere: `update --apply` here, then `place cloudflare|server --apply`.
+
+An app takes it when it has:
+
+- **the opening setting** (above): without a sign-in, whoever has the address would read everything, and `place` refuses;
+- **its data in the store alone**: files beside it would stay behind, and `place` refuses, naming them;
+- for Cloudflare, **`src/worker.ts`**: `trial/place/app/src/worker.ts` is the whole of it. It asks `opening.admit` before
+  anything, so the app answers nobody once closed, and gives the page by `env.ASSETS`. The address is in `<APP>_ORIGIN`.
+
+**Give each app a name of its own**: a passkey belongs to the name, so two apps at one name share it, and a move to
+another name asks each person for a new one.
+
+`pnpm trial:windows <an empty folder>` tries an app's whole life on a real Windows account: installed, opened by its icon, updated,
+a broken version, taken off, installed again. `pnpm trial:place` proves the places on invented data: here, then on Cloudflare's local runtime. `trial/place/server.sh` goes on with
+the folder it makes, on a throwaway Linux.
+
+### A version that is out, said in the page (0.41.0, ADR-2026-12-26-kit-update-notice)
+
+The app looks for a new version when it starts and then once a day. Its page says so in a band, with what is new, « Mettre à
+jour et relancer » and « Plus tard » (a day). The click runs `update --apply` above in a process of its own; the page
+waits, loads itself again, then says « C'est à jour » or « L'ancienne version est revenue » and why. The web template has it. In
+an app already in service, after `kit-update`:
+
+```ts
+// src/node/server.ts: root is the app's folder, port the one it listens on
+import { createUpdate } from "@hub/web-kit/update/node";
+const update = createUpdate({ root: REPO, port });
+routes.route("/", update.routes);            // after the guard, in an app opened to others
+startServer({ fetch: server.fetch, port }, () => { update.start(); });
+```
+
+```js
+// the page; into: a place of its own when the top of the body is not one
+import("/kit/update.js").then(({ mountUpdate }) => mountUpdate({ app: "Garden" })).catch(() => undefined);
+```
+
+Add `/kit/update.js` and `/kit/panel.js` to the shell of `web/sw.js`, and raise its `VERSION`. The app needs `/kit` served,
+`tools/app.mjs` and the `alone` section of `kit.json`; nothing is added to `kit.json`.
+
+- **Nothing is taken without a click**, and only from the page open on this computer: a loopback Host, no proxy, the page's
+  own Origin, a JSON body. A phone sees the announcement and no button. The version taken is the one that was shown.
+- **One owner**: an app the hub starts (`HUB_ROOT`) or is linked to looks for nothing and shows nothing.
+- **The button needs a server that `tools/app.mjs open` started** (the app's icon): the update stops no other.
+- The news are the titles of the published commits. `data/update-asked.json` says how the last one went, `data/update.log`
+  what it printed.
 
 ### An app that does not commit its kit (0.22.1, ADR-2026-12-25-kit-alone-installed)
 

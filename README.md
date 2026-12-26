@@ -43,7 +43,7 @@ Once open, every device signs in, this computer too: its desktop shortcut does i
 
 ### Copies and updates
 
-While it runs, Radar makes one checked copy of its database a day in `data/backups/`, before anything else at its start, and keeps them 14 days. They are on the same disk as Radar, and hold the follows, the articles and the reports; the settings, the keys and the audio beside the database are not in them.
+While it runs, Radar makes one checked copy of its database a day, before anything else at its start, and keeps them 14 days. They are in your own folder, `.brain/app-copies/radar`, so that deleting Radar's folder leaves them. Every 28 days it restores the newest one apart, to see that it is whole. They hold the follows, the articles and the reports; the settings, the keys and the audio beside the database are not in them.
 
 ```bash
 node tools/app.mjs status           # the version, running or not, the copies
@@ -52,7 +52,11 @@ node tools/app.mjs update           # what the published version brings
 node tools/app.mjs update --apply   # takes it
 ```
 
-An update copies the data, takes the published version, installs it, starts it and asks whether it answers. If anything fails, the former version and its data come back. On Windows, « Radar - Mettre à jour » in the Start menu does it (`.\install.ps1 -Apply` puts it there). It refuses a folder whose code you changed.
+An update copies the data, takes the published version, installs it, starts it and asks whether it answers. If anything fails, the former version and its data come back.
+
+Radar looks for a new version when it starts, then once a day. Its page then says « Mise à jour disponible », with what is new and « Mettre à jour et relancer »: the page waits, loads itself again, and says whether the new version runs or the former one is back, and why. Nothing is taken without that click, and only the computer that runs Radar has the button: your phone shows the announcement alone. A Radar that the hub starts leaves its updates to the hub.
+
+On Windows, « Radar - Mettre à jour » in the Start menu does it (`.\install.ps1 -Apply` puts it there). It refuses a folder whose code you changed.
 
 ### What runs, and when
 

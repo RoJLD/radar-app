@@ -1,5 +1,10 @@
 // Radar opened to its owner's other devices, through the server and its Host check. Invented names.
 import { sqliteDb } from "@hub/web-kit/store/sqlite";
+import { createUpdate } from "@hub/web-kit/update/node";
+import type { Hono } from "hono";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { doorOf } from "../src/auth/door.ts";
 import { buildServer } from "../src/node/server.ts";
@@ -12,10 +17,10 @@ const PORT = 8790;
 const PC = `http://127.0.0.1:${PORT}`;
 const AWAY = "https://pc.example.ts.net:8790";
 
-async function world() {
+async function world(update?: Hono) {
   const db = sqliteDb(memoryDb());
   await new Store(db).ensureUser("local", "Local user");
-  const app = buildServer({ db, auth: { mode: "local", userId: "local", door: doorOf(db, { port: PORT, userId: "local" }) }, port: PORT });
+  const app = buildServer({ db, auth: { mode: "local", userId: "local", door: doorOf(db, { port: PORT, userId: "local" }) }, port: PORT, ...(update && { update }) });
   /** A request as `tailscale serve` carries it (AWAY), or from this PC. */
   const ask = (origin: string, path: string, { body, cookie }: { body?: unknown; cookie?: string } = {}) =>
     app.request(origin + path, {
@@ -69,6 +74,28 @@ describe("Radar on its owner's other devices", () => {
     expect((await ask(PC, "/api/opening/people", { cookie, body: { name: "Bo" } })).status).toBe(403);
     expect((await ask(PC, "/api/opening/people", { body: { id: "local" } })).status).toBe(401);
     expect(await (await ask(AWAY, "/auth/mode")).json()).toMatchObject({ invite: true });
+  });
+
+  it("announces an update to a signed-in device, which cannot take it", async () => {
+    // An app its own command started, with a version out.
+    const root = mkdtempSync(join(tmpdir(), "radar-offer-"));
+    for (const dir of [".git", "data", "tools"]) mkdirSync(join(root, dir));
+    writeFileSync(join(root, "tools", "app.mjs"), "");
+    writeFileSync(join(root, "kit.json"), JSON.stringify({ app: "radar", alone: { port: PORT, store: "data/radar.db" } }));
+    writeFileSync(join(root, "data", "server.json"), JSON.stringify({ pid: process.pid, port: PORT }));
+    const launched: unknown[] = [];
+    const { ask } = await world(createUpdate({ root, port: PORT, env: {}, launch: (args) => launched.push(args) }).routes);
+    const path = "/api/app/update";
+    expect(await (await ask(PC, path)).json()).toMatchObject({ managed: true, may: true });
+
+    const opened = await ask(PC, "/api/opening", { body: { level: "private", origin: AWAY } });
+    const { link } = (await opened.json()) as { link: string };
+    for (const from of [PC, AWAY]) expect((await ask(from, path)).status).toBe(401);
+    const cookie = cookieOf(await ask(AWAY, "/auth/key", { body: { key: keyOf(link) } }));
+    expect(await (await ask(AWAY, path, { cookie })).json()).toMatchObject({ managed: true, may: false });
+    expect((await ask(AWAY, path, { cookie, body: { to: "a".repeat(40) } })).status).toBe(403);
+    expect(await (await ask(PC, path, { cookie: cookieOf(opened) })).json()).toMatchObject({ may: true });
+    expect(launched).toEqual([]);
   });
 
   it("closes at once, the data kept", async () => {

@@ -1460,4 +1460,10 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-door.enter().then(load);
+door
+  .enter()
+  .then(load)
+  // A version that is out, and « Mettre à jour et relancer »: the kit's band, above every tab.
+  .then(() => import('/kit/update.js'))
+  .then(({ mountUpdate }) => mountUpdate({ app: 'Radar', into: 'main' }))
+  .catch(() => undefined);

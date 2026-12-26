@@ -1,8 +1,9 @@
 // The data's copies: made whole while the app runs, checked before they count, put back by an update that failed.
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { settled } from "../store/sqlite-node.ts";
 import type { AloneConfig } from "./config.ts";
 
 export const KEEP_DAYS = 14;
@@ -39,21 +40,55 @@ function openCopies(cfg: AloneConfig): void {
   closeCopies(cfg);
 }
 
-/** Copies the store and checks the copy; null when there is no store yet. */
-export function copyStore(cfg: AloneConfig, now = new Date()): string | null {
-  if (!existsSync(cfg.store)) return null;
-  openCopies(cfg);
-  const file = join(cfg.copies, `app-${now.toISOString().replace(/[:.]/g, "")}.db`);
-  const part = `${file}.part`;
-  rmSync(part, { force: true });
-  try {
-    const db = new DatabaseSync(cfg.store);
+/** One whole file of a store, its app running or not. */
+export function copyStoreTo(store: string, to: string): void {
+  settled(() => {
+    rmSync(to, { force: true }); // what a first try began
+    const db = new DatabaseSync(store);
     try {
       db.exec("PRAGMA busy_timeout = 5000");
-      db.prepare("VACUUM INTO ?").run(part);
+      db.prepare("VACUUM INTO ?").run(to);
     } finally {
       db.close();
     }
+  });
+}
+
+/** Copies the store and checks the copy; null when there is no store yet. */
+export function copyStore(cfg: AloneConfig, now = new Date()): string | null {
+  if (!existsSync(cfg.store)) return null;
+  const { file, part } = partOf(cfg, now);
+  try {
+    copyStoreTo(cfg.store, part);
+  } catch (e) {
+    rmSync(part, { force: true });
+    throw new Error(`the data could not be copied: ${(e as Error).message}`, { cause: e });
+  }
+  return keepPart(cfg, file, part);
+}
+
+/** A copy made by `make` (the data of an app that lives elsewhere, ./cloudflare.ts), checked and kept like the others. */
+export async function copyFile(cfg: AloneConfig, make: (part: string) => Promise<void>, now = new Date()): Promise<string> {
+  const { file, part } = partOf(cfg, now);
+  try {
+    await make(part);
+  } catch (e) {
+    rmSync(part, { force: true });
+    throw new Error(`the data could not be copied: ${(e as Error).message}`, { cause: e });
+  }
+  return keepPart(cfg, file, part);
+}
+
+function partOf(cfg: AloneConfig, now: Date): { file: string; part: string } {
+  openCopies(cfg);
+  const file = join(cfg.copies, `app-${now.toISOString().replace(/[:.]/g, "")}.db`);
+  rmSync(`${file}.part`, { force: true });
+  return { file, part: `${file}.part` };
+}
+
+/** A copy counts once it is checked. */
+function keepPart(cfg: AloneConfig, file: string, part: string): string {
+  try {
     const copy = new DatabaseSync(part, { readOnly: true });
     try {
       if (copy.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") throw new Error("the copy is damaged");
@@ -65,8 +100,54 @@ export function copyStore(cfg: AloneConfig, now = new Date()): string | null {
     throw new Error(`the data could not be copied: ${(e as Error).message}`, { cause: e });
   }
   renameSync(part, file);
+  const marks = readMarks(cfg);
+  marks.sums[basename(file)] = sumOf(file);
+  for (const n of Object.keys(marks.sums)) if (!existsSync(join(cfg.copies, n))) delete marks.sums[n];
+  writeMarks(cfg, marks);
   closeCopies(cfg);
   return file;
+}
+
+const sumOf = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** What each copy was when it was made, and the last one proven. */
+interface Marks {
+  sums: Record<string, string>;
+  proven?: { at: string; copy: string };
+}
+const marksOf = (cfg: AloneConfig) => join(cfg.copies, "copies.json");
+export const readMarks = (cfg: AloneConfig): Marks => (existsSync(marksOf(cfg)) ? (JSON.parse(readFileSync(marksOf(cfg), "utf8")) as Marks) : { sums: {} });
+const writeMarks = (cfg: AloneConfig, marks: Marks) => writeFileSync(marksOf(cfg), JSON.stringify(marks, null, 2) + "\n", "utf8");
+
+/** A copy is proven every 28 days, by whoever makes the day's copy. */
+export const PROOF_DAYS = 28;
+
+/**
+ * The newest copy restored into a file of its own, as a lost store would be: the same bytes as the day it was made, whole
+ * for SQLite, each row's links leading somewhere. Null when the last proof is recent, or when there is nothing to prove.
+ * It never starts the app on it: an app started twice would send its reminders twice.
+ */
+export function proveCopy(cfg: AloneConfig, now = new Date()): string | null {
+  const marks = readMarks(cfg), copy = copiesOf(cfg)[0];
+  if (!copy || (marks.proven && now.getTime() - Date.parse(marks.proven.at) < PROOF_DAYS * 86_400_000)) return null;
+  const trial = join(cfg.copies, "proof.db");
+  try {
+    copyFileSync(join(cfg.copies, copy), trial);
+    if (marks.sums[copy] && sumOf(trial) !== marks.sums[copy]) throw new Error("it changed since it was made");
+    const db = new DatabaseSync(trial);
+    try {
+      if (db.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") throw new Error("it is damaged");
+      if (db.prepare("PRAGMA foreign_key_check").all().length) throw new Error("rows name others that are not there");
+    } finally {
+      db.close();
+    }
+  } catch (e) {
+    throw new Error(`the copy ${join(cfg.copies, copy)} would not bring the data back: ${(e as Error).message}`, { cause: e });
+  } finally {
+    for (const end of ["", "-wal", "-shm"]) rmSync(trial + end, { force: true });
+  }
+  writeMarks(cfg, { ...marks, proven: { at: now.toISOString(), copy } });
+  return copy;
 }
 
 const FOLDER_COPY = /^files-\d{4}-\d{2}-\d{2}T\d{9}Z$/;
@@ -138,14 +219,20 @@ export function dailyCopy(cfg: AloneConfig, now = new Date()): string | null {
   const folder = folderCopiesOf(cfg).some((n) => n.startsWith(`files-${day}`)) ? null : copyFolder(cfg, now);
   for (const n of copiesOf(cfg).slice(1)) if (n.slice(4, 14) < oldest) rmSync(join(cfg.copies, n));
   for (const n of folderCopiesOf(cfg).slice(1)) if (n.slice(6, 16) < oldest) rmSync(join(cfg.copies, n), { recursive: true });
+  // The ones made in the app's folder before 0.38.0 go by the same rule, once there is one outside.
+  if (existsSync(cfg.olderCopies) && copiesOf(cfg).length) for (const n of readdirSync(cfg.olderCopies)) if (COPY.test(n) && n.slice(4, 14) < oldest) rmSync(join(cfg.olderCopies, n));
   return folder ?? store;
 }
 
 /** Puts a copy back as the store; null: there was no store, so none is left. The app must be stopped. */
 export function putBack(cfg: AloneConfig, copy: string | null): void {
   if (copy && !existsSync(copy)) throw new Error(`the copy ${copy} is gone: the data is left as it is`);
-  for (const end of ["", "-wal", "-shm"]) rmSync(cfg.store + end, { force: true });
-  if (!copy) return;
-  mkdirSync(dirname(cfg.store), { recursive: true });
-  copyFileSync(copy, cfg.store);
+  // The copy is whole beside the store before the store goes: a disk that is full, or stops, leaves the former one.
+  const next = `${cfg.store}.next`;
+  if (copy) {
+    mkdirSync(dirname(cfg.store), { recursive: true });
+    copyFileSync(copy, next);
+  }
+  for (const end of ["-wal", "-shm", ""]) settled(() => rmSync(cfg.store + end, { force: true }));
+  if (copy) settled(() => renameSync(next, cfg.store));
 }
