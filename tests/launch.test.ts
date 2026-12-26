@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -63,4 +64,24 @@ describe.skipIf(process.platform !== "win32")("the desktop launcher (tools/launc
       other.kill();
     }
   }, 60_000);
+});
+
+describe.skipIf(process.platform !== "win32")("the installer's plan (install.ps1)", () => {
+  it("installs again when the kit changed and the lockfile did not", () => {
+    const repo = join(import.meta.dirname, "..");
+    const root = mkdtempSync(join(tmpdir(), "radar-install-"));
+    for (const file of ["install.ps1", "kit.json", "pnpm-lock.yaml"]) cpSync(join(repo, file), join(root, file));
+    const [kit, installed] = [join(root, "vendor", "hub-web-kit"), join(root, "node_modules", "@hub", "web-kit")];
+    for (const to of [kit, installed]) cpSync(join(repo, "vendor", "hub-web-kit"), to, { recursive: true });
+    writeFileSync(join(root, "node_modules", ".hub-lock.sha256"), createHash("sha256").update(readFileSync(join(root, "pnpm-lock.yaml"))).digest("hex").toUpperCase());
+    // The plan alone: it changes nothing on the computer.
+    const deps = () => /\[(done|todo)\] deps/.exec(spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "install.ps1")], { encoding: "utf8", timeout: 60_000 }).stdout)?.[1];
+    expect(deps()).toBe("done");
+    appendFileSync(join(kit, "src", "update", "node.ts"), "\n");
+    expect(deps()).toBe("todo");
+    cpSync(kit, installed, { recursive: true });
+    expect(deps()).toBe("done");
+    writeFileSync(join(kit, "src", "new.ts"), "");
+    expect(deps()).toBe("todo");
+  }, 120_000);
 });
