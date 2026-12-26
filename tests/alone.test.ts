@@ -2,7 +2,7 @@
 // server over a real store. Only pnpm is played: the clone borrows this folder's dependencies.
 import { execFile as kitExec, type Exec } from "@hub/web-kit/ai/node";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -41,7 +41,8 @@ describe("Radar alone", () => {
   const head = () => git(root, "rev-parse", "HEAD");
 
   beforeAll(async () => {
-    [work, port] = [mkdtempSync(join(tmpdir(), "radar-alone-")), await freePort()];
+    // Whole: Windows may name the temporary folder in short (RUNNER~1), and a server is known by its folder's name.
+    [work, port] = [realpathSync.native(mkdtempSync(join(tmpdir(), "radar-alone-"))), await freePort()];
     [dev, root] = [join(work, "dev"), join(work, "radar app")];
     process.env.RADAR_ROUTINE = "off"; // no source is read here
     process.env.BRAIN_HOME = join(work, "brain"); // the copies go there, never in the home of who runs this
@@ -124,7 +125,12 @@ describe("Radar alone", () => {
     await reopen();
     const { offer, may } = await until((s) => s.offer);
     expect([offer, may]).toEqual([{ to: bad, news: ["A version that does not start"], more: false }, true]);
-    const first = (await call("POST", "/api/app/update", { to: bad })) as { id: string };
+    const click = async (to: string) => {
+      const said = (await call("POST", "/api/app/update", { to })) as { ok: boolean; id: string };
+      expect(said).toMatchObject({ ok: true });
+      return said;
+    };
+    const first = await click(bad);
     expect((await until((s) => s.last?.id === first.id && s.last.state !== "running")).last).toMatchObject({ state: "back", code: "start" });
     expect([head(), await follows()]).toEqual([before, ["Dune"]]);
 
@@ -132,7 +138,7 @@ describe("Radar alone", () => {
     const good = publish("It starts again");
     await reopen();
     await until((s) => s.offer?.to === good);
-    const second = (await call("POST", "/api/app/update", { to: good })) as { id: string };
+    const second = await click(good);
     expect((await until((s) => s.last?.id === second.id && s.last.state !== "running")).last).toMatchObject({ state: "done" });
     expect([head(), await follows()]).toEqual([good, ["Dune"]]);
   }, 300_000);
