@@ -16,7 +16,7 @@ import { reportEvery, reportLine, reported } from "../web/logic.js";
 
 const item = (id: string, title: string, more: Partial<Item & { summary: string }> = {}) => ({
   id, followId: "f", source: "rss", externalId: id, title, detail: "Journal", url: `https://x.example/${id}`, audioUrl: null, publishedAt: "2026-12-10T08:00:00.000Z",
-  priority: "later" as const, score: 5, feedback: null, savedAt: null, seen: false, createdAt: "2026-12-10T09:00:00.000Z", summary: "", ...more,
+  priority: "later" as const, score: 5, feedback: null, savedAt: null, seen: false, seenAt: null, createdAt: "2026-12-10T09:00:00.000Z", summary: "", ...more,
 });
 
 describe("a report's period", () => {
