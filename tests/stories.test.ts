@@ -18,7 +18,7 @@ import { foldStories, storyLine } from "../web/stories.js";
 
 let n = 0;
 const item = (title: string, detail: string, day = 10, extra: Partial<Item> = {}): Item & { summary: string } => ({
-  id: `i${++n}`, followId: "f", source: "rss", externalId: `x${n}`, title, detail, url: `https://a.example/${n}`, audioUrl: null,
+  id: `i${++n}`, followId: "f", source: "rss", externalId: `x${n}`, title, detail, url: `https://a.example/${n}`, audioUrl: null, minutes: null,
   publishedAt: `2026-12-${day}T08:00:00.000Z`, priority: "week", score: 5, feedback: null, savedAt: null, seen: false, seenAt: null, createdAt: `2026-12-${day}T09:00:00.000Z`, summary: "", ...extra,
 });
 /** Other titles, so that the rare words are rare. */

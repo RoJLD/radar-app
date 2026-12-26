@@ -18,6 +18,7 @@ const SHELL = [
   '/recipes.js',
   '/links.js',
   '/stories.js',
+  '/videos.js',
   '/actions.js',
   '/recall.js',
   '/passkey.js',
