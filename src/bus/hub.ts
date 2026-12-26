@@ -19,6 +19,8 @@ export interface KitBus {
   subscribe(filter: string, fn: (m: BusDelivery) => void): () => void;
   /** `hub/radar/etat/<sujet>`, retained, contract 1 ({ type, source, ts, version, data }); true once the broker took it. */
   setState(sujet: string, data: Record<string, unknown>, o?: { version?: number; ts?: Date | string }): Promise<boolean>;
+  /** `hub/radar/<evenement>`, an event, contract 1; true once the broker took it. */
+  publish(evenement: string, data?: Record<string, unknown>): Promise<boolean>;
   close(): Promise<void>;
 }
 type ConnectBus = (opts: Record<string, unknown>) => Promise<KitBus>;

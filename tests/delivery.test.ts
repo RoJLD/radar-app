@@ -114,9 +114,11 @@ describe("a report's delivery", () => {
     const { reports } = await world();
     const send = vi.fn(async () => {});
     const notify = vi.fn(async () => ({ sent: 1, gone: 0, failed: [] }));
-    const deps = { reports, mailer: { ...NO_MAILER, send }, mayMail: () => true, notify, log: () => {} };
+    const tell = vi.fn(() => Promise.reject(new Error("no bus"))); // the hub away stops nothing
+    const deps = { reports, mailer: { ...NO_MAILER, send }, mayMail: () => true, notify, tell, log: () => {} };
     expect(await buildAndDeliver(deps)).toBe(1);
     expect(await buildAndDeliver(deps)).toBe(0);
+    expect(tell).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls).toEqual([[ALICE, expect.objectContaining({ title: "Teams : décembre 2026", body: "Ton rapport est prêt : 1 contenu retenu.", url: "/?v=rapports" })]]);
     expect(send.mock.calls).toEqual([[expect.objectContaining({ subject: "Teams : décembre 2026", html: expect.stringContaining("Un titre") })]]);
     expect((await reports.list(ALICE))[0]!.mail).toEqual({ sentAt: "2027-01-01T06:00:00.000Z", error: null });

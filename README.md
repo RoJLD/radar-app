@@ -57,6 +57,15 @@ Paste one in the Gardés tab, or share it to Radar from a phone where the app is
 
 Off by default, in the Digest tab. When on, Radar sends AniList the number of each anime you follow, and Apple Podcasts two or three words of each theme sorted by relevance. Nothing is followed without you.
 
+### With the hub's notification centre
+
+On the PC that runs the hub, Radar and its notification centre work together:
+
+- a report that is ready, for a follow where you ask for a notification, is also told to the centre by the hub's bus. Radar's own notifications stay.
+- what the centre keeps for the digest is shown at the end of the Digest tab, « Dans tes autres apps ». Radar reads one file, `%LOCALAPPDATA%\hub-apps\notices\digest.json`; `RADAR_HUB_DIGEST` names another, or `off`.
+
+Without the hub nothing changes.
+
 ### Summaries by an AI
 
 Optional; everything else works without it. `RADAR_AI=claude` uses the Claude CLI of the machine, `RADAR_AI=api` the Claude API with `ANTHROPIC_API_KEY` from the environment. The titles and extracts of a report are then sent to it, for the follows where you ask for it.

@@ -3,6 +3,7 @@
 import type { PushMessage, PushReport } from "@hub/web-kit/push";
 import type { Mailer } from "../core/delivery.ts";
 import { reportHtml, reportText, reportTitle } from "../core/report-html.ts";
+import type { Report } from "../core/report.ts";
 import type { Summarise } from "../core/report-summary.ts";
 import type { ReportStore } from "../store/reports.ts";
 
@@ -13,13 +14,15 @@ export interface DeliverDeps {
   mayMail: (userId: string) => boolean;
   /** Null when the host has no push. */
   notify: ((userId: string, m: PushMessage) => Promise<PushReport>) | null;
+  /** Tells the hub's notification centre of a report (src/bus/reports.ts); null without the bus. */
+  tell?: ((userId: string, report: Report) => Promise<void>) | null;
   /** The AI's opening lines; none: the host offers none. */
   summarise?: Summarise;
   log: (line: string) => void;
 }
 
 /** Builds the reports due and delivers them; how many were built. */
-export async function buildAndDeliver({ reports, mailer, mayMail, notify, summarise, log }: DeliverDeps): Promise<number> {
+export async function buildAndDeliver({ reports, mailer, mayMail, notify, tell, summarise, log }: DeliverDeps): Promise<number> {
   const built = await reports.buildDue();
   for (const { userId, report, settings } of built) {
     if (settings.summary && summarise) {
@@ -30,7 +33,13 @@ export async function buildAndDeliver({ reports, mailer, mayMail, notify, summar
         log(`radar: a report's summary failed, the report goes without: ${(e as Error).message}`);
       }
     }
-    if (!settings.notify || !notify) continue;
+    if (!settings.notify) continue;
+    try {
+      await tell?.(userId, report);
+    } catch (e) {
+      log(`radar: the hub was not told of a report: ${(e as Error).message}`);
+    }
+    if (!notify) continue;
     try {
       const n = report.content.found;
       await notify(userId, { title: reportTitle(report), body: n ? `Ton rapport est prêt : ${n} contenu${n > 1 ? "s" : ""} retenu${n > 1 ? "s" : ""}.` : "Rien de nouveau cette fois.", url: "/?v=rapports", tag: `report-${report.id}` });
