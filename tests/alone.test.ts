@@ -1,5 +1,6 @@
 // Radar without the hub (tools/app.mjs, the kit's commands), tried whole: a git repo of this code and its clone, the real
-// server over a real store. Only pnpm is played: the clone borrows this folder's dependencies.
+// server over a real store. Only pnpm is played, the clone borrows
+// this folder's dependencies; one update is made with the real one.
 import { execFile as kitExec, type Exec } from "@hub/web-kit/ai/node";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -16,6 +17,14 @@ const REPO = join(import.meta.dirname, "..");
 const PATH = process.env.PATH ?? "";
 const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.autocrlf=false", ...a], { cwd, encoding: "utf8" }).trim();
 const freePort = () => new Promise<number>((ok) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address() as AddressInfo; s.close(() => ok(port)); }); });
+/** This folder's code, as Git would publish it. */
+const layCode = (to: string) => {
+  for (const file of git(REPO, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter((f) => f && existsSync(join(REPO, f)))) {
+    mkdirSync(dirname(join(to, file)), { recursive: true });
+    cpSync(join(REPO, file), join(to, file));
+  }
+};
+const publishIn = (dev: string, message: string) => { git(dev, "add", "-A"); git(dev, "commit", "-qm", message); git(dev, "push", "-q", "origin", "main"); return git(dev, "rev-parse", "HEAD"); };
 
 describe("Radar alone", () => {
   let work: string, dev: string, root: string, port: number;
@@ -37,7 +46,7 @@ describe("Radar alone", () => {
   };
   const follows = async () => (await call("GET", "/api/follows") as { name: string }[]).map((f) => f.name);
   const follow = (name: string) => call("POST", "/api/follows", { name, category: "oeuvre" });
-  const publish = (message: string) => { git(dev, "add", "-A"); git(dev, "commit", "-qm", message); git(dev, "push", "-q", "origin", "main"); return git(dev, "rev-parse", "HEAD"); };
+  const publish = (message: string) => publishIn(dev, message);
   const head = () => git(root, "rev-parse", "HEAD");
 
   beforeAll(async () => {
@@ -54,10 +63,7 @@ describe("Radar alone", () => {
     git(work, "init", "-q", "--bare", "-b", "main", "origin.git");
     git(work, "clone", "-q", "origin.git", "dev");
     git(dev, "checkout", "-qB", "main");
-    for (const file of git(REPO, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter((f) => f && existsSync(join(REPO, f)))) {
-      mkdirSync(dirname(join(dev, file)), { recursive: true });
-      cpSync(join(REPO, file), join(dev, file));
-    }
+    layCode(dev);
     const kit = JSON.parse(readFileSync(join(dev, "kit.json"), "utf8")) as { alone: { port: number } };
     kit.alone.port = port;
     writeFileSync(join(dev, "kit.json"), JSON.stringify(kit, null, 2));
@@ -141,6 +147,44 @@ describe("Radar alone", () => {
     const second = await click(good);
     expect((await until((s) => s.last?.id === second.id && s.last.state !== "running")).last).toMatchObject({ state: "done" });
     expect([head(), await follows()]).toEqual([good, ["Dune"]]);
+  }, 300_000);
+});
+
+describe("an update with the real pnpm", () => {
+  it("installs a kit that changed under the same lockfile", async () => {
+    const work = realpathSync.native(mkdtempSync(join(tmpdir(), "radar-kit-")));
+    const [dev, root, port] = [join(work, "dev"), join(work, "app"), await freePort()];
+    const said: string[] = [];
+    process.env.BRAIN_HOME = join(work, "brain");
+    process.env.RADAR_ROUTINE = "off";
+    const pnpm = (...args: string[]) => (process.platform === "win32" ? execFileSync("cmd.exe", ["/d", "/c", "pnpm", ...args], { cwd: root }) : execFileSync("pnpm", args, { cwd: root }));
+    try {
+      git(work, "init", "-q", "--bare", "-b", "main", "origin.git");
+      git(work, "clone", "-q", "origin.git", "dev");
+      git(dev, "checkout", "-qB", "main");
+      layCode(dev);
+      publishIn(dev, "Radar");
+      git(work, "clone", "-q", "origin.git", "app");
+      pnpm("install", "--frozen-lockfile", "--prefer-offline");
+      pnpm("build");
+
+      // A server that needs what the new kit alone has, as when the kit brought ./update/node.
+      const kit = join(dev, "vendor", "hub-web-kit");
+      const pkg = JSON.parse(readFileSync(join(kit, "package.json"), "utf8")) as { exports: Record<string, string> };
+      pkg.exports["./brand-new"] = "./src/brand-new.ts";
+      writeFileSync(join(kit, "package.json"), JSON.stringify(pkg, null, 2));
+      writeFileSync(join(kit, "src", "brand-new.ts"), "export const brandNew = true;\n");
+      const server = join(dev, "src", "node", "server.ts");
+      writeFileSync(server, 'import "@hub/web-kit/brand-new";\n' + readFileSync(server, "utf8"));
+      const good = publishIn(dev, "A new kit");
+      expect(git(dev, "diff", "--name-only", "HEAD~1", "--", "pnpm-lock.yaml")).toBe("");
+      expect(await runAlone(root, ["update", "--apply", "--port", String(port)], { say: (l) => said.push(l), show: () => {}, waitMs: 60_000 }), said.join("\n")).toBe(0);
+      expect(git(root, "rev-parse", "HEAD")).toBe(good);
+    } finally {
+      delete process.env.BRAIN_HOME;
+      delete process.env.RADAR_ROUTINE;
+      rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    }
   }, 300_000);
 });
 

@@ -63,6 +63,15 @@ if ($Stop) {
     return
 }
 
+# A kit pulled and not installed is what most often stops a start (install.ps1, Test-KitInstalled).
+function Get-KitAdvice {
+    $said = foreach ($dir in 'node_modules\@hub\web-kit', 'vendor\hub-web-kit') {
+        $file = Join-Path $root "$dir\package.json"
+        if (Test-Path -LiteralPath $file) { (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).version } else { 'missing' }
+    }
+    if ($said[0] -ne $said[1]) { " (the kit installed is $($said[0]), the code's is $($said[1]): run .\install.ps1 -Apply)" }
+}
+
 # A server another opening has just started is waited for, never doubled.
 $p = $null
 if (-not (Test-Radar)) { $p = Get-RadarServer } else { $patience = 0 }
@@ -82,6 +91,7 @@ if ($patience) {
     while (-not (Test-Radar)) {
         $why = if ($p.HasExited) { 'the server stopped while starting' } elseif ((Get-Date) -gt $deadline) { "the server did not answer in $patience s" }
         if ($why) {
+            $why += Get-KitAdvice
             $last = Get-Content -LiteralPath "$log.err" -Tail 20 -ErrorAction SilentlyContinue
             Add-Content -LiteralPath (Join-Path $root 'data\launch.log') -Encoding utf8 -Value (@("$(Get-Date -Format s) port ${Port}: $why") + $last)
             throw "radar: $why; see data\launch.log and $log"

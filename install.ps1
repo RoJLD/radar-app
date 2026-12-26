@@ -31,6 +31,19 @@ $exportArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(
 $updateName = 'Mettre ' + [char]0xE0 + ' jour'
 $updateLnk = Join-Path ([Environment]::GetFolderPath('Programs')) "Radar - $updateName.lnk"
 
+# pnpm copies the kit (vendor\hub-web-kit, a 'file:' dependency) into node_modules, and its version is not in the
+# lockfile: a new kit under the same lockfile leaves the former copy there, and the server stops at its start.
+function Test-KitInstalled {
+    $from = Join-Path $root 'vendor\hub-web-kit'
+    $to = Join-Path $root 'node_modules\@hub\web-kit'
+    foreach ($file in @(Get-Item -LiteralPath (Join-Path $from 'package.json')) + @(Get-ChildItem -LiteralPath (Join-Path $from 'src') -Recurse -File)) {
+        $copy = Join-Path $to $file.FullName.Substring($from.Length + 1)
+        if (-not (Test-Path -LiteralPath $copy)) { return $false }
+        if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { return $false }
+    }
+    $true
+}
+
 $steps = @(
     @{ name = 'bucket'; what = "the data bucket $($kit.bucket): inbox, outbox, done"
        done = { @('inbox', 'outbox', 'done') | ForEach-Object { Test-Path -LiteralPath (Join-Path $bucket $_) } | Where-Object { -not $_ } | Measure-Object | ForEach-Object { $_.Count -eq 0 } }
@@ -42,9 +55,9 @@ $steps = @(
     @{ name = 'node'; what = 'Node.js 24 or later (node:sqlite), on the PATH'
        done = { $v = (Get-Command node -ErrorAction SilentlyContinue); if (-not $v) { $false } else { [int]((& node --version).TrimStart('v').Split('.')[0]) -ge 24 } }
        run = { throw 'install Node.js 24 or later (https://nodejs.org), then run this again' } },
-    @{ name = 'deps'; what = 'the dependencies at pnpm-lock.yaml (pnpm install --frozen-lockfile, the shared store of hub-apps ADR-002); again after a pull that changed the lockfile'
+    @{ name = 'deps'; what = 'the dependencies at pnpm-lock.yaml (pnpm install --frozen-lockfile, the shared store of hub-apps ADR-002); again after a pull that changed the lockfile or the kit'
        done = { $stamp = Join-Path $root 'node_modules\.hub-lock.sha256'
-                (Test-Path -LiteralPath $stamp) -and ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq (Get-FileHash -LiteralPath (Join-Path $root 'pnpm-lock.yaml') -Algorithm SHA256).Hash) }
+                (Test-Path -LiteralPath $stamp) -and ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq (Get-FileHash -LiteralPath (Join-Path $root 'pnpm-lock.yaml') -Algorithm SHA256).Hash) -and (Test-KitInstalled) }
        run = { Push-Location $root
                try {
                    & pnpm install --frozen-lockfile; if ($LASTEXITCODE) { throw "pnpm install failed ($LASTEXITCODE)" }
