@@ -6,7 +6,8 @@
   What the desktop shortcut runs (install.ps1, step 'shortcut'). The server runs hidden in the background
   (one local user, data\radar.db, http://127.0.0.1:<port>/) and keeps running after the window is closed, so the
   next opening is instant; -Stop ends it. Its output goes to data\server-<port>.log, its process id to
-  data\server-<port>.pid. The server gets the settings tools\settings.ps1 kept, if any.
+  data\server-<port>.pid. The server gets the settings tools\settings.ps1 kept, if any. A start that fails is noted
+  in data\launch.log: at logon nobody sees the window.
 
 .PARAMETER Port
   The loopback port (default 8790, the hub's machine file may name another).
@@ -30,28 +31,38 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $url = "http://127.0.0.1:$Port/"
 $pidFile = Join-Path $root "data\server-$Port.pid"
+$log = Join-Path $root "data\server-$Port.log"
+# A busy PC, or the low priority of a scheduled task, can make the server take minutes to compile and start.
+$patience = 180
 
 function Test-Radar {
     try { (Invoke-WebRequest -UseBasicParsing -Uri "${url}api/health" -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
 }
 
+# The server the pid file names, if it still runs. Windows gives the numbers of ended processes to new ones: a process
+# younger than the file is another program's.
+function Get-RadarServer {
+    if (-not (Test-Path -LiteralPath $pidFile)) { return }
+    $p = Get-Process -Id ([int](Get-Content -LiteralPath $pidFile -Raw)) -ErrorAction SilentlyContinue
+    if ($p -and $p.ProcessName -eq 'node' -and $p.StartTime -le (Get-Item -LiteralPath $pidFile).LastWriteTime) { $p }
+}
+
 if ($Stop) {
-    if (Test-Path -LiteralPath $pidFile) {
-        $id = [int](Get-Content -LiteralPath $pidFile -Raw)
-        $p = Get-Process -Id $id -ErrorAction SilentlyContinue
-        if ($p -and $p.ProcessName -eq 'node') { Stop-Process -Id $id; Write-Output "radar: server $id stopped" }
-        else { Write-Output 'radar: no server of this launcher is running' }
-        Remove-Item -LiteralPath $pidFile -ErrorAction SilentlyContinue
-    } else { Write-Output 'radar: no server of this launcher is running' }
+    $p = Get-RadarServer
+    if ($p) { Stop-Process -Id $p.Id; Write-Output "radar: server $($p.Id) stopped" }
+    else { Write-Output 'radar: no server of this launcher is running' }
+    Remove-Item -LiteralPath $pidFile -ErrorAction SilentlyContinue
     return
 }
 
-if (-not (Test-Radar)) {
+# A server another opening has just started is waited for, never doubled.
+$p = $null
+if (-not (Test-Radar)) { $p = Get-RadarServer } else { $patience = 0 }
+if ($patience -and -not $p) {
     $node = (Get-Command node -ErrorAction SilentlyContinue).Source
     if (-not $node) { throw 'radar: Node.js is not on the PATH; run .\install.ps1 -Apply' }
     if (-not (Test-Path -LiteralPath (Join-Path $root 'node_modules\tsx'))) { throw 'radar: the dependencies are missing; run .\install.ps1 -Apply' }
     New-Item -ItemType Directory -Force -Path (Join-Path $root 'data') | Out-Null
-    $log = Join-Path $root "data\server-$Port.log"
     # What tools\settings.ps1 kept (the mailbox, the AI), given to the server alone: this shell gets its own values back.
     $kept = Join-Path $root 'data\settings.xml'
     $before = @{}
@@ -68,10 +79,16 @@ if (-not (Test-Radar)) {
         -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
     foreach ($name in @($before.Keys)) { [Environment]::SetEnvironmentVariable($name, $before[$name]) }
     Set-Content -LiteralPath $pidFile -Value $p.Id -Encoding ascii
-    # The server takes a few seconds to compile and start: wait for its health check, 30 s at most.
-    $deadline = (Get-Date).AddSeconds(30)
+}
+if ($patience) {
+    $deadline = (Get-Date).AddSeconds($patience)
     while (-not (Test-Radar)) {
-        if ((Get-Date) -gt $deadline -or $p.HasExited) { throw "radar: the server did not start; see $log and $log.err" }
+        $why = if ($p.HasExited) { 'the server stopped while starting' } elseif ((Get-Date) -gt $deadline) { "the server did not answer in $patience s" }
+        if ($why) {
+            $last = Get-Content -LiteralPath "$log.err" -Tail 20 -ErrorAction SilentlyContinue
+            Add-Content -LiteralPath (Join-Path $root 'data\launch.log') -Encoding utf8 -Value (@("$(Get-Date -Format s) port ${Port}: $why") + $last)
+            throw "radar: $why; see data\launch.log and $log"
+        }
         Start-Sleep -Milliseconds 300
     }
 }
