@@ -7,6 +7,8 @@ import { mangaupdates } from "./mangaupdates.ts";
 import { packages } from "./package.ts";
 import { page } from "./page.ts";
 import { peertube } from "./peertube.ts";
+import { price } from "./price.ts";
+import { renewal } from "./renewal.ts";
 import { rss } from "./rss.ts";
 import { venue } from "./venue.ts";
 import { youtube } from "./youtube.ts";
@@ -18,7 +20,7 @@ export interface SourcesEnv {
 
 export function adaptersFor(env: SourcesEnv): Record<string, Adapter> {
   const key = env.RADAR_YOUTUBE_KEY?.trim();
-  const list = [anilist, mangaupdates, ...(key ? [youtube(key)] : []), peertube, venue, packages, page, rss];
+  const list = [anilist, mangaupdates, ...(key ? [youtube(key)] : []), peertube, venue, packages, price, renewal, page, rss];
   return Object.fromEntries(list.map((a) => [a.id, a]));
 }
 
