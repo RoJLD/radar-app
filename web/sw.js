@@ -24,6 +24,7 @@ const SHELL = [
   '/videos.js',
   '/start.js',
   '/actions.js',
+  '/recall.js',
   '/trials.js',
   '/passkey.js',
   '/manifest.webmanifest',

@@ -6,6 +6,7 @@ import { setupActions, touchLine } from './actions.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
+import { setupRecall } from './recall.js';
 import { setupAudio } from './audio.js';
 import { setupSignals } from './signals.js';
 import { setupVideos } from './videos.js';
@@ -1417,6 +1418,7 @@ const actions = setupActions({
   },
 });
 
+setupRecall({ api, failed });
 const trials = setupTrials({
   api,
   toast,

@@ -3,6 +3,7 @@
 import { apiRunner, createAi, storeCap, type AiRunner } from "@hub/web-kit/ai";
 import { cliRunner } from "@hub/web-kit/ai/node";
 import type { SqlDb } from "@hub/web-kit/store";
+import type { Answer } from "../core/recall.ts";
 import type { ReportContent } from "../core/report.ts";
 import { cleanIdea, trialAsk, type TrialIdea } from "../core/trials.ts";
 import { cleanSummary, summaryPrompt, type Summarise } from "../core/report-summary.ts";
@@ -22,6 +23,12 @@ export function aiRunnerFrom(env: Record<string, string | undefined>): { runner:
 export function summariser(db: SqlDb, runner: AiRunner): Summarise {
   const ai = createAi({ runner, cap: storeCap(db, 20) });
   return async (userId, content) => (content.favourite ? cleanSummary((await ai.sample(summaryPrompt(content), { signal: AbortSignal.timeout(TIMEOUT_MS) }, userId)).text) : null);
+}
+
+/** The answers to the user's questions (core/recall.ts), counted apart: asking never takes a report's summary. */
+export function answerer(db: SqlDb, runner: AiRunner): Answer {
+  const ai = createAi({ runner, cap: storeCap(db, 20, "_ai_questions") });
+  return async (userId, prompt) => (await ai.sample(prompt, { signal: AbortSignal.timeout(TIMEOUT_MS) }, userId)).text;
 }
 
 /** Words the thing to try that a report proposes. */

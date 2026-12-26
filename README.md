@@ -74,6 +74,14 @@ A question is followed with the words that name its two sides. Its monthly repor
 
 Articles whose titles tell the same fact within five days are one card in the feed, with the other publishers under it, and the reports list the facts told the most. The grouping compares the titles' rare words. It says how many publishers tell a fact, not that it is true: they often repeat one another.
 
+### Ask your own watch
+
+« Interroger ta veille », in the Gardés tab, takes a question in plain French, such as « Qu'ai-je lu sur le feedback cette année ? ». Radar reads the words and the period in it by rules, shows what it understood, and lists the articles you read or kept that hold those words, the most telling first. You can look in what you kept only, or in all of Radar. It compares words, in titles, extracts, publishers and themes: a synonym is not found.
+
+With the AI of the summaries on, « Rédiger une réponse » sends it your question and the titles and extracts of the first 20 articles. Its answer puts the number of a source after each claim; a number that matches no source is removed. At most 20 questions a day.
+
+The date of a reading is kept since this version. What you saw before has none, and is found with « Tout Radar » unless you kept it.
+
 ### What rises
 
 « Ce qui monte », in the Digest tab, lists the words and the pairs of words that the titles of the last 14 days hold much more than those of the 8 weeks before, with the articles. « Masquer » hides one, and « Remettre » brings it back. A fact told by ten publishers counts once, and at least three publishers must hold the subject. The reports list those none of their follow's keywords names. It compares words, so read the articles before you conclude. A follow needs a past first: at least 15 titles in those 8 weeks.

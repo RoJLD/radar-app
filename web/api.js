@@ -165,6 +165,10 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** target: {recipe} or {channelId}. The token is in this answer only: {access, token}. */
     openAccess: (name, target) => call('POST', '/api/accesses', { name, ...target }),
     cutAccess: (id) => call('DELETE', `/api/accesses/${encodeURIComponent(id)}`),
+    /** What the user read or kept that answers a question: {words, period, scope, total, sources, missing, elsewhere, undated, ai}. */
+    recall: (q, scope) => call('GET', `/api/recall?${new URLSearchParams(scope ? { q, scope } : { q })}`),
+    /** The same with the AI's answer from its first sources: {text, cited}. */
+    recallAnswer: (q, scope) => call('POST', '/api/recall/answer', { q, scope }, 100000),
     ai: () => call('GET', '/api/ai'),
     setSeen: (id, seen) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, { seen }),
     patchSettings: (patch) => call('PATCH', '/api/settings', patch),
