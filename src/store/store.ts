@@ -52,6 +52,7 @@ export interface ItemRow {
   feedback: Item["feedback"];
   saved_at: string | null;
   seen: number;
+  seen_at: string | null;
   created_at: string;
 }
 
@@ -86,6 +87,7 @@ export const toItem = (r: ItemRow): Item => ({
   feedback: r.feedback,
   savedAt: r.saved_at,
   seen: r.seen === 1,
+  seenAt: r.seen_at,
   createdAt: r.created_at,
 });
 
@@ -281,10 +283,11 @@ export class Store {
     return r ? toItem(r) : null;
   }
 
-  /** Marks an item seen (or not); seeing an episode or a chapter moves its follow's progress (core/progress.ts). */
+  /** Marks an item seen, dated the first time (or not seen); seeing an episode or a chapter moves its follow's progress (core/progress.ts). */
   async setSeen(userId: string, id: string, seen: boolean): Promise<Item | null> {
-    const { changes } = await this.db.run("UPDATE items SET seen = ? WHERE user_id = ? AND id = ?", [
+    const { changes } = await this.db.run(`UPDATE items SET seen = ?, seen_at = ${seen ? "COALESCE(seen_at, ?)" : "?"} WHERE user_id = ? AND id = ?`, [
       seen ? 1 : 0,
+      seen ? this.stamp() : null,
       userId,
       id,
     ]);
