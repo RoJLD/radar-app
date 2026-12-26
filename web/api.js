@@ -79,6 +79,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     },
     /** Who is signed in: {mode, user, passkeys}; a 401 when nobody is (passkey mode). */
     me: () => call('GET', '/auth/me'),
+    /** {mode, invite}: whether a new account needs an invitation. */
+    authMode: () => call('GET', '/auth/mode'),
     authPost: (path, body = {}) => call('POST', `/auth/${path}`, body),
     deleteAccount: () => call('DELETE', '/api/account'),
     /** The private export to the user's GitHub repo: its state {repo, branch, missing, allowed, account}, and a run. */

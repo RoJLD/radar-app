@@ -1,5 +1,6 @@
 // Radar's whole HTTP app: who the caller is (one local user, or passkey accounts), the account's routes, the
 // follows' sources, the ingest API and the user API, the same on Node and Workers.
+import type { Opening } from "@hub/web-kit/opening";
 import { Hono, type Context } from "hono";
 import { InputError } from "../core/model.ts";
 import type { Pack } from "../core/packs.ts";
@@ -27,7 +28,8 @@ import { SharingStore } from "../store/sharing.ts";
 import { fluxRoutes } from "./flux.ts";
 import { ingestApi } from "./ingest-api.ts";
 
-export type AuthMode = { mode: "local"; userId: string; displayName?: string } | ({ mode: "passkey" } & PasskeyConfig);
+/** Local: one user and no sign-in; with a `door`, that user can open Radar to their other devices, which sign in. */
+export type AuthMode = { mode: "local"; userId: string; displayName?: string; door?: Opening } | ({ mode: "passkey" } & PasskeyConfig);
 
 export interface RadarDeps {
   db: SqlDb;
@@ -93,10 +95,22 @@ export function createRadar({ db, auth, store = new Store(db), accounts = accoun
     who = pk.currentUser;
     forget = pk.forget;
   } else {
-    who = async () => auth.userId;
-    app.get("/auth/me", async (c) =>
-      c.json({ mode: "local", user: { id: auth.userId, displayName: (await accounts.displayName(auth.userId)) ?? auth.displayName ?? "Local" }, passkeys: [] }),
-    );
+    const { door } = auth;
+    who = door ? door.userOf : async () => auth.userId;
+    app.get("/auth/me", async (c, next) => {
+      if (door && (await door.store.read()).level !== "me") return next();
+      return c.json({ mode: "local", user: { id: auth.userId, displayName: (await accounts.displayName(auth.userId)) ?? auth.displayName ?? "Local" }, passkeys: [] });
+    });
+    if (door) {
+      // One person's Radar: a link for another of their devices, never for someone else (the host's e-mail, AI and themes are theirs).
+      app.post("/api/opening/people", async (c, next) => {
+        const b = (await c.req.raw.clone().json().catch(() => null)) as { id?: unknown } | null;
+        return b?.id === auth.userId ? next() : c.json({ error: "Radar s'ouvre à tes appareils seulement." }, 403);
+      });
+      app.route("/", door.routes);
+      // Opened, everything asks who one is, but the health check and what is read by its own address (fluxRoutes).
+      app.use("/api/*", (c, next) => (/^\/api\/(health$|flux\/)/.test(c.req.path) ? next() : door.guard(c, next)));
+    }
   }
 
   const signedIn = async (c: Context): Promise<string> => {

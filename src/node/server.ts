@@ -67,6 +67,7 @@ import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
 import { seedFile } from "./seed.ts";
 import { shareDoor } from "../api/flux.ts";
+import { doorOf } from "../auth/door.ts";
 import { SharingStore } from "../store/sharing.ts";
 
 export const LOCAL_USER = "local";
@@ -101,6 +102,7 @@ export function buildServer({ db, auth, port, ingestToken, adapters, bridge, git
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
+    ...(auth.mode === "local" && auth.door && { admit: auth.door.admit }),
     csp: CSP,
     spaFallback: true,
   });
@@ -151,7 +153,7 @@ export function shareFrom(env: Record<string, string | undefined>, port: number)
 
 export async function main(): Promise<void> {
   const port = portFrom(process.argv.slice(2), process.env);
-  const auth = authFrom(process.env, port);
+  const mode = authFrom(process.env, port);
   const share = shareFrom(process.env, port);
   const dbPath = resolve(process.env.RADAR_DB ?? "data/radar.db");
   privateData(REPO); // data/ is its owner's alone on a machine other people use too
@@ -160,6 +162,7 @@ export async function main(): Promise<void> {
   const sqlite = openSqlite(dbPath);
   const applied = migrate(sqlite, MIGRATIONS_DIR);
   const db = sqliteDb(sqlite);
+  const auth: AuthMode = mode.mode === "local" ? { ...mode, door: doorOf(db, { port, userId: mode.userId }) } : mode;
   const store = new Store(db);
   if (auth.mode === "local") await store.ensureUser(auth.userId, auth.displayName ?? "Local user");
   // RADAR_SEED: an invented sample for the local user, when they follow nothing yet
@@ -214,9 +217,11 @@ export async function main(): Promise<void> {
     agenda.poke();
     routine?.poke();
   };
-  startServer({ fetch: watchWrites(app.fetch, changed), port }, () => {
+  startServer({ fetch: watchWrites(app.fetch, changed), port }, async () => {
     console.log(`radar: ${dbPath} (${applied.length ? `migrated ${applied.join(", ")}` : "schema current"})`);
     if (seeded) console.log(`radar: seeded from ${seedPath}: ${seeded.follows} follows, ${seeded.items} items`);
+    const opened = auth.mode === "local" ? await auth.door?.store.read() : null;
+    if (opened && opened.level !== "me") console.log(`radar: ${opened.origin}/  (this user's other devices, each signed in)`);
     console.log(
       auth.mode === "local"
         ? `radar: http://127.0.0.1:${port}/  (one local user)`

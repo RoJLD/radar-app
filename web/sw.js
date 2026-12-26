@@ -1,6 +1,6 @@
 // Radar's service worker: the app shell from its cache, so the app opens offline; the API is never cached here
 // (web/api.js keeps the last feed). Raise VERSION with any change of the shell's files.
-const VERSION = 'radar-shell-v22';
+const VERSION = 'radar-shell-v24';
 const SHELL = [
   '/',
   '/index.html',
@@ -28,6 +28,8 @@ const SHELL = [
   '/kit/account.js',
   '/kit/panel.js',
   '/kit/passkey.js',
+  '/kit/opening.js',
+  '/door.js',
 ];
 // The server is asked each time, never the browser's own cache: that one can hold a file from before an update. An
 // unchanged file costs a 304.
@@ -48,7 +50,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || /^\/(api|auth)\//.test(url.pathname)) return;
   // The shell: the network first (a fresh page when online), the cache when offline; a navigation falls back to /.
   // (a request for part of a file goes as it is: made again, it would lose its range)
   event.respondWith(

@@ -13,7 +13,7 @@ export interface PasskeyConfig {
   newUserId?: () => string;
 }
 
-const TEXTS: Partial<SignInTexts> = {
+export const TEXTS: Partial<SignInTexts> = {
   name: "Donne un nom de 1 à 60 caractères.",
   signUpEnded: "Cette inscription a expiré : recommence.",
   signInEnded: "Cette connexion a expiré : recommence.",

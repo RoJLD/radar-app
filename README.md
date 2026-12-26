@@ -24,9 +24,19 @@ While the server runs, it reads the sources and builds the reports by itself (`R
 
 A theme with its sources, its keywords and its report can be added in one click from the Suivis tab. Write yours in `data/packs.json`, which Git ignores; `fixtures/packs.json` shows the form, with an invented theme.
 
+### On your phone
+
+At first Radar answers this computer alone, with no sign-in. To read it on your other devices, on your own private network:
+
+1. Give it an https address with [Tailscale](https://tailscale.com): `tailscale serve --bg --https=8790 http://127.0.0.1:8790`.
+2. In Radar, Digest tab, « Sur ton téléphone »: enter that address, then scan the code with your phone. The link works once, for ten minutes.
+3. On the phone, add a passkey, so that you can come back without a link. Install the page on the home screen to get its notifications.
+
+Once open, every device signs in, this computer too: its desktop shortcut does it by itself. « Refermer » closes it at once and keeps your data. Radar stays yours alone: it makes no link for someone else.
+
 ### Reports by e-mail
 
-Optional. Set these variables in the environment that starts the server, never in a file of this repository:
+Optional. On Windows, `.\tools\settings.ps1` asks for the mailbox and its password on the computer, keeps them encrypted by Windows in `data/settings.xml`, and starts Radar again. Elsewhere, set these variables in the environment that starts the server, never in a file of this repository:
 
 | Variable | Value |
 |---|---|
@@ -74,7 +84,7 @@ Without the hub nothing changes.
 
 ### Summaries by an AI
 
-Optional; everything else works without it. `RADAR_AI=claude` uses the Claude CLI of the machine, `RADAR_AI=api` the Claude API with `ANTHROPIC_API_KEY` from the environment. The titles and extracts of a report are then sent to it, for the follows where you ask for it.
+Optional; everything else works without it. `.\tools\settings.ps1` asks for it too. `RADAR_AI=claude` uses the Claude CLI of the machine, `RADAR_AI=api` the Claude API with `ANTHROPIC_API_KEY` from the environment. The titles and extracts of a report are then sent to it, for the follows where you ask for it.
 
 ### Reading Radar elsewhere
 
