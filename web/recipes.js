@@ -32,7 +32,16 @@ export const RECIPES = [
     label: 'Les outils d’une app',
     name: 'Le nom de l’app',
     list: 'Son package.json ou son requirements.txt, collé en entier, ou une liste : npm:nom, pypi:nom, github:propriétaire/dépôt',
-    hint: 'Radar annonce les nouvelles versions, sans les simples correctifs, et les failles connues des versions npm que tu utilises. Il n’envoie que le nom et la version de chaque outil à npm, PyPI ou GitHub, jamais ton fichier.',
+    hint: 'Radar annonce les nouvelles versions, sans les simples correctifs, et les failles connues des versions que tu utilises (npm et PyPI). Il n’envoie que le nom et la version de chaque outil à npm, PyPI, OSV ou GitHub, jamais ton fichier.',
+  },
+  {
+    id: 'savoir',
+    label: 'Les études et les livres sur un sujet',
+    name: 'Le nom que tu lui donnes',
+    about: 'Les mots du titre, séparés par des virgules',
+    on: 'Et aussi un de ces mots, séparés par des virgules (facultatif, pour resserrer)',
+    english: 'Les mots en anglais, pour les prépublications d’arXiv (facultatif)',
+    hint: 'Exemple : « management, encadrement », avec « équipe, travail ». Radar cherche une fois par jour dans HAL, l’archive ouverte de la recherche française, et dans le catalogue de la BnF. Il leur envoie ces mots, rien d’autre. Pour les conférences, choisis « Ce qui se passe près de chez moi, ou dans mon métier » et donne leur agenda.',
   },
   {
     id: 'agenda',
@@ -69,16 +78,17 @@ export const RECIPES = [
   },
 ];
 const SHOWN = 3;
-const FIELDS = ['name', 'precision', 'about', 'on', 'pages', 'list', 'target', 'date', 'every', 'notice', 'price', 'match'];
+const FIELDS = ['name', 'precision', 'about', 'on', 'pages', 'list', 'target', 'date', 'every', 'notice', 'price', 'match', 'english'];
 
 const lines = (s) => s.split('\n').map((p) => p.trim()).filter(Boolean);
 
 /** The form's values as the API takes them. */
-export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '', list = '', target = '', date = '', every = '', notice = '', price = '', match = '' }) => {
+export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '', list = '', target = '', date = '', every = '', notice = '', price = '', match = '', english = '' }) => {
   const base = { recipe, name: name.trim() };
   if (recipe === 'outils') return { ...base, list };
   if (recipe === 'question') return { ...base, about: about.trim(), on: on.trim() };
   if (recipe === 'prix') return { ...base, pages: lines(pages), target: target.trim() };
+  if (recipe === 'savoir') return { ...base, about: about.trim(), on: on.trim(), english: english.trim() };
   if (recipe === 'agenda') return { ...base, pages: lines(pages), match: match.trim() };
   if (recipe === 'bien') return { ...base, pages: lines(pages) };
   if (recipe === 'abonnement') return { ...base, date, every, notice, price: price.trim() };
@@ -117,6 +127,7 @@ export function setupRecipes({ api, toast, failed, added }) {
       <label class="field"><span data-for="precision"></span><input name="precision" maxlength="80" autocomplete="off"></label>
       <label class="field"><span data-for="about"></span><input name="about" maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="on"></span><input name="on" maxlength="200" autocomplete="off"></label>
+      <label class="field"><span data-for="english"></span><input name="english" maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="pages"></span><textarea name="pages" rows="2" inputmode="url" placeholder="https://…"></textarea></label>
       <label class="field"><span data-for="list"></span><textarea name="list" rows="5" spellcheck="false"></textarea></label>
       <label class="field"><span data-for="match"></span><input name="match" maxlength="200" autocomplete="off" placeholder="jazz, exposition, vide-grenier"></label>
@@ -141,7 +152,7 @@ export function setupRecipes({ api, toast, failed, added }) {
       s.parentElement.hidden = !r[s.dataset.for];
     }
     field('pages').required = ['prix', 'bien', 'agenda'].includes(r.id);
-    for (const n of ['about', 'on', 'list', 'date']) field(n).required = Boolean(r[n]);
+    for (const n of ['about', 'on', 'list', 'date']) field(n).required = Boolean(r[n]) && !(n === 'on' && r.id === 'savoir');
   };
   field('recipe').addEventListener('change', describe);
   describe();

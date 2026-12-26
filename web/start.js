@@ -6,6 +6,7 @@ const DONE = 'radar:start-done';
 /** What the second step offers: a recipe of the guided form (recipes.js). */
 export const IDEAS = [
   { recipe: 'agenda', label: 'Ce qui se passe près de chez moi' },
+  { recipe: 'savoir', label: 'Les études et les livres sur un sujet' },
   { recipe: 'droits', label: 'Un droit, une aide, une formation' },
   { recipe: 'prix', label: 'Le prix d’un produit' },
   { recipe: 'abonnement', label: 'Un abonnement à ne pas laisser filer' },

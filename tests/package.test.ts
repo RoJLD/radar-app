@@ -13,7 +13,7 @@ import { recipeBody } from "../web/recipes.js";
 const FLAW = { url: "https://github.com/advisories/GHSA-aaaa-bbbb-cccc", title: "Invented bypass", severity: "high", vulnerable_versions: "<2.1.0" };
 
 /** The registries, invented: `latest` on npm, one flaw below 2.1.0. */
-function registries(latest: () => string) {
+function registries(latest: () => string, flaws: unknown[] = []) {
   const calls: { url: string; body: unknown }[] = [];
   const fetch = (async (u: string, init: RequestInit = {}) => {
     calls.push({ url: String(u), body: init.body ? JSON.parse(String(init.body)) : null });
@@ -22,6 +22,7 @@ function registries(latest: () => string) {
       const [[name, versions]] = Object.entries(JSON.parse(String(init.body)) as Record<string, string[]>) as [[string, string[]]];
       return Response.json(versions[0]!.startsWith("2.0") ? { [name]: [FLAW, { title: "no address" }] } : {});
     }
+    if (String(u).includes("api.osv.dev")) return Response.json({ vulns: flaws });
     if (String(u).includes("pypi.org")) return new Response(`<rss version="2.0"><channel><title>x</title>${["4.2.9", "5.10", "6.0rc1", "5.9.1"].map((v) => `<item><title>${v}</title><pubDate>Wed, 02 Dec 2026 12:55:05 GMT</pubDate></item>`).join("")}</channel></rss>`);
     if (String(u).includes("api.github.com")) return String(u).includes("/none/") ? new Response("{}", { status: 404 }) : Response.json({ tag_name: "v3.4.1", html_url: "https://github.com/a/b/releases/tag/v3.4.1", published_at: "2026-12-01T00:00:00Z", body: "Fixes\n\nand more" });
     throw new TypeError("unexpected");
@@ -55,6 +56,18 @@ describe("a package followed", () => {
     expect((await read(fetch, "pypi:lib", { version: "5.9.1" })).entries).toEqual([{ externalId: "pypi:lib@5.10", kind: "announcement", title: "lib 5.10", detail: "Nouvelle version · tu utilises la 5.9.1", url: "https://pypi.org/project/lib/5.10/", publishedAt: "2026-12-02T12:55:05.000Z" }]);
     expect((await read(fetch, "github:a/b")).entries).toEqual([expect.objectContaining({ externalId: "github:a/b@3.4", title: "a/b 3.4.1", detail: "Nouvelle version", summary: "Fixes and more" })]);
     await expect(read(fetch, "github:none/b")).rejects.toThrow(/no such package/);
+  });
+
+  it("tells the flaws of a PyPI version, many of them together", async () => {
+    const flaw = (n: number, severity: string) => ({ id: `GHSA-aaaa-bbbb-000${n}`, summary: `Flaw ${n}`, database_specific: { severity } });
+    const few = registries(() => "", [flaw(1, "HIGH"), { id: "PYSEC-2026-1", summary: "the same" }, { ...flaw(2, "LOW"), withdrawn: "2026-01-01" }]);
+    expect((await read(few.fetch, "pypi:lib", { version: "5.9.1" })).entries[0]).toEqual({ externalId: "pypi:lib:GHSA-aaaa-bbbb-0001", kind: "alert", title: "Faille dans lib 5.9.1 : Flaw 1", detail: "Gravité élevée", url: "https://github.com/advisories/GHSA-aaaa-bbbb-0001" });
+    expect(few.calls.at(-1)!.body).toEqual({ package: { name: "lib", ecosystem: "PyPI" }, version: "5.9.1" });
+    const many = async (n: number) => (await read(registries(() => "", Array.from({ length: n }, (_, i) => flaw(i, i === 3 ? "CRITICAL" : "LOW"))).fetch, "pypi:lib")).entries;
+    const [four, version] = await many(4);
+    expect(four).toMatchObject({ kind: "alert", title: "4 failles connues dans lib 5.10", detail: "1 de gravité critique, 3 de gravité faible", summary: "Flaw 3 · Flaw 0 · Flaw 1 · Flaw 2" });
+    expect(version!.kind).toBe("announcement");
+    expect((await many(5))[0]!.externalId).not.toBe(four!.externalId);
   });
 
   it("shows a flaw at once, a version from the second check, and no patch", async () => {

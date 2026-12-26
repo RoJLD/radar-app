@@ -1,10 +1,10 @@
 // The tools an app is built with: their new versions and their known flaws, from the registries' own public services.
 // npm: the package's dist-tags and the bulk advisories `npm audit` asks for; PyPI: the project's release feed (its
-// robots.txt disallows its JSON); GitHub: the repository's latest release (its REST API, no key, 60 calls an hour).
+// robots.txt disallows its JSON) and OSV's public API for its flaws; GitHub: the repository's latest release (its REST API, no key, 60 calls an hour).
 // A version is told once per « major.minor »: a patch alone says nothing, a flaw in the version one uses always does.
 import { XMLParser } from "fast-xml-parser";
 import { InputError } from "../core/model.ts";
-import { SourceError, USER_AGENT, readCapped, type Adapter, type Entry } from "../core/sources.ts";
+import { SourceError, USER_AGENT, readCapped, sha256, type Adapter, type Entry } from "../core/sources.ts";
 
 const TIMEOUT_MS = 15_000;
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -95,10 +95,14 @@ interface Advisory {
   vulnerable_versions?: string;
 }
 
-/** npm's advisories on one version, each an alert. */
-export function advisoryEntries(ref: string, version: string, list: Advisory[]): Entry[] {
-  const name = ref.slice(4);
-  return list.flatMap((a): Entry[] => {
+/** More flaws than this in one version are told together. */
+const APART = 3;
+const RANK = ["critical", "high", "moderate", "low"];
+
+/** The advisories on one version, each an alert; many are one, told again when another is found. */
+export async function advisoryEntries(ref: string, version: string, list: Advisory[]): Promise<Entry[]> {
+  const name = ref.slice(ref.indexOf(":") + 1);
+  const each = list.flatMap((a): Entry[] => {
     const id = /GHSA(?:-[a-z0-9]{4}){3}/i.exec(a.url ?? "")?.[0];
     if (!id || !a.title) return [];
     const severity = SEVERITY[a.severity ?? ""];
@@ -110,6 +114,34 @@ export function advisoryEntries(ref: string, version: string, list: Advisory[]):
       url: a.url!,
     }];
   });
+  if (each.length <= APART) return each;
+  const known = list.filter((a) => a.title).sort((a, b) => (RANK.indexOf(a.severity ?? "") + 5) % 5 - (RANK.indexOf(b.severity ?? "") + 5) % 5);
+  const counts = RANK.flatMap((s) => {
+    const n = known.filter((a) => a.severity === s).length;
+    return n ? [`${n} de gravité ${SEVERITY[s]}`] : [];
+  });
+  return [{
+    externalId: `${ref}:${(await sha256(each.map((e) => e.externalId).sort().join("\n"))).slice(0, 32)}`,
+    kind: "alert",
+    title: `${each.length} failles connues dans ${name} ${version}`,
+    detail: counts.join(", ").slice(0, 300),
+    summary: known.map((a) => a.title).join(" · ").slice(0, 5000),
+    url: `https://osv.dev/list?ecosystem=${ref.startsWith("npm:") ? "npm" : "PyPI"}&q=${encodeURIComponent(name)}`,
+  }];
+}
+
+interface OsvAnswer {
+  vulns?: { id?: string; summary?: string; withdrawn?: string; database_specific?: { severity?: string } }[];
+}
+
+/** OSV's flaws of one PyPI version. The reviewed ones (GHSA) only: PyPI's own records repeat them, without a severity. */
+async function pypiFlaws(name: string, version: string, fetchFn: typeof fetch): Promise<Advisory[]> {
+  const { vulns = [] } = await json<OsvAnswer>("https://api.osv.dev/v1/query", fetchFn, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ package: { name, ecosystem: "PyPI" }, version }),
+  });
+  return vulns.filter((v) => v.id?.startsWith("GHSA-") && !v.withdrawn).map((v) => ({ url: `https://github.com/advisories/${v.id}`, title: v.summary, severity: v.database_specific?.severity?.toLowerCase() }));
 }
 
 async function fromNpm(ref: string, used: string, fetchFn: typeof fetch): Promise<Entry[]> {
@@ -122,7 +154,7 @@ async function fromNpm(ref: string, used: string, fetchFn: typeof fetch): Promis
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ [name]: [version] }),
   });
-  return [...advisoryEntries(ref, version, found[name] ?? []), releaseEntry(ref, latest, used, `https://www.npmjs.com/package/${name}`)];
+  return [...(await advisoryEntries(ref, version, found[name] ?? [])), releaseEntry(ref, latest, used, `https://www.npmjs.com/package/${name}`)];
 }
 
 async function fromPypi(ref: string, used: string, fetchFn: typeof fetch): Promise<Entry[]> {
@@ -134,7 +166,8 @@ async function fromPypi(ref: string, used: string, fetchFn: typeof fetch): Promi
   const stable = items.filter((i) => numbers(i.title ?? "")).sort((a, b) => compare(numbers(b.title!)!, numbers(a.title!)!))[0];
   if (!stable) return [];
   const at = Date.parse(stable.pubDate ?? "");
-  return [releaseEntry(ref, stable.title!, used, `https://pypi.org/project/${name}/${stable.title}/`, { publishedAt: Number.isNaN(at) ? null : new Date(at).toISOString() })];
+  const version = used || stable.title!;
+  return [...(await advisoryEntries(ref, version, await pypiFlaws(name, version, fetchFn))), releaseEntry(ref, stable.title!, used, `https://pypi.org/project/${name}/${stable.title}/`, { publishedAt: Number.isNaN(at) ? null : new Date(at).toISOString() })];
 }
 
 async function fromGithub(ref: string, used: string, fetchFn: typeof fetch): Promise<Entry[]> {
@@ -150,7 +183,7 @@ export const packages: Adapter = {
   label: "Outil ou bibliothèque (versions et failles)",
   hint: "npm:nom, pypi:nom, github:propriétaire/dépôt, ou l'adresse de sa page",
   families: ["theme"],
-  fields: [{ key: "version", label: "La version que tu utilises (facultatif) : Radar te prévient des failles connues qui la touchent (npm)", placeholder: "4.12.1" }],
+  fields: [{ key: "version", label: "La version que tu utilises (facultatif) : Radar te prévient des failles connues qui la touchent (npm et PyPI)", placeholder: "4.12.1" }],
   normalise(ref, settings) {
     const version = usedVersion(settings.version);
     return { ref: packageRef(ref), settings: version ? { version } : {} };
