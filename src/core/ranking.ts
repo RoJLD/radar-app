@@ -8,7 +8,9 @@ import type { Follow, Item } from "./model.ts";
 interface Ranking {
   DEFAULT_ALGORITHM: Algorithm;
   rank<T extends Item>(items: T[], follows: Follow[], algorithm: Algorithm, now: number): { item: T }[];
+  tasteScorer(items: readonly Item[], follows: readonly Pick<Follow, "id" | "name" | "category" | "relevance">[], algorithm: Algorithm | null, now: number): (item: Item) => number;
+  isHidden(algorithm: Algorithm | null, key: string): boolean;
   publisherOf(item: Item, follow: Follow): string;
 }
 
-export const { DEFAULT_ALGORITHM, rank, publisherOf } = algo as Ranking;
+export const { DEFAULT_ALGORITHM, rank, publisherOf, tasteScorer, isHidden } = algo as Ranking;

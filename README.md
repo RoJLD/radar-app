@@ -70,6 +70,26 @@ A question is followed with the words that name its two sides. Its monthly repor
 
 Articles whose titles tell the same fact within five days are one card in the feed, with the other publishers under it, and the reports list the facts told the most. The grouping compares the titles' rare words. It says how many publishers tell a fact, not that it is true: they often repeat one another.
 
+### What rises
+
+« Ce qui monte », in the Digest tab, lists the words and the pairs of words that the titles of the last 14 days hold much more than those of the 8 weeks before, with the articles. « Masquer » hides one, and « Remettre » brings it back. A fact told by ten publishers counts once, and at least three publishers must hold the subject. The reports list those none of their follow's keywords names. It compares words, so read the articles before you conclude. A follow needs a past first: at least 15 titles in those 8 weeks.
+
+The thresholds are in `src/core/signals.ts`. To change some, write them in `data/signals.json`, which Git ignores and Radar reads each time:
+
+```json
+{ "recentDays": 21, "publishers": 2, "strength": 2 }
+```
+
+### Where the sources do not agree
+
+Under it, « Où tes sources ne sont pas d'accord » shows the facts whose titles give different figures for one thing (« 300 postes », « 450 postes ») or speak of a denial, and the subjects, among your keywords and what rises, on which publishers take opposite sides. The feed and the reports say it too. Rules on the words of the titles find them (`src/core/debates.ts`): a title that asks a question, denies, or holds words of both sides is left out. They miss some, and take some irony at its word; they never say who is right.
+
+### The month, aloud
+
+« À écouter », in the Rapports tab, tells the last month and the one under way in a few minutes: for each theme, the first thing to read, the facts several publishers tell, what rises and the opposite views. Rules write the text; a report's AI summary is read too when there is one.
+
+On Windows, « Préparer l'audio » makes a file with a French voice of the system, kept in `data/audio` (about 2 MB a minute, the last four files). It plays on a phone with the screen locked, and downloads for a commute without network. `RADAR_VOICE=off` turns it off. Without that voice, the device you read Radar on reads the text with a voice of its own. No text is sent to a service.
+
 ### Prepare an action, for a project
 
 « Préparer » under an article opens a draft: a task, an event or a message, filled in from the title, the extract and the first date limit they hold. Change it, then keep it: it waits in « À faire », in the Gardés tab. Radar sends nothing. You carry it yourself: an event as a file your calendar opens, a message in your own mail app, without a recipient, and any of them as a text to paste.
@@ -109,7 +129,7 @@ Paste one in the Gardés tab, or share it to Radar from a phone where the app is
 
 ### Your own algorithm
 
-« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »; Radar does not record clicks or reading time. Each item says why it is where it is.
+« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »: about a follow, a publisher, a keyword, and a word of the titles once two answers agree on it. An old answer counts for less, half after six months (`LEARN` in `web/algo.js`). Radar does not record clicks or reading time. The panel « Régler » lists all it learned; correct one, « Oublier » one, or erase everything. With the algorithm on, the reports order their articles by these tastes too. Each item says why it is where it is.
 
 ### Things to follow
 

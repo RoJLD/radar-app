@@ -189,6 +189,11 @@ main>#door-in{margin-bottom:16px}
 #v-gardes h2{margin-top:16px}
 #door-in[hidden],#signup[hidden],#signin[hidden]{display:none}
 
+/* the month told aloud */
+.audio .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.audio audio{flex:1 1 260px;min-width:0;height:44px}
+.audio details p{margin:8px 0 0}
+
 /* the question about a thing tried, above the feed */
 .ask{background:var(--card);border-radius:16px;padding:16px 20px;margin-bottom:16px}
 .ask .row{display:flex;flex-wrap:wrap;gap:8px}
