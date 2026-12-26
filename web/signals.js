@@ -1,5 +1,5 @@
-// « Ce qui monte » in the Digest tab (GET /api/signals): the subjects the titles hold more than before, each with the
-// articles that hold it.
+// « Ce qui monte » and « Où tes sources ne sont pas d’accord » in the Digest tab (GET /api/signals): the subjects the
+// titles hold more than before, the contested facts and the opposite views, each with its articles.
 import { esc } from './logic.js';
 
 const SHOWN = 5;
@@ -28,6 +28,20 @@ export function risingView(answer, items) {
     .join('');
 }
 
+/** The contested facts, then the subjects seen from both sides; '' when the sources agree. */
+export function debatesView(answer, items) {
+  const { contested = [], debates = [] } = answer || {};
+  if (!contested.length && !debates.length) return '';
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const card = (title, body) => `<div class="card"><span class="dot" style="background:var(--red)"></span><div><b>${esc(title)}</b>${body}</div></div>`;
+  const facts = contested.map((s) => {
+    const why = [...(s.disputed ? ['Un titre évoque un démenti ou un désaccord'] : []), ...s.figures.map((l) => `Les chiffres diffèrent : ${l}`)];
+    return card(s.title, `${why.map((l) => `<small>${esc(l)}</small>`).join('')}<details class="story"><summary>${plural(s.publishers.length, 'média')}</summary><ul>${itemLinks(s.ids, byId)}</ul></details>`);
+  });
+  const views = debates.map((d) => card(d.subject, `<div class="story"><b>Plutôt pour</b><ul>${itemLinks(d.for, byId)}</ul><b>Plutôt contre</b><ul>${itemLinks(d.against, byId)}</ul></div>`));
+  return `<h3 class="group">Où tes sources ne sont pas d’accord</h3><p class="tag">Repéré aux mots des titres, sans dire qui a raison : lis les deux côtés.</p>${facts.join('')}${views.join('')}`;
+}
+
 export function setupSignals({ api, items }) {
   const box = document.getElementById('signals');
   const help = document.getElementById('signals-help');
@@ -36,6 +50,7 @@ export function setupSignals({ api, items }) {
       const answer = await api.signals();
       help.textContent = answer ? `Les titres des ${answer.recentDays} derniers jours, comparés aux ${Math.round(answer.beforeDays / 7)} semaines d’avant. Radar compte des mots : à toi de juger.` : '';
       box.innerHTML = risingView(answer, items());
+      document.getElementById('debates').innerHTML = debatesView(answer, items());
     },
   };
 }

@@ -3,6 +3,7 @@
 // together. Pure: GET /api/stories, the feed's cards and the reports read it.
 import { plain } from "./relevance.ts";
 import { publisherOf } from "./report.ts";
+import { figuresOf, type Figures } from "./debates.ts";
 import type { Item } from "./model.ts";
 import { tokens } from "./words.ts";
 
@@ -19,7 +20,12 @@ export interface Story {
   publishers: string[];
   /** A title says the fact is denied or disputed. */
   disputed: boolean;
+  /** The figures its titles do not agree on. */
+  figures: Figures[];
 }
+
+/** A story whose sources do not agree, as far as their titles tell. */
+export const isContested = (s: Story): boolean => s.disputed || s.figures.length > 0;
 
 /** The rare words of a title: without accents, endings nor the words every title has; a number stays whole. */
 export const wordsOf = (title: string): Set<string> => new Set(tokens(title).filter((t) => t.text.length > 2 || /\d/.test(t.text)).map((t) => t.stem));
@@ -59,7 +65,7 @@ export function storiesOf(items: readonly Item[]): Story[] {
     .map((g) => {
       const list = g.map((i) => docs[i]!.item);
       const names = new Map(list.filter((i) => who(i)).map((i) => [who(i), publisherOf(i)] as const));
-      return { items: list, publishers: [...names.values()], disputed: list.some((i) => DISPUTED.test(plain(i.title))) };
+      return { items: list, publishers: [...names.values()], disputed: list.some((i) => DISPUTED.test(plain(i.title))), figures: figuresOf(list) };
     })
     .filter((s) => s.publishers.length > 1)
     .sort((a, b) => b.publishers.length - a.publishers.length || when(b.items[0]!) - when(a.items[0]!));

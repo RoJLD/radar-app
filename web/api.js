@@ -124,9 +124,9 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addLink: (body) => call('POST', '/api/links', body),
     /** A guided recipe, {recipe, name, precision, pages} -> {follows, added}; the limits read on the watched pages. */
     addRecipe: (body) => call('POST', '/api/recipes', body),
-    /** What several publishers tell: [{ids, publishers, disputed}], the ids of S.items. */
+    /** What several publishers tell: [{ids, publishers, disputed, figures}], the ids of S.items. */
     stories: () => call('GET', '/api/stories'),
-    /** What rises: {recentDays, beforeDays, enough, rising: [{term, key, count, before, publishers, yours, ids}]}; null offline. */
+    /** What rises: {recentDays, beforeDays, enough, rising: [{term, key, count, before, publishers, yours, ids}], contested: [{title, ids, publishers, disputed, figures}], debates: [{subject, for, against}]}; null offline. */
     signals: () => call('GET', '/api/signals').catch(() => null),
     /** The projects and the items that touch one, {projects, touches, decisions}; the actions prepared, and what Radar fills in for an item. */
     projects: () => call('GET', '/api/projects'),

@@ -74,6 +74,10 @@ The thresholds are in `src/core/signals.ts`. To change some, write them in `data
 { "recentDays": 21, "publishers": 2, "strength": 2 }
 ```
 
+### Where the sources do not agree
+
+Under it, « Où tes sources ne sont pas d'accord » shows the facts whose titles give different figures for one thing (« 300 postes », « 450 postes ») or speak of a denial, and the subjects, among your keywords and what rises, on which publishers take opposite sides. The feed and the reports say it too. Rules on the words of the titles find them (`src/core/debates.ts`): a title that asks a question, denies, or holds words of both sides is left out. They miss some, and take some irony at its word; they never say who is right.
+
 ### Prepare an action, for a project
 
 « Préparer » under an article opens a draft: a task, an event or a message, filled in from the title, the extract and the first date limit they hold. Change it, then keep it: it waits in « À faire », in the Gardés tab. Radar sends nothing. You carry it yourself: an event as a file your calendar opens, a message in your own mail app, without a recipient, and any of them as a text to paste.

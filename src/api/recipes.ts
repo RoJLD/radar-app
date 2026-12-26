@@ -3,6 +3,7 @@
 import { Hono, type Context } from "hono";
 import { InputError, type Follow } from "../core/model.ts";
 import { planRecipe } from "../core/recipes.ts";
+import { figuresLine } from "../core/debates.ts";
 import { storiesOf } from "../core/stories.ts";
 import type { Adapter } from "../core/sources.ts";
 import { dayOf } from "../core/deadlines.ts";
@@ -60,7 +61,7 @@ export function recipeRoutes({ signedIn, store, sources, adapters, now = () => n
   app.get("/api/stories", async (c) => {
     const since = new Date(now().getTime() - STORIES_DAYS * 86_400_000).toISOString();
     const items = (await store.listItems(await signedIn(c))).filter((i) => (i.publishedAt ?? i.createdAt) >= since);
-    return c.json(storiesOf(items).map((s) => ({ ids: s.items.map((i) => i.id), publishers: s.publishers, disputed: s.disputed })));
+    return c.json(storiesOf(items).map((s) => ({ ids: s.items.map((i) => i.id), publishers: s.publishers, disputed: s.disputed, figures: s.figures.map(figuresLine) })));
   });
 
   app.get("/api/deadlines", async (c) => {

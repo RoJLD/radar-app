@@ -19,6 +19,8 @@ export const DEFAULT_SIGNALS = {
   strength: 3,
   /** A follow with fewer titles than this in the window before is left out: all of it would be new. */
   history: 15,
+  /** How far back the opposite views on one subject are looked for (core/debates.ts). */
+  viewDays: 60,
   /** The most subjects shown. */
   shown: 6,
 };
@@ -126,7 +128,7 @@ export function risingOf(recent: readonly Item[], before: readonly Item[], { key
 }
 
 /** The feeds' items dated in the `days` before `end` (an instant). */
-const within = (items: readonly Item[], end: number, days: number): Item[] =>
+export const within = (items: readonly Item[], end: number, days: number): Item[] =>
   items.filter((i) => {
     const at = Date.parse(dateOf(i));
     return i.source === "rss" && at < end && at >= end - days * DAY_MS;

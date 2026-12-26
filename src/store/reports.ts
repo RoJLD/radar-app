@@ -4,6 +4,7 @@ import { MAIL_TRIES, mailDueAt } from "../core/delivery.ts";
 import type { Relevance } from "../core/relevance.ts";
 import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, isQuestion, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
 import { DEFAULT_SIGNALS, emergingOf, type SignalSettings } from "../core/signals.ts";
+import { debatesOf } from "../core/debates.ts";
 import { storiesOf } from "../core/stories.ts";
 import type { Reason } from "../core/suggest.ts";
 import { toItem, type ItemRow } from "./store.ts";
@@ -119,13 +120,15 @@ export class ReportStore {
     const items = rows.map((r) => ({ ...toItem(r), summary: r.summary }));
     const read = itemsOf(items, period, previous?.created_at ?? null);
     const relevance = f.relevance ? (JSON.parse(f.relevance) as Relevance) : null;
+    const emerging = emergingOf(read, items, period.start, [f.name, ...(relevance ? [...relevance.topics, ...relevance.context] : [])], this.signals());
     const content = buildReport({
       name: f.name,
       items: read,
       stories: storiesOf(read),
       before: items.filter((i) => inPeriod(dateOf(i), before)),
       topics: relevance?.topics ?? [],
-      emerging: emergingOf(read, items, period.start, [f.name, ...(relevance ? [...relevance.topics, ...relevance.context] : [])], this.signals()),
+      emerging,
+      debates: debatesOf(read, relevance?.topics ?? [], emerging),
       silent: await this.silent(f.id, now),
     });
     if (isQuestion(f.name)) content.question = { before: previous ? ((JSON.parse(previous.content) as ReportContent).summary ?? null) : null };

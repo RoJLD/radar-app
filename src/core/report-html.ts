@@ -1,7 +1,7 @@
 // A report as a page of its own: what the app shows, prints to PDF, gives to download and sends by e-mail. No script
 // and nothing loaded from elsewhere.
 import { DIGEST_TIME_ZONE } from "./digest.ts";
-import type { Report, ReportEntry } from "./report.ts";
+import type { Report, ReportEntry, ReportView } from "./report.ts";
 
 export const REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'";
 
@@ -56,7 +56,9 @@ export function reportHtml(r: Report): string {
   const c = r.content;
   const rising = c.rising.map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "titre")}, contre ${t.before} la période précédente</li>`).join("");
   const emerging = (c.emerging ?? []).map((t) => `<li>« ${esc(t.word)} » : ${plural(t.count, "fait")} chez ${plural(t.publishers, "média")}</li>`).join("");
-  const told = (c.told ?? []).map((t) => `<li>${t.url ? `<a href="${esc(t.url)}">${esc(t.title)}</a>` : esc(t.title)}<p class="m">${plural(t.publishers.length, "média")} : ${esc(t.publishers.join(", "))}${t.disputed ? " · un titre parle d’un démenti ou d’un désaccord" : ""}</p></li>`).join("");
+  const told = (c.told ?? []).map((t) => `<li>${t.url ? `<a href="${esc(t.url)}">${esc(t.title)}</a>` : esc(t.title)}<p class="m">${plural(t.publishers.length, "média")} : ${esc(t.publishers.join(", "))}${t.disputed ? " · un titre parle d’un démenti ou d’un désaccord" : ""}</p>${(t.figures ?? []).map((l) => `<p class="m">Les chiffres diffèrent : ${esc(l)}</p>`).join("")}</li>`).join("");
+  const view = (v: ReportView) => `${v.url ? `<a href="${esc(v.url)}">${esc(v.title)}</a>` : esc(v.title)} <span class="m">${esc(v.detail)}</span>`;
+  const debates = (c.debates ?? []).map((d) => `<li><b>${esc(d.subject)}</b><p>Plutôt pour : ${view(d.for)}</p><p>Plutôt contre : ${view(d.against)}</p></li>`).join("");
   const silent = c.silent.map((s) => `<li>${esc(s.name)} : ${esc(s.why)}</li>`).join("");
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -68,6 +70,7 @@ ${c.summary ? `${c.question ? "<h2>La réponse, à ce jour</h2>" : ""}<p class="
 ${c.question?.before ? `<h2>La réponse d’avant</h2><p class="s">${esc(c.question.before)}</p>` : ""}
 ${c.favourite ? `<h2>Le coup de cœur</h2><div class="fav">${entry(c.favourite)}</div>` : "<h2>Rien de nouveau</h2><p>Aucun contenu n’a passé le tri sur cette période.</p>"}
 ${told ? `<h2>Ce que plusieurs médias racontent</h2><ul>${told}</ul>` : ""}
+${debates ? `<h2>Des avis opposés</h2><p class="m">Repérés aux mots des titres : lis les deux avant de conclure.</p><ul>${debates}</ul>` : ""}
 ${section("Podcasts", c.podcasts)}${section("Articles", c.articles)}
 ${rising ? `<h2>Les thèmes qui montent</h2><ul>${rising}</ul>` : ""}
 ${emerging ? `<h2>Des sujets nouveaux, hors de tes mots-clés</h2><ul>${emerging}</ul>` : ""}
@@ -86,7 +89,8 @@ export function reportText(r: Report): string {
     reportTitle(r),
     ...(c.summary ? [c.summary] : []),
     `Coup de cœur : ${line(c.favourite)}`,
-    ...(c.told?.length ? [`Ce que plusieurs médias racontent\n${c.told.slice(0, 3).map((t) => `- ${t.title} (${t.publishers.length} médias)`).join("\n")}`] : []),
+    ...(c.told?.length ? [`Ce que plusieurs médias racontent\n${c.told.slice(0, 3).map((t) => `- ${t.title} (${t.publishers.length} médias${t.disputed || t.figures ? ", à vérifier" : ""})`).join("\n")}`] : []),
+    ...(c.debates?.length ? [`Avis opposés\n${c.debates.map((d) => `- ${d.subject} : « ${d.for.title} » (${d.for.detail}), mais « ${d.against.title} » (${d.against.detail})`).join("\n")}`] : []),
     ...more("À écouter", c.podcasts),
     ...more("À lire", c.articles),
     ...(c.rising.length ? [`Thèmes qui montent : ${c.rising.map((t) => t.word).join(", ")}`] : []),
