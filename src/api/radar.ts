@@ -4,6 +4,7 @@ import type { Opening } from "@hub/web-kit/opening";
 import { Hono, type Context } from "hono";
 import { InputError } from "../core/model.ts";
 import type { Pack } from "../core/packs.ts";
+import { TRADES } from "../core/trades.ts";
 import type { BridgeStatus } from "../core/reward.ts";
 import { SourceError, type Adapter, type LinkOffer } from "../core/sources.ts";
 import type { Accounts } from "@hub/web-kit/accounts";
@@ -278,15 +279,18 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   // --- the ready-made themes (core/packs.ts): a follow, its sort by relevance and its sources in one go ---
   const packFollow = async (userId: string, name: string) => (await store.listFollows(userId)).find((f) => f.category === "theme" && f.name === name);
 
+  // The host's own themes, and the recipes by trade every host offers (core/trades.ts).
+  const offered = () => [...packs(), ...TRADES];
+
   app.get("/api/packs", async (c) => {
     const userId = await signedIn(c);
-    return c.json(await Promise.all(packs().map(async (p) => ({ id: p.id, name: p.name, description: p.description, sources: p.feeds.length, followId: (await packFollow(userId, p.name))?.id ?? null }))));
+    return c.json(await Promise.all(offered().map(async (p) => ({ id: p.id, trade: TRADES.includes(p), name: p.name, description: p.description, sources: p.feeds.length, followId: (await packFollow(userId, p.name))?.id ?? null }))));
   });
 
   // Added again, it completes the follow: its missing sources, and its keywords when it has none.
   app.post("/api/packs/:id", async (c) => {
     const userId = await signedIn(c);
-    const pack = packs().find((p) => p.id === c.req.param("id"));
+    const pack = offered().find((p) => p.id === c.req.param("id"));
     const adapter = adapters.rss;
     if (!pack || !adapter) return c.json({ error: "no such pack" }, 404);
     const existing = await packFollow(userId, pack.name);

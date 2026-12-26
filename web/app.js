@@ -9,6 +9,7 @@ import { foldStories, storyLine } from './stories.js';
 import { setupAudio } from './audio.js';
 import { setupSignals } from './signals.js';
 import { setupVideos } from './videos.js';
+import { setupStart } from './start.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
@@ -560,6 +561,7 @@ function render() {
   renderScope();
   renderFeed();
   renderFollows();
+  start.render();
   renderDigest();
   renderDiscover();
   renderReports();
@@ -1387,6 +1389,22 @@ const recipes = setupRecipes({
 const audio = setupAudio({ api, toast, failed });
 
 const signals = setupSignals({ api, toast, items: () => S.items, follows: visibleFollows, algorithm, setAlgorithm: (next) => setAlgorithm(next, true) });
+
+const start = setupStart({
+  api,
+  toast,
+  failed,
+  state: () => S,
+  follows: visibleFollows,
+  openRecipe(id) {
+    document.querySelector('[role=tab][data-v=suivis]').click();
+    recipes.open(id);
+  },
+  added(follow) {
+    S.follows = [follow, ...S.follows.filter((f) => f.id !== follow.id)];
+    render();
+  },
+});
 
 const actions = setupActions({
   api,
