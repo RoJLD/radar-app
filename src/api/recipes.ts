@@ -35,7 +35,7 @@ export function recipeRoutes({ signedIn, store, sources, adapters, now = () => n
       sources: p.sources.map((s) => {
         const adapter = adapters[s.source];
         if (!adapter) throw new InputError("recipe", `this server does not read the source ${s.source}`);
-        return { source: adapter.id, ...adapter.normalise(s.ref, {}) };
+        return { source: adapter.id, ...adapter.normalise(s.ref, s.settings ?? {}) };
       }),
     }));
     const known = await store.listFollows(userId);

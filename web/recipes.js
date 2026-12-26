@@ -27,13 +27,22 @@ export const RECIPES = [
     on: 'Et surtout de : des mots équivalents, séparés par des virgules',
     hint: 'Exemple : « L’IA change-t-elle le rôle des managers ? », avec « IA, intelligence artificielle » puis « manager, encadrement ». Chaque mois, un rapport fait le point. Si l’IA des résumés est activée, elle rédige une réponse et dit ce qui a changé ; sinon tu as les articles, triés.',
   },
+  {
+    id: 'outils',
+    label: 'Les outils d’une app',
+    name: 'Le nom de l’app',
+    list: 'Son package.json ou son requirements.txt, collé en entier, ou une liste : npm:nom, pypi:nom, github:propriétaire/dépôt',
+    hint: 'Radar annonce les nouvelles versions, sans les simples correctifs, et les failles connues des versions npm que tu utilises. Il n’envoie que le nom et la version de chaque outil à npm, PyPI ou GitHub, jamais ton fichier.',
+  },
 ];
 const SHOWN = 3;
-const FIELDS = ['name', 'precision', 'about', 'on', 'pages'];
+const FIELDS = ['name', 'precision', 'about', 'on', 'pages', 'list'];
 
 /** The form's values as the API takes them. */
-export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '' }) =>
-  recipe === 'question'
+export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '', list = '' }) =>
+  recipe === 'outils'
+    ? { recipe, name: name.trim(), list }
+    : recipe === 'question'
     ? { recipe, name: name.trim(), about: about.trim(), on: on.trim() }
     : { recipe, name: name.trim(), precision: precision.trim(), pages: pages.split('\n').map((p) => p.trim()).filter(Boolean) };
 
@@ -61,7 +70,7 @@ export function deadlinesView(list, now = new Date(), all = false) {
 export function setupRecipes({ api, toast, failed, added }) {
   const box = document.createElement('details');
   box.className = 'rel recipe';
-  box.innerHTML = `<summary>Suivre une entreprise, un droit ou une question</summary>
+  box.innerHTML = `<summary>Suivre une entreprise, un droit, une question ou des outils</summary>
     <form class="src-form">
       <label class="field"><span>Ce que tu veux suivre</span><select name="recipe">${RECIPES.map((r) => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select></label>
       <p class="tag" data-hint></p>
@@ -70,6 +79,7 @@ export function setupRecipes({ api, toast, failed, added }) {
       <label class="field"><span data-for="about"></span><input name="about" maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="on"></span><input name="on" maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="pages"></span><textarea name="pages" rows="2" inputmode="url" placeholder="https://…"></textarea></label>
+      <label class="field"><span data-for="list"></span><textarea name="list" rows="5" spellcheck="false"></textarea></label>
       <div class="row end"><button class="btn primary">Suivre</button></div>
     </form>`;
   document.getElementById('packs').after(box);
@@ -85,7 +95,7 @@ export function setupRecipes({ api, toast, failed, added }) {
       s.textContent = r[s.dataset.for] || '';
       s.parentElement.hidden = !r[s.dataset.for];
     }
-    for (const n of ['about', 'on']) field(n).required = Boolean(r[n]);
+    for (const n of ['about', 'on', 'list']) field(n).required = Boolean(r[n]);
   };
   field('recipe').addEventListener('change', describe);
   describe();
