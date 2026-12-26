@@ -3,7 +3,8 @@
 import type { PushMessage, PushReport } from "@hub/web-kit/push";
 import type { Mailer } from "../core/delivery.ts";
 import { reportHtml, reportText, reportTitle } from "../core/report-html.ts";
-import type { Report } from "../core/report.ts";
+import type { Report, ReportContent } from "../core/report.ts";
+import type { TrialIdea } from "../core/trials.ts";
 import type { Summarise } from "../core/report-summary.ts";
 import type { ReportStore } from "../store/reports.ts";
 
@@ -18,19 +19,28 @@ export interface DeliverDeps {
   tell?: ((userId: string, report: Report) => Promise<void>) | null;
   /** The AI's opening lines; none: the host offers none. */
   summarise?: Summarise;
+  /** The thing to try, worded by the AI; null when it finds none. */
+  suggestTrial?: (userId: string, content: ReportContent) => Promise<TrialIdea | null>;
   log: (line: string) => void;
 }
 
 /** Builds the reports due and delivers them; how many were built. */
-export async function buildAndDeliver({ reports, mailer, mayMail, notify, tell, summarise, log }: DeliverDeps): Promise<number> {
+export async function buildAndDeliver({ reports, mailer, mayMail, notify, tell, summarise, suggestTrial, log }: DeliverDeps): Promise<number> {
   const built = await reports.buildDue();
   for (const { userId, report, settings } of built) {
-    if (settings.summary && summarise) {
+    if (settings.summary) {
+      let whole = report;
       try {
-        const text = await summarise(userId, report.content);
-        if (text) await reports.addSummary(report, text);
+        const text = await summarise?.(userId, whole.content);
+        if (text) whole = await reports.addSummary(whole, text);
       } catch (e) {
         log(`radar: a report's summary failed, the report goes without: ${(e as Error).message}`);
+      }
+      try {
+        const trial = await suggestTrial?.(userId, whole.content);
+        if (trial) await reports.addTrial(whole, trial);
+      } catch (e) {
+        log(`radar: a report's trial was not worded: ${(e as Error).message}`);
       }
     }
     if (!settings.notify) continue;

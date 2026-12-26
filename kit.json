@@ -42,6 +42,8 @@
         "/api/suggestions",
         "/api/projects",
         "/api/actions",
+        "/api/trials",
+        "/api/balance",
         "/api/mail",
         "/api/ai",
         "/api/push",

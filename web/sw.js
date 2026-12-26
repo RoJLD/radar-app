@@ -20,6 +20,7 @@ const SHELL = [
   '/stories.js',
   '/videos.js',
   '/actions.js',
+  '/trials.js',
   '/passkey.js',
   '/manifest.webmanifest',
   '/icons/icon.svg',

@@ -4,6 +4,7 @@ import { DIGEST_TIME_ZONE, wallClock, zonedMidnight, type Period } from "./diges
 import { InputError, type Item } from "./model.ts";
 import { escapeRe, found, isRepeat, plain } from "./relevance.ts";
 import type { Story } from "./stories.ts";
+import { trialFrom, type TrialIdea } from "./trials.ts";
 
 export const REPORT_FREQUENCIES = ["weekly", "monthly"] as const;
 export type ReportFrequency = (typeof REPORT_FREQUENCIES)[number];
@@ -48,6 +49,8 @@ export interface ReportContent {
   told?: ReportStory[];
   /** Set when the follow is a question (its name ends with « ? »): the answer of the period before, when there was one. */
   question?: { before: string | null };
+  /** One thing to try, from one of its articles (core/trials.ts). */
+  trial?: TrialIdea;
   /** An AI's few lines, when asked; the answer, when the follow is a question. */
   summary?: string;
 }
@@ -210,12 +213,17 @@ export function buildReport({
     .filter((s) => !s.items.some((i) => refused.has(i.id)))
     .slice(0, MAX_TOLD)
     .map((s) => ({ title: s.items[0]!.title, url: s.items[0]!.url, publishers: s.publishers, disputed: s.disputed }));
-  return {
-    name,
-    found: ranked.length,
+  const entries = {
     favourite: favourite && toEntry(favourite),
     podcasts: pick(rest.filter((i) => i.audioUrl)),
     articles: pick(rest.filter((i) => !i.audioUrl)),
+  };
+  const trial = trialFrom(entries);
+  return {
+    name,
+    found: ranked.length,
+    ...entries,
+    ...(trial && { trial }),
     rising,
     silent,
     ...(kept.length && { told: kept }),

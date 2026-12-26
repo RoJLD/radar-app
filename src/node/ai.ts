@@ -3,6 +3,8 @@
 import { apiRunner, createAi, storeCap, type AiRunner } from "@hub/web-kit/ai";
 import { cliRunner } from "@hub/web-kit/ai/node";
 import type { SqlDb } from "@hub/web-kit/store";
+import type { ReportContent } from "../core/report.ts";
+import { cleanIdea, trialAsk, type TrialIdea } from "../core/trials.ts";
 import { cleanSummary, summaryPrompt, type Summarise } from "../core/report-summary.ts";
 
 const TIMEOUT_MS = 90_000;
@@ -20,4 +22,14 @@ export function aiRunnerFrom(env: Record<string, string | undefined>): { runner:
 export function summariser(db: SqlDb, runner: AiRunner): Summarise {
   const ai = createAi({ runner, cap: storeCap(db, 20) });
   return async (userId, content) => (content.favourite ? cleanSummary((await ai.sample(summaryPrompt(content), { signal: AbortSignal.timeout(TIMEOUT_MS) }, userId)).text) : null);
+}
+
+/** Words the thing to try that a report proposes. */
+export function trialWriter(db: SqlDb, runner: AiRunner): (userId: string, content: ReportContent) => Promise<TrialIdea | null> {
+  const ai = createAi({ runner, cap: storeCap(db, 20) });
+  return async (userId, content) => {
+    const ask = trialAsk(content);
+    const idea = ask && cleanIdea((await ai.sample(ask.prompt, { signal: AbortSignal.timeout(TIMEOUT_MS) }, userId)).text);
+    return idea ? { ...ask.from, idea } : null;
+  };
 }
