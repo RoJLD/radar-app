@@ -99,8 +99,16 @@ function read(items: readonly Item[]): { terms: Map<string, Seen>; facts: number
   return { terms, facts: facts.size };
 }
 
+export interface Reading {
+  /** The user's own, to tell their subjects apart. */
+  keywords?: readonly string[];
+  settings?: SignalSettings;
+  /** Whether the user hid a subject, by its key. */
+  hidden?: (key: string) => boolean;
+}
+
 /** The subjects of `recent` that `before` held much less, the strongest first. */
-export function risingOf(recent: readonly Item[], before: readonly Item[], { keywords = [], settings = DEFAULT_SIGNALS }: { keywords?: readonly string[]; settings?: SignalSettings } = {}): Signal[] {
+export function risingOf(recent: readonly Item[], before: readonly Item[], { keywords = [], settings = DEFAULT_SIGNALS, hidden = () => false }: Reading = {}): Signal[] {
   const [now, then] = [read(recent), read(before)];
   if (!then.facts) return [];
   const words = keywords.map(plain);
@@ -124,7 +132,7 @@ export function risingOf(recent: readonly Item[], before: readonly Item[], { key
     // « semaine de quatre jours » says more than « quatre »
     else if (s.key.includes(" ") && !kept[twin]!.key.includes(" ") && s.count >= 0.7 * kept[twin]!.count) kept[twin] = s;
   }
-  return kept.slice(0, settings.shown);
+  return kept.filter((s) => !hidden(s.key)).slice(0, settings.shown);
 }
 
 /** The feeds' items dated in the `days` before `end` (an instant). */
@@ -135,17 +143,17 @@ export const within = (items: readonly Item[], end: number, days: number): Item[
   });
 
 /** The subjects on the rise among what the user follows; `enough` is false while no follow has a past to compare with. */
-export function signalsOf(items: readonly Item[], follows: readonly Follow[], now: Date, settings: SignalSettings = DEFAULT_SIGNALS): { enough: boolean; rising: Signal[] } {
+export function signalsOf(items: readonly Item[], follows: readonly Follow[], now: Date, settings: SignalSettings = DEFAULT_SIGNALS, hidden?: Reading["hidden"]): { enough: boolean; rising: Signal[] } {
   const start = now.getTime() - settings.recentDays * DAY_MS;
   const before = within(items, start, settings.beforeDays);
   const known = new Set(follows.filter((f) => before.filter((i) => i.followId === f.id).length >= settings.history).map((f) => f.id));
   const of = (list: Item[]) => list.filter((i) => known.has(i.followId));
   const keywords = follows.flatMap((f) => [f.name, ...(f.relevance ? [...f.relevance.topics, ...f.relevance.context] : [])]);
-  return { enough: known.size > 0, rising: risingOf(of(within(items, now.getTime(), settings.recentDays)), of(before), { keywords, settings }) };
+  return { enough: known.size > 0, rising: risingOf(of(within(items, now.getTime(), settings.recentDays)), of(before), { keywords, settings, hidden }) };
 }
 
 /** The same in a report's period, without what its follow's keywords name (the report counts those itself). */
-export function emergingOf(read: readonly Item[], all: readonly Item[], start: string, keywords: readonly string[], settings: SignalSettings = DEFAULT_SIGNALS): Signal[] {
+export function emergingOf(read: readonly Item[], all: readonly Item[], start: string, { keywords = [], settings = DEFAULT_SIGNALS, hidden }: Reading = {}): Signal[] {
   const before = within(all, Date.parse(start), settings.beforeDays);
-  return before.length < settings.history ? [] : risingOf(read.filter((i) => i.source === "rss"), before, { keywords, settings }).filter((s) => !s.yours);
+  return before.length < settings.history ? [] : risingOf(read.filter((i) => i.source === "rss"), before, { keywords, settings, hidden }).filter((s) => !s.yours);
 }

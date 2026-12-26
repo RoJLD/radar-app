@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { debatesOf, figuresLine } from "../core/debates.ts";
 import { isContested, storiesOf } from "../core/stories.ts";
 import { signalsOf, within, type SignalSettings } from "../core/signals.ts";
+import { isHidden } from "../core/ranking.ts";
 import type { Item } from "../core/model.ts";
 import type { Store } from "../store/store.ts";
 
@@ -20,7 +21,8 @@ export function signalRoutes({ signedIn, store, settings, now = () => new Date()
     const userId = await signedIn(c);
     const s = settings();
     const [items, follows, at] = [await store.listItems(userId), await store.listFollows(userId), now()];
-    const { enough, rising } = signalsOf(items, follows, at, s);
+    const { algorithm } = await store.getSettings(userId);
+    const { enough, rising } = signalsOf(items, follows, at, s, (key) => isHidden(algorithm, key));
     const ids = (list: Item[]) => list.map((i) => i.id);
     const contested = storiesOf(within(items, at.getTime(), s.recentDays)).filter(isContested).slice(0, s.shown);
     const debates = debatesOf(within(items, at.getTime(), s.viewDays), follows.flatMap((f) => f.relevance?.topics ?? []), rising).slice(0, s.shown);

@@ -66,7 +66,7 @@ Articles whose titles tell the same fact within five days are one card in the fe
 
 ### What rises
 
-« Ce qui monte », in the Digest tab, lists the words and the pairs of words that the titles of the last 14 days hold much more than those of the 8 weeks before, with the articles. A fact told by ten publishers counts once, and at least three publishers must hold the subject. The reports list those none of their follow's keywords names. It compares words, so read the articles before you conclude. A follow needs a past first: at least 15 titles in those 8 weeks.
+« Ce qui monte », in the Digest tab, lists the words and the pairs of words that the titles of the last 14 days hold much more than those of the 8 weeks before, with the articles. « Masquer » hides one, and « Remettre » brings it back. A fact told by ten publishers counts once, and at least three publishers must hold the subject. The reports list those none of their follow's keywords names. It compares words, so read the articles before you conclude. A follow needs a past first: at least 15 titles in those 8 weeks.
 
 The thresholds are in `src/core/signals.ts`. To change some, write them in `data/signals.json`, which Git ignores and Radar reads each time:
 
@@ -107,7 +107,7 @@ Paste one in the Gardés tab, or share it to Radar from a phone where the app is
 
 ### Your own algorithm
 
-« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »; Radar does not record clicks or reading time. Each item says why it is where it is.
+« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »: about a follow, a publisher, a keyword, and a word of the titles once two answers agree on it. An old answer counts for less, half after six months (`LEARN` in `web/algo.js`). Radar does not record clicks or reading time. The panel « Régler » lists all it learned; correct one, « Oublier » one, or erase everything. With the algorithm on, the reports order their articles by these tastes too. Each item says why it is where it is.
 
 ### Things to follow
 

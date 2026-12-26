@@ -12,7 +12,9 @@ import { ReportStore } from "../src/store/reports.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript
-import { risingView } from "../web/signals.js";
+import { DEFAULT_ALGORITHM, tastesOf, withTaste } from "../web/algo.js";
+// @ts-expect-error the page's modules are plain JavaScript
+import { hiddenView, risingView } from "../web/signals.js";
 
 const NOW = new Date("2026-12-20T12:00:00.000Z");
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
@@ -113,5 +115,20 @@ describe("the subjects on the rise, given", () => {
     expect(reportText(r)).toMatch(/Sujets nouveaux : taille douce/i);
     await store.updateFollow(ALICE, f.id, { relevance: { topics: ["taille"], context: [], excluded: [], minimum: 4 } });
     expect((await reports.buildNow(ALICE, f.id))!.content.emerging).toBeUndefined();
+  });
+
+  it("but the hidden ones, which the page lists to put back", async () => {
+    const { db, store, f } = await world();
+    const rising = async () => ((await (await signalRoutes({ signedIn: async () => ALICE, store, settings: () => DEFAULT_SIGNALS, now: () => NOW }).request("/api/signals")).json()) as { rising: unknown[] }).rising;
+    const algorithm = withTaste(DEFAULT_ALGORITHM, "stem:taille douce", -5);
+    await store.updateSettings(ALICE, { algorithm });
+    expect(await rising()).toEqual([]);
+    expect((await new ReportStore(db, () => NOW).buildNow(ALICE, f.id))!.content.emerging).toBeUndefined();
+    const html = hiddenView(tastesOf(await store.listItems(ALICE), await store.listFollows(ALICE), algorithm.tastes));
+    expect(html).toContain("1 mot masqué<");
+    expect(html).toMatch(/taille douce<\/span><button class="btn" data-unhide="stem:taille douce"/i);
+    await store.updateSettings(ALICE, { algorithm: withTaste(algorithm, "stem:taille douce", null) });
+    expect(await rising()).toHaveLength(1);
+    expect(hiddenView([])).toBe("");
   });
 });

@@ -4,6 +4,9 @@ import { MAIL_TRIES, mailDueAt } from "../core/delivery.ts";
 import type { Relevance } from "../core/relevance.ts";
 import { REPORT_DELAY_MS, SILENT_DAYS, buildReport, dateOf, isQuestion, itemsOf, reportPeriod, type Report, type ReportContent, type ReportFrequency, type ReportSettings } from "../core/report.ts";
 import { DEFAULT_SIGNALS, emergingOf, type SignalSettings } from "../core/signals.ts";
+import type { Algorithm } from "../core/algorithm.ts";
+import type { Category } from "../core/model.ts";
+import { isHidden, tasteScorer } from "../core/ranking.ts";
 import { debatesOf } from "../core/debates.ts";
 import { storiesOf } from "../core/stories.ts";
 import type { Reason } from "../core/suggest.ts";
@@ -14,6 +17,7 @@ interface FollowRow {
   id: string;
   user_id: string;
   name: string;
+  category: Category;
   relevance: string | null;
   report: string;
   created_at: string;
@@ -46,7 +50,7 @@ const toReport = (r: ReportRow): Report => ({
   mail: r.email === 1 ? { sentAt: r.mailed_at, error: r.mail_error } : null,
 });
 
-const FOLLOW = "SELECT id, user_id, name, relevance, report, created_at FROM follows";
+const FOLLOW = "SELECT id, user_id, name, category, relevance, report, created_at FROM follows";
 
 export class ReportStore {
   constructor(
@@ -120,7 +124,12 @@ export class ReportStore {
     const items = rows.map((r) => ({ ...toItem(r), summary: r.summary }));
     const read = itemsOf(items, period, previous?.created_at ?? null);
     const relevance = f.relevance ? (JSON.parse(f.relevance) as Relevance) : null;
-    const emerging = emergingOf(read, items, period.start, [f.name, ...(relevance ? [...relevance.topics, ...relevance.context] : [])], this.signals());
+    const saved = await this.db.first<{ algorithm: string | null }>("SELECT algorithm FROM settings WHERE user_id = ?", [f.user_id]);
+    const algorithm = saved?.algorithm ? (JSON.parse(saved.algorithm) as Algorithm) : null;
+    // the tastes come from all the user rated, not from this follow alone
+    const rated = algorithm?.on ? (await this.db.all<ItemRow>("SELECT * FROM items WHERE user_id = ? AND feedback IS NOT NULL", [f.user_id])).map(toItem) : [];
+    const follows = algorithm?.on ? (await this.db.all<Pick<FollowRow, "id" | "name" | "category" | "relevance">>("SELECT id, name, category, relevance FROM follows WHERE user_id = ?", [f.user_id])).map((x) => ({ ...x, relevance: x.relevance ? (JSON.parse(x.relevance) as Relevance) : null })) : [];
+    const emerging = emergingOf(read, items, period.start, { keywords: [f.name, ...(relevance ? [...relevance.topics, ...relevance.context] : [])], settings: this.signals(), hidden: (key) => isHidden(algorithm, key) });
     const content = buildReport({
       name: f.name,
       items: read,
@@ -128,6 +137,7 @@ export class ReportStore {
       before: items.filter((i) => inPeriod(dateOf(i), before)),
       topics: relevance?.topics ?? [],
       emerging,
+      taste: tasteScorer(rated, follows, algorithm, now.getTime()),
       debates: debatesOf(read, relevance?.topics ?? [], emerging),
       silent: await this.silent(f.id, now),
     });

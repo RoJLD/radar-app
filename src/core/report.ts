@@ -184,6 +184,7 @@ export function buildReport({
   stories = [],
   emerging = [],
   debates = [],
+  taste = () => 0,
 }: {
   name: string;
   items: readonly (Item & { summary: string })[];
@@ -195,10 +196,13 @@ export function buildReport({
   stories?: readonly Story[];
   emerging?: readonly Signal[];
   debates?: readonly Debate[];
+  /** What the user's tastes add to an item's rank (core/ranking.ts). */
+  taste?: (item: Item) => number;
 }): ReportContent {
   // « pas pour moi » leaves the report
+  const rank = new Map(items.map((i) => [i.id, rankOf(i) + taste(i)]));
   const ranked = items.filter((i) => i.feedback !== "not").sort(
-    (a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || rankOf(b) - rankOf(a) || dateOf(b).localeCompare(dateOf(a)),
+    (a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || rank.get(b.id)! - rank.get(a.id)! || dateOf(b).localeCompare(dateOf(a)),
   );
   const favourite = ranked[0] ?? null;
   const storyOf = new Map(stories.flatMap((s, n) => s.items.map((i) => [i.id, n] as const)));
