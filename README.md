@@ -61,6 +61,12 @@ A question is followed with the words that name its two sides. Its monthly repor
 
 Articles whose titles tell the same fact within five days are one card in the feed, with the other publishers under it, and the reports list the facts told the most. The grouping compares the titles' rare words. It says how many publishers tell a fact, not that it is true: they often repeat one another.
 
+### Prepare an action, for a project
+
+« Préparer » under an article opens a draft: a task, an event or a message, filled in from the title, the extract and the first date limit they hold. Change it, then keep it: it waits in « À faire », in the Gardés tab. Radar sends nothing. You carry it yourself: an event as a file your calendar opens, a message in your own mail app, without a recipient, and any of them as a text to paste.
+
+In « Mes projets », name a project and the words that concern it. An article whose title holds one of them says « Touche : » and the project's name, and the draft is linked to it. Radar compares words only: it does not read your projects.
+
 ### Links to read later
 
 Paste one in the Gardés tab, or share it to Radar from a phone where the app is installed (Android; an iPhone does not offer this to web apps). Radar reads the page once for its title, removes the usual trackers from the address, and puts the link in the feed and among what you keep.
