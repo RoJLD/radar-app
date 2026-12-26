@@ -3,6 +3,7 @@
 import { DIGEST_TIME_ZONE, wallClock, zonedMidnight, type Period } from "./digest.ts";
 import { InputError, type Item } from "./model.ts";
 import { escapeRe, found, isRepeat, plain } from "./relevance.ts";
+import type { Story } from "./stories.ts";
 
 export const REPORT_FREQUENCIES = ["weekly", "monthly"] as const;
 export type ReportFrequency = (typeof REPORT_FREQUENCIES)[number];
@@ -43,9 +44,23 @@ export interface ReportContent {
   silent: { name: string; why: string }[];
   /** A source to discover for this follow, when one waits. */
   discovery?: { title: string; url: string | null; why: string };
-  /** An AI's few lines, when asked. */
+  /** The facts several publishers tell (core/stories.ts), the most told first. */
+  told?: ReportStory[];
+  /** Set when the follow is a question (its name ends with « ? »): the answer of the period before, when there was one. */
+  question?: { before: string | null };
+  /** An AI's few lines, when asked; the answer, when the follow is a question. */
   summary?: string;
 }
+
+export interface ReportStory {
+  title: string;
+  url: string | null;
+  publishers: string[];
+  disputed: boolean;
+}
+
+/** A follow whose name is a question: its reports answer it, each from the one before. */
+export const isQuestion = (name: string): boolean => /\?\s*$/.test(name);
 
 export interface Report extends Period {
   id: string;
@@ -63,6 +78,7 @@ export interface Report extends Period {
 const MAX_ENTRIES = 6;
 const PER_PUBLISHER = 2;
 const MAX_RISING = 5;
+const MAX_TOLD = 5;
 const SUMMARY_LENGTH = 220;
 /** A source without anything new for this long is silent. */
 export const SILENT_DAYS = 60;
@@ -148,6 +164,7 @@ export function buildReport({
   before,
   topics,
   silent,
+  stories = [],
 }: {
   name: string;
   items: readonly (Item & { summary: string })[];
@@ -155,19 +172,26 @@ export function buildReport({
   before: readonly Item[];
   topics: readonly string[];
   silent: ReportContent["silent"];
+  /** What several publishers tell among the items. */
+  stories?: readonly Story[];
 }): ReportContent {
   // « pas pour moi » leaves the report
   const ranked = items.filter((i) => i.feedback !== "not").sort(
     (a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || rankOf(b) - rankOf(a) || dateOf(b).localeCompare(dateOf(a)),
   );
   const favourite = ranked[0] ?? null;
+  const storyOf = new Map(stories.flatMap((s, n) => s.items.map((i) => [i.id, n] as const)));
+  const told = new Set(favourite && storyOf.has(favourite.id) ? [storyOf.get(favourite.id)!] : []);
   const perPublisher = new Map<string, number>();
   const pick = (list: typeof ranked) => {
     const out: ReportEntry[] = [];
     for (const i of list) {
       const who = publisherOf(i);
       const n = perPublisher.get(who) ?? 0;
-      if (out.length >= MAX_ENTRIES || (who && n >= PER_PUBLISHER)) continue;
+      const story = storyOf.get(i.id);
+      // one article is enough for a fact
+      if (out.length >= MAX_ENTRIES || (who && n >= PER_PUBLISHER) || (story !== undefined && told.has(story))) continue;
+      if (story !== undefined) told.add(story);
       perPublisher.set(who, n + 1);
       out.push(toEntry(i));
     }
@@ -181,6 +205,11 @@ export function buildReport({
     .sort((a, b) => b.count - b.before - (a.count - a.before) || b.count - a.count)
     .slice(0, MAX_RISING)
     .map((t) => ({ word: wordIn(t.topic, items.map((i) => i.title)), count: t.count, before: t.before }));
+  const refused = new Set(items.filter((i) => i.feedback === "not").map((i) => i.id));
+  const kept = stories
+    .filter((s) => !s.items.some((i) => refused.has(i.id)))
+    .slice(0, MAX_TOLD)
+    .map((s) => ({ title: s.items[0]!.title, url: s.items[0]!.url, publishers: s.publishers, disputed: s.disputed }));
   return {
     name,
     found: ranked.length,
@@ -189,5 +218,6 @@ export function buildReport({
     articles: pick(rest.filter((i) => !i.audioUrl)),
     rising,
     silent,
+    ...(kept.length && { told: kept }),
   };
 }

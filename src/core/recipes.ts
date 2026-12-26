@@ -1,15 +1,17 @@
 // The guided recipes (POST /api/recipes): from a name, what to follow and how to sort it. « entreprise » follows a
 // company's news (job offers are left to the app that applies to them); « droits » follows a subject's laws, grants,
-// calls for projects and trainings. The news come from Google News' feed for the search; the pages given are watched
+// calls for projects and trainings; « question » follows what is published on one, for its reports to answer. The news come from Google News' feed for the search; the pages given are watched
 // for their changes (sources/page.ts), in a follow of their own, since every change there counts whatever its words.
 import { InputError } from "./model.ts";
 import { found, plain, type Relevance } from "./relevance.ts";
 import type { ReportSettings } from "./report.ts";
 
-export const RECIPES = ["entreprise", "droits"] as const;
+export const RECIPES = ["entreprise", "droits", "question"] as const;
 export type RecipeId = (typeof RECIPES)[number];
 export const MAX_PAGES = 5;
 const MAX_NAME = 80;
+const MAX_QUESTION = 200;
+const MAX_WORDS = 8;
 
 export interface PlannedFollow {
   name: string;
@@ -18,7 +20,8 @@ export interface PlannedFollow {
   sources: { source: "rss" | "page"; ref: string }[];
 }
 
-const TOPICS: Record<RecipeId, string[]> = {
+type Named = Exclude<RecipeId, "question">;
+const TOPICS: Record<Named, string[]> = {
   entreprise: [
     "recrut", "embauch", "emploi", "nomm", "nomination", "dirige", "directeur", "directrice", "direction", "pdg", "stratégi", "résultat", "croissance", "chiffre d'affaires",
     "acquisition", "acquiert", "rachat", "rachèt", "fusion", "cession", "investi", "levée de fonds", "partenariat", "ouvr", "ferm", "implant", "suppression", "licenci", "restructur",
@@ -29,11 +32,11 @@ const TOPICS: Record<RecipeId, string[]> = {
     "appel à projet", "appels à projet", "appel à candidature", "candidature", "concours", "date limite", "échéance", "inscription", "formation", "certification", "financement", "financé", "cpf",
   ],
 };
-const QUERY: Record<RecipeId, string> = {
+const QUERY: Record<Named, string> = {
   entreprise: "",
   droits: ' (aide OR loi OR décret OR formation OR "appel à projets" OR "date limite")',
 };
-const EXCLUDED: Record<RecipeId, string[]> = { entreprise: ["bon plan", "promo", "code promo", "soldes", "black friday"], droits: ["promo"] };
+const EXCLUDED: Record<Named, string[]> = { entreprise: ["bon plan", "promo", "code promo", "soldes", "black friday"], droits: ["promo"] };
 
 /** Google News' feed of a search, in French, the last month's. */
 export function newsSearch(query: string): string {
@@ -42,17 +45,42 @@ export function newsSearch(query: string): string {
   return u.toString();
 }
 
-const text = (v: unknown, field: string, optional = false): string => {
+const text = (v: unknown, field: string, optional = false, max = MAX_NAME): string => {
   if (optional && (v === undefined || v === null || v === "")) return "";
   const s = typeof v === "string" ? v.replace(/["\s]+/g, " ").trim() : "";
-  if (!s || s.length > MAX_NAME) throw new InputError(field, `${field} must be a text of 1 to ${MAX_NAME} characters`);
+  if (!s || s.length > max) throw new InputError(field, `${field} must be a text of 1 to ${max} characters`);
   return s;
 };
+
+const words = (v: unknown, field: string): string[] => {
+  const list = [...new Set(text(v, field, false, MAX_QUESTION).split(",").map((w) => w.trim()).filter(Boolean))];
+  if (!list.length || list.length > MAX_WORDS) throw new InputError(field, `${field} must hold 1 to ${MAX_WORDS} words or phrases, separated by commas`);
+  return list;
+};
+
+/**
+ * A question followed over time, {name: the question, about, on}: an article is kept when its title speaks of both
+ * (« IA, intelligence artificielle » and « manager, encadrement »). Its monthly report answers it, from the one before.
+ */
+function planQuestion(b: Record<string, unknown>): PlannedFollow[] {
+  const name = text(b.name, "name", false, MAX_QUESTION).replace(/\s*\?*$/, " ?");
+  const [about, on] = [words(b.about, "about"), words(b.on, "on")];
+  const any = (list: string[]) => `(${list.map((w) => `"${w}"`).join(" OR ")})`;
+  return [
+    {
+      name,
+      relevance: { topics: about, context: on, excluded: [], minimum: 5 },
+      report: { every: "monthly", email: false, notify: false, summary: true },
+      sources: [{ source: "rss", ref: newsSearch(`${any(about)} ${any(on)}`) }],
+    },
+  ];
+}
 
 /** What a recipe follows, from {recipe, name, precision, pages}; the pages' addresses are checked by their adapter. */
 export function planRecipe(b: Record<string, unknown>): PlannedFollow[] {
   const recipe = b.recipe as RecipeId;
   if (!RECIPES.includes(recipe)) throw new InputError("recipe", `recipe must be one of ${RECIPES.join(", ")}`);
+  if (recipe === "question") return planQuestion(b);
   const name = text(b.name, "name");
   // A word that tells it from its namesakes (« Orange » and « télécom »), asked of the search.
   const precision = text(b.precision, "precision", true);

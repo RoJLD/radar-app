@@ -3,13 +3,14 @@ import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupLinks, sharedLink } from './links.js';
+import { foldStories, storyLine } from './stories.js';
 import { setupRecipes } from './recipes.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [] };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [] };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
 // a notification opens /?v=rapports
@@ -74,11 +75,11 @@ const rateLine = (n, ranked) => {
   return `<div class="rate">${b('useful', 'Utile', n.feedback === 'useful')}${b('not', 'Pas pour moi', n.feedback === 'not')}${b('saved', n.savedAt ? 'Gardé' : 'Garder', Boolean(n.savedAt))}${why}</div>`;
 };
 
-const itemCard = (n, ranked = null) => {
+const itemCard = (n, ranked = null, story = null) => {
   const f = fol(n.followId);
   const title = n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
   const listen = n.audioUrl ? `<a class="btn" href="${esc(n.audioUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Écouter ${esc(n.title)}">Écouter</a>` : '';
-  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(itemLine(n, f))}</small></div><div class="acts">${listen}${openLink(f)}<button class="btn" data-seen="${esc(n.id)}">${n.seen ? 'Revoir' : 'Vu'}</button></div>${rateLine(n, ranked)}</div>`;
+  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(itemLine(n, f))}</small>${storyLine(story)}</div><div class="acts">${listen}${openLink(f)}<button class="btn" data-seen="${esc(n.id)}"${story ? ' data-story' : ''}>${n.seen ? 'Revoir' : 'Vu'}</button></div>${rateLine(n, ranked)}</div>`;
 };
 
 /** « Ouvrir »: where the user reads or watches a follow, opened on their click (Radar never reads it). */
@@ -293,16 +294,22 @@ function renderRanked() {
     const shown = new Set(v.groups.flatMap((g) => g.items.map((i) => i.id)));
     // ranked whole (the tastes come from the seen ones too), then the filter's
     const ranked = rank(filter === 'all' ? S.items : S.items.filter((i) => i.seen || shown.has(i.id)), follows, algorithm());
-    const more = ranked.length - feedLimit;
+    const folded = foldStories(ranked, S.stories, S.items, (r) => r.item);
+    const more = folded.length - feedLimit;
     $('feed').innerHTML =
       gift +
-      ranked.slice(0, feedLimit).map((r) => itemCard(r.item, r)).join('') +
+      folded.slice(0, feedLimit).map(({ entry: r, story }) => itemCard(r.item, r, story)).join('') +
       `<div class="empty">${more > 0 ? `C’est tout pour cette fois.<br><button class="btn" id="feed-more" style="margin-top:10px">Voir la suite (${more})</button>` : ranked.length ? 'C’est la fin du fil.' : 'Tout est vu. Bravo.'}</div>` +
       (v.seen.length ? `<h3 class="group">Déjà vu</h3>${v.seen.slice(0, FEED_END).map((n) => itemCard(n)).join('')}` : '');
     return;
   }
   let h = gift + (v.allSeen ? '<div class="empty">Tout est vu. Bravo.</div>' : '');
-  for (const g of v.groups) h += `<h3 class="group">${g.label}</h3>` + g.items.map((n) => itemCard(n)).join('');
+  // across the groups: a story is in the most urgent one only
+  const cards = new Map(foldStories(v.groups.flatMap((g) => g.items), S.stories, S.items).map((c) => [c.entry.id, c.story]));
+  for (const g of v.groups) {
+    const items = g.items.filter((n) => cards.has(n.id));
+    if (items.length) h += `<h3 class="group">${g.label}</h3>` + items.map((n) => itemCard(n, null, cards.get(n.id))).join('');
+  }
   if (v.seen.length) h += '<h3 class="group">Déjà vu</h3>' + v.seen.map((n) => itemCard(n)).join('');
   $('feed').innerHTML = h;
 }
@@ -627,6 +634,11 @@ async function load() {
     S.suggestions = null; // offline, or an older server
   }
   await loadSharing();
+  try {
+    S.stories = await api.stories();
+  } catch {
+    S.stories = []; // offline, or an older server: each article on its own
+  }
   renderPush();
   render();
   recipes.refresh();
@@ -654,6 +666,22 @@ async function setSeen(item, seen) {
   } catch (e) {
     failed(e);
   }
+}
+
+/** « Vu » on a story: every article that tells it. */
+async function setStorySeen(item) {
+  const story = S.stories.find((s) => s.ids.includes(item.id));
+  const items = S.items.filter((i) => story.ids.includes(i.id) && !i.seen);
+  const mark = async (seen) => {
+    try {
+      for (const i of items) Object.assign(i, await api.setSeen(i.id, seen));
+    } catch (e) {
+      failed(e);
+    }
+    render();
+  };
+  await mark(true);
+  toast(items.length > 1 ? `Vu, avec les ${items.length - 1} autres sur le même fait` : 'Marqué comme vu', () => mark(false));
 }
 
 /** « Commencer »: an « À voir » entry becomes a follow; its items join the feed. */
@@ -1027,7 +1055,8 @@ document.addEventListener('click', async (e) => {
   }
   if (b.dataset.seen) {
     const n = S.items.find((x) => x.id === b.dataset.seen);
-    if (n) await setSeen(n, !n.seen);
+    if (n && 'story' in b.dataset) await setStorySeen(n);
+    else if (n) await setSeen(n, !n.seen);
     return;
   }
   if (b.dataset.plus) {

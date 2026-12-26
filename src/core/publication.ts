@@ -59,6 +59,7 @@ export function publicationOfItem(item: Item & { summary: string }, follow: Foll
 export function sharedReport(r: Report): Report {
   const content = { ...r.content, silent: [] };
   delete content.discovery;
+  if (content.question) content.question = { before: null };
   return { ...r, content };
 }
 

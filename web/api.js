@@ -120,6 +120,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addLink: (body) => call('POST', '/api/links', body),
     /** A guided recipe, {recipe, name, precision, pages} -> {follows, added}; the limits read on the watched pages. */
     addRecipe: (body) => call('POST', '/api/recipes', body),
+    /** What several publishers tell: [{ids, publishers, disputed}], the ids of S.items. */
+    stories: () => call('GET', '/api/stories'),
     deadlines: () => call('GET', '/api/deadlines'),
     removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
