@@ -2,6 +2,7 @@
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { setupLinks, sharedLink } from './links.js';
 import { setupRecipes } from './recipes.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
@@ -13,7 +14,7 @@ const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted aft
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
 // a notification opens /?v=rapports
 const asked = new URLSearchParams(window.location.search).get('v');
-let view = VIEWS.includes(asked) ? asked : 'fil';
+let view = VIEWS.includes(asked) ? asked : sharedLink(window.location.search) ? 'gardes' : 'fil';
 let draft = null; // the algorithm being set: the feed follows it, « Enregistrer » keeps it
 let algoOpen = false;
 let feedLimit = FEED_END;
@@ -1307,6 +1308,16 @@ const recipes = setupRecipes({
   added(follows) {
     const ids = new Set(follows.map((f) => f.id));
     S.follows = [...follows, ...S.follows.filter((f) => !ids.has(f.id))];
+    render();
+  },
+});
+
+setupLinks({
+  api,
+  toast,
+  failed,
+  async added() {
+    Object.assign(S, await api.load());
     render();
   },
 });
