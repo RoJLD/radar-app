@@ -52,6 +52,7 @@ export function setupServices({ api, toast, failed }) {
     const rows = serviceRows(services, startup);
     $('services').hidden = !rows.length;
     const box = rows.map(row);
+    if (services?.unsure) box.unshift(Object.assign(document.createElement('p'), { className: 'tag', textContent: 'Tes choix n’ont pas pu être relus. Par prudence, les rapports et l’IA sont éteints : rallume ce que tu veux garder.' }));
     if (services?.sources === false) {
       const now = Object.assign(document.createElement('button'), { className: 'btn', type: 'button', textContent: 'Relever maintenant' });
       now.addEventListener('click', async () => {
@@ -63,7 +64,7 @@ export function setupServices({ api, toast, failed }) {
         }
       });
       now.style.marginTop = '12px';
-      box.splice(rows.findIndex((r) => r.id === 'sources') + 1, 0, now);
+      box.splice(box.findIndex((x) => x.querySelector('#svc-sources')) + 1, 0, now);
     }
     $('services-box').replaceChildren(...box);
   }

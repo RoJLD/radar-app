@@ -56,7 +56,7 @@ An update copies the data, takes the published version, installs it, starts it a
 
 ### What runs, and when
 
-Digest tab, « Au démarrage et en arrière-plan »: whether Radar starts with Windows, whether it reads your sources and prepares your reports by itself, and whether the AI writes their summaries. A change applies at once. The start with Windows is a scheduled task of your user, `\Radar\Demarrer`, that the switch makes, enables or disables; it can be changed on that computer only. `.\tools\startup.ps1` says its state, `-On` and `-Off` change it.
+Digest tab, « Au démarrage et en arrière-plan »: whether Radar starts with Windows, whether it reads your sources and prepares your reports by itself, and whether the AI writes their summaries. A change applies at once. If the file of these choices (`data/services.json`) is damaged, the reports and the AI stay off until you turn them on again. The start with Windows is a scheduled task of your user, `\Radar\Demarrer`, that the switch makes, enables or disables; it can be changed on that computer only. `.\tools\startup.ps1` says its state, `-On` and `-Off` change it.
 
 ### Reports by e-mail
 

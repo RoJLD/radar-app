@@ -24,8 +24,25 @@ describe("what Radar does by itself", () => {
     expect([s.on("sources"), s.on("reports"), s.on("ai")]).toEqual([false, true, false]);
     expect(servicesIn(dir, ["sources", "reports", "ai"], () => {}).read()).toEqual({ sources: false, reports: true, ai: true });
     expect(JSON.parse(readFileSync(join(dir, "services.json"), "utf8"))).toEqual({ sources: false });
-    writeFileSync(join(dir, "services.json"), "{half");
-    expect(s.read()).toEqual({ sources: true, reports: true });
+  });
+
+  it.each(["{half", "", "null", "[]", '{"ai":"false"}'])("sends nothing and pays nothing when its file says %j, and a change moves no other switch", (damaged) => {
+    const dir = folder();
+    const s = servicesIn(dir, ["sources", "reports", "ai"], () => {});
+    s.set("ai", false);
+    writeFileSync(join(dir, "services.json"), damaged);
+    expect(s.read()).toEqual({ sources: true, reports: false, ai: false, unsure: true });
+    expect([s.on("reports"), s.on("ai")]).toEqual([false, false]);
+    s.set("reports", true);
+    expect(s.read()).toEqual({ sources: true, reports: true, ai: false });
+    expect(readFileSync(join(dir, "services.json.damaged"), "utf8")).toBe(damaged);
+  });
+
+  it("keeps the choice of a service this start does not offer", () => {
+    const dir = folder();
+    servicesIn(dir, ["sources", "reports", "ai"], () => {}).set("ai", false);
+    servicesIn(dir, ["sources", "reports"], () => {}).set("sources", false);
+    expect(servicesIn(dir, ["sources", "reports", "ai"], () => {}).read()).toEqual({ sources: false, reports: true, ai: false });
   });
 });
 
