@@ -15,6 +15,7 @@ import {
 } from "../core/model.ts";
 import type { Relevance } from "../core/relevance.ts";
 import type { Algorithm } from "../core/algorithm.ts";
+import type { RecallItem } from "../core/recall.ts";
 import type { ReportSettings } from "../core/report.ts";
 import { NO_BRIDGE, unlocks, unlockUntil, type BridgeStatus, type FocusSession, type RewardState } from "../core/reward.ts";
 import type { SqlDb } from "@hub/web-kit/store";
@@ -316,6 +317,12 @@ export class Store {
       "SELECT i.*, f.name AS follow FROM items i JOIN follows f ON f.id = i.follow_id WHERE i.user_id = ? AND i.saved_at IS NOT NULL ORDER BY i.saved_at DESC, i.rowid DESC",
       [userId],
     );
+    return rows.map((r) => ({ ...toItem(r), follow: r.follow, summary: r.summary }));
+  }
+
+  /** Every item Radar holds for the user, those of the follows « À voir » too, to look into (core/recall.ts). */
+  async everything(userId: string): Promise<RecallItem[]> {
+    const rows = await this.db.all<ItemRow & { follow: string; summary: string }>("SELECT i.*, f.name AS follow FROM items i JOIN follows f ON f.id = i.follow_id WHERE i.user_id = ?", [userId]);
     return rows.map((r) => ({ ...toItem(r), follow: r.follow, summary: r.summary }));
   }
 

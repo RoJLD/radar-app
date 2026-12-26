@@ -49,7 +49,8 @@ import { parsePacks, type Pack } from "../core/packs.ts";
 import { mailerFrom } from "../mail/mail.ts";
 import { buildAndDeliver } from "./deliver.ts";
 import { pushSetup, type PushSetup } from "./push-keys.ts";
-import { aiRunnerFrom, summariser } from "./ai.ts";
+import type { Answer } from "../core/recall.ts";
+import { aiRunnerFrom, answerer, summariser } from "./ai.ts";
 import { SuggestionStore } from "../store/suggestions.ts";
 import { ReportStore } from "../store/reports.ts";
 import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
@@ -99,9 +100,9 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, shareOrigin, packs, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
+    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
@@ -208,7 +209,7 @@ export async function main(): Promise<void> {
   const httpsDir = join(dirname(dbPath), "https");
   const place = auth.mode === "local" ? readPlace(httpsDir) : null;
   const phone = place && { origin: `https://${place.name}:${place.port}`, install: `http://${place.name}:${place.port}/`, expiresAt: place.expiresAt };
-  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
+  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
   const reports = new ReportStore(db);
   if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   if (place) {

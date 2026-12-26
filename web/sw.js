@@ -1,6 +1,6 @@
 // Radar's service worker: the app shell from its cache, so the app opens offline; the API is never cached here
 // (web/api.js keeps the last feed). Raise VERSION with any change of the shell's files.
-const VERSION = 'radar-shell-v26';
+const VERSION = 'radar-shell-v28';
 const SHELL = [
   '/',
   '/index.html',
@@ -19,6 +19,7 @@ const SHELL = [
   '/links.js',
   '/stories.js',
   '/actions.js',
+  '/recall.js',
   '/passkey.js',
   '/manifest.webmanifest',
   '/icons/icon.svg',

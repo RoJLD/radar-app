@@ -188,3 +188,10 @@ main>#door-in{margin-bottom:16px}
 .action .btn{min-height:36px;padding:0 12px;font-size:14px}
 #v-gardes h2{margin-top:16px}
 #door-in[hidden],#signup[hidden],#signin[hidden]{display:none}
+
+/* asking one's own watch */
+.recall form input{flex:1 1 260px}.recall form input,.recall form select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.recall .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.recall .row .tag{flex:1 1 220px}
+.recall .answer{margin:12px 0}.recall .answer p{margin:0}.recall .answer a{color:var(--blue)}.recall .answer p+p{margin-top:10px}
+.recall .source{grid-template-columns:24px minmax(0,1fr);align-items:start}.recall .source .n{font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.recall .source small+small{margin-top:4px}

@@ -5,6 +5,7 @@ import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggest
 import { setupActions, touchLine } from './actions.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
+import { setupRecall } from './recall.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
@@ -1375,6 +1376,8 @@ const actions = setupActions({
     renderLibrary();
   },
 });
+
+setupRecall({ api, failed });
 
 setupLinks({
   api,
