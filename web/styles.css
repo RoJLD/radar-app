@@ -113,8 +113,8 @@ dialog#rp-dlg::backdrop{background:rgb(0 0 0/.45)}
 @media(max-width:560px){.tabs-in{padding:0 4px}.tabs button{font-size:14px;padding:0 2px}}
 
 /* attaching a source to a follow */
-dialog#src-dlg,dialog#acc-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
-dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop{background:rgb(0 0 0/.45)}
+dialog#src-dlg,dialog#acc-dlg,dialog#act-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
+dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#act-dlg::backdrop{background:rgb(0 0 0/.45)}
 .src-form{display:grid;gap:12px}
 .src-form h3{margin:0}
 .src-form .field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
@@ -177,3 +177,9 @@ dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop{background:rgb(0 0 0/.45)}
 .link-add{margin-bottom:8px}.link-add input{flex:1 1 220px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
 .story{margin-top:4px;font-size:14px}.story summary{cursor:pointer;font-weight:600}.story ul{margin:6px 0 0;padding-left:18px}.story li+li{margin-top:6px}
 .rel .field[hidden]{display:none}
+
+/* what is prepared from an article, and the projects */
+.touch{color:var(--blue);font-weight:600}
+.action .row{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
+.action .btn{min-height:36px;padding:0 12px;font-size:14px}
+#v-gardes h2{margin-top:16px}

@@ -40,6 +40,8 @@
         "/api/channels",
         "/api/accesses",
         "/api/suggestions",
+        "/api/projects",
+        "/api/actions",
         "/api/mail",
         "/api/ai",
         "/api/push",

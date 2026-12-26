@@ -2,6 +2,7 @@
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { setupActions, touchLine } from './actions.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
 import { setupRecipes } from './recipes.js';
@@ -10,7 +11,7 @@ import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } fr
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [] };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [], links: {} };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
 // a notification opens /?v=rapports
@@ -72,14 +73,14 @@ function renderScope() {
 const rateLine = (n, ranked) => {
   const b = (what, label, on) => `<button data-rate="${what}" data-item="${esc(n.id)}" aria-pressed="${on}">${label}</button>`;
   const why = ranked ? `<details><summary>Pourquoi je vois ça ?</summary><ul>${whyLines(ranked, fol(n.followId)).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : '';
-  return `<div class="rate">${b('useful', 'Utile', n.feedback === 'useful')}${b('not', 'Pas pour moi', n.feedback === 'not')}${b('saved', n.savedAt ? 'Gardé' : 'Garder', Boolean(n.savedAt))}${why}</div>`;
+  return `<div class="rate">${b('useful', 'Utile', n.feedback === 'useful')}${b('not', 'Pas pour moi', n.feedback === 'not')}${b('saved', n.savedAt ? 'Gardé' : 'Garder', Boolean(n.savedAt))}<button data-prepare="${esc(n.id)}">Préparer</button>${why}</div>`;
 };
 
 const itemCard = (n, ranked = null, story = null) => {
   const f = fol(n.followId);
   const title = n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
   const listen = n.audioUrl ? `<a class="btn" href="${esc(n.audioUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Écouter ${esc(n.title)}">Écouter</a>` : '';
-  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(itemLine(n, f))}</small>${storyLine(story)}</div><div class="acts">${listen}${openLink(f)}<button class="btn" data-seen="${esc(n.id)}"${story ? ' data-story' : ''}>${n.seen ? 'Revoir' : 'Vu'}</button></div>${rateLine(n, ranked)}</div>`;
+  return `<div class="card${n.seen ? ' seen' : ''}"><span class="dot" style="background:${CATS[f.category].c}"></span><div><b>${title}</b><small>${esc(itemLine(n, f))}</small>${touchLine(n, S.links)}${storyLine(story)}</div><div class="acts">${listen}${openLink(f)}<button class="btn" data-seen="${esc(n.id)}"${story ? ' data-story' : ''}>${n.seen ? 'Revoir' : 'Vu'}</button></div>${rateLine(n, ranked)}</div>`;
 };
 
 /** « Ouvrir »: where the user reads or watches a follow, opened on their click (Radar never reads it). */
@@ -642,6 +643,7 @@ async function load() {
   renderPush();
   render();
   recipes.refresh();
+  actions.refresh();
 }
 
 async function signedIn(promise, done) {
@@ -1053,6 +1055,7 @@ document.addEventListener('click', async (e) => {
     api.patchSettings({ filter: b.dataset.f }).catch(() => {}); // a filter not saved offline is no loss
     return;
   }
+  if (b.dataset.prepare) return actions.prepare(b.dataset.prepare);
   if (b.dataset.seen) {
     const n = S.items.find((x) => x.id === b.dataset.seen);
     if (n && 'story' in b.dataset) await setStorySeen(n);
@@ -1348,6 +1351,17 @@ const recipes = setupRecipes({
   },
 });
 
+const actions = setupActions({
+  api,
+  toast,
+  failed,
+  changed(links) {
+    S.links = links;
+    renderFeed();
+    renderLibrary();
+  },
+});
+
 setupLinks({
   api,
   toast,
@@ -1355,6 +1369,7 @@ setupLinks({
   async added() {
     Object.assign(S, await api.load());
     render();
+    await actions.refresh();
   },
 });
 

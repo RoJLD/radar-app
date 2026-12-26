@@ -122,6 +122,15 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     addRecipe: (body) => call('POST', '/api/recipes', body),
     /** What several publishers tell: [{ids, publishers, disputed}], the ids of S.items. */
     stories: () => call('GET', '/api/stories'),
+    /** The projects and the items that touch one, {projects, touches}; the actions prepared, and what Radar fills in for an item. */
+    projects: () => call('GET', '/api/projects'),
+    saveProject: (body) => call('POST', '/api/projects', body),
+    deleteProject: (id) => call('DELETE', `/api/projects/${encodeURIComponent(id)}`),
+    draft: (itemId) => call('GET', `/api/items/${encodeURIComponent(itemId)}/draft`),
+    actions: () => call('GET', '/api/actions'),
+    addAction: (body) => call('POST', '/api/actions', body),
+    patchAction: (id, patch) => call('PATCH', `/api/actions/${encodeURIComponent(id)}`, patch),
+    deleteAction: (id) => call('DELETE', `/api/actions/${encodeURIComponent(id)}`),
     deadlines: () => call('GET', '/api/deadlines'),
     removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
