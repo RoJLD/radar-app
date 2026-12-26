@@ -74,8 +74,13 @@ describe.skipIf(process.platform !== "win32")("the installer's plan (install.ps1
     const [kit, installed] = [join(root, "vendor", "hub-web-kit"), join(root, "node_modules", "@hub", "web-kit")];
     for (const to of [kit, installed]) cpSync(join(repo, "vendor", "hub-web-kit"), to, { recursive: true });
     writeFileSync(join(root, "node_modules", ".hub-lock.sha256"), createHash("sha256").update(readFileSync(join(root, "pnpm-lock.yaml"))).digest("hex").toUpperCase());
+    // Windows PowerShell finds its own modules, not those of the PowerShell 7 that may run the tests.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "psmodulepath"));
     // The plan alone: it changes nothing on the computer.
-    const deps = () => /\[(done|todo)\] deps/.exec(spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "install.ps1")], { encoding: "utf8", timeout: 60_000 }).stdout)?.[1];
+    const deps = () => {
+      const { stdout, stderr } = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "install.ps1")], { encoding: "utf8", timeout: 60_000, env });
+      return /\[(done|todo)\] deps/.exec(stdout)?.[1] ?? stdout + stderr;
+    };
     expect(deps()).toBe("done");
     appendFileSync(join(kit, "src", "update", "node.ts"), "\n");
     expect(deps()).toBe("todo");

@@ -31,7 +31,7 @@ $exportArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(
 $updateName = 'Mettre ' + [char]0xE0 + ' jour'
 $updateLnk = Join-Path ([Environment]::GetFolderPath('Programs')) "Radar - $updateName.lnk"
 
-# pnpm copies the kit (vendor\hub-web-kit, a « file: » dependency) into node_modules, and its version is not in the
+# pnpm copies the kit (vendor\hub-web-kit, a 'file:' dependency) into node_modules, and its version is not in the
 # lockfile: a new kit under the same lockfile leaves the former copy there, and the server stops at its start.
 function Test-KitInstalled {
     $from = Join-Path $root 'vendor\hub-web-kit'
