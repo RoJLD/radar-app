@@ -111,7 +111,7 @@ export async function changeEntry(url: string, page: string, { added, removed }:
 }
 
 /** A limit's id: its day is read from there, since the instant depends on the server's time zone. */
-export const DEADLINE_ID = /^page:due:(\d{4}-\d{2}-\d{2}):/;
+export const DEADLINE_ID = /^(?:page|renewal):due:(\d{4}-\d{2}-\d{2}):/;
 
 /** The limits the page sets, as releases to come: each lasts until the end of its day. */
 export async function deadlinesOf(url: string, page: string, lines: string[], now: Date): Promise<Upcoming[]> {
