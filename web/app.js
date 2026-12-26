@@ -5,6 +5,7 @@ import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggest
 import { setupActions, touchLine } from './actions.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
+import { setupAudio } from './audio.js';
 import { setupSignals } from './signals.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
@@ -661,6 +662,7 @@ async function load() {
   render();
   recipes.refresh();
   void signals.refresh();
+  void audio.refresh();
   door.refresh();
   actions.refresh();
 }
@@ -1374,6 +1376,8 @@ const recipes = setupRecipes({
     render();
   },
 });
+
+const audio = setupAudio({ api, toast, failed });
 
 const signals = setupSignals({ api, toast, items: () => S.items, follows: visibleFollows, algorithm, setAlgorithm: (next) => setAlgorithm(next, true) });
 

@@ -117,6 +117,33 @@ export class ReportStore {
   private async build(f: FollowRow, back: 0 | 1): Promise<Report> {
     const now = this.now();
     const { every, email } = JSON.parse(f.report) as ReportSettings;
+    const { period, content } = await this.contentOf(f, every, back);
+    const id = this.newId();
+    // the running period's report is replaced each time, and at last by the final one
+    await this.db.run(
+      `INSERT INTO reports (id, user_id, follow_id, period_start, period_end, every, final, content, email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (follow_id, every, period_start) DO UPDATE SET final = excluded.final, content = excluded.content, email = excluded.email, created_at = excluded.created_at`,
+      [id, f.user_id, f.id, period.start, period.end, every, back, JSON.stringify(content), back && email ? 1 : 0, now.toISOString()],
+    );
+    return toReport((await this.db.first<ReportRow>("SELECT * FROM reports WHERE follow_id = ? AND every = ? AND period_start = ?", [f.id, every, period.start]))!);
+  }
+
+  /**
+   * What a month brought to each theme the user follows, with a report or not; nothing is stored. A month reported
+   * already is as its report, its AI's lines included. `back`: 0 the month under way, 1 the last one.
+   */
+  async monthOf(userId: string, back: 0 | 1): Promise<{ period: Period; contents: ReportContent[] }> {
+    const period = reportPeriod(this.now(), "monthly", back);
+    const contents: ReportContent[] = [];
+    for (const f of await this.db.all<FollowRow>(`${FOLLOW} WHERE user_id = ? AND status = 'active' AND category = 'theme' ORDER BY created_at, rowid`, [userId])) {
+      const kept = await this.db.first<{ content: string }>("SELECT content FROM reports WHERE follow_id = ? AND every = 'monthly' AND period_start = ? AND final = 1", [f.id, period.start]);
+      contents.push(kept ? (JSON.parse(kept.content) as ReportContent) : (await this.contentOf(f, "monthly", back)).content);
+    }
+    return { period, contents: contents.filter((c) => c.found > 0) };
+  }
+
+  private async contentOf(f: FollowRow, every: ReportFrequency, back: 0 | 1): Promise<{ period: Period; content: ReportContent }> {
+    const now = this.now();
     const period = reportPeriod(now, every, back);
     const before = reportPeriod(now, every, back + 1);
     const previous = await this.db.first<{ created_at: string; content: string }>("SELECT created_at, content FROM reports WHERE follow_id = ? AND every = ? AND period_start = ? AND final = 1", [f.id, every, before.start]);
@@ -149,14 +176,7 @@ export class ReportStore {
       content.discovery = { title: s.title, url: s.url, why: reason.why[0]! };
       break;
     }
-    const id = this.newId();
-    // the running period's report is replaced each time, and at last by the final one
-    await this.db.run(
-      `INSERT INTO reports (id, user_id, follow_id, period_start, period_end, every, final, content, email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (follow_id, every, period_start) DO UPDATE SET final = excluded.final, content = excluded.content, email = excluded.email, created_at = excluded.created_at`,
-      [id, f.user_id, f.id, period.start, period.end, every, back, JSON.stringify(content), back && email ? 1 : 0, now.toISOString()],
-    );
-    return toReport((await this.db.first<ReportRow>("SELECT * FROM reports WHERE follow_id = ? AND every = ? AND period_start = ?", [f.id, every, period.start]))!);
+    return { period, content };
   }
 
   /** The follow's sources that fail, or gave nothing new for SILENT_DAYS. */

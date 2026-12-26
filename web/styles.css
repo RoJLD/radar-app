@@ -188,3 +188,8 @@ main>#door-in{margin-bottom:16px}
 .action .btn{min-height:36px;padding:0 12px;font-size:14px}
 #v-gardes h2{margin-top:16px}
 #door-in[hidden],#signup[hidden],#signin[hidden]{display:none}
+
+/* the month told aloud */
+.audio .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.audio audio{flex:1 1 260px;min-width:0;height:44px}
+.audio details p{margin:8px 0 0}
