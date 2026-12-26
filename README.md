@@ -62,6 +62,8 @@ A question is followed with the words that name its two sides. Its monthly repor
 
 « Les outils d’une app » takes a `package.json`, a `requirements.txt` or a list, and follows each package: its new versions, patches left out, and the known flaws of the npm versions you use. Radar sends npm, PyPI or GitHub the name of each package, and npm the version, never the file.
 
+« Ce qui se passe près de chez moi » reads public calendars, an iCalendar address (`.ics`) or a page that describes its events with schema.org: concerts, exhibitions, associations, conferences. Each event to come is told once, and again when its date changes. A repeated event counts for its first date only.
+
 « Le prix d’un produit » reads the price a shop writes on its page for the search engines (schema.org) and says when it goes down, or when it reaches yours. « Un bien immobilier » watches the pages you give. « Un abonnement » keeps its renewal date and its notice, and puts the last day to cancel among the dates not to miss. Radar reads robots.txt first, and a site that refuses is not read.
 
 ### One fact, several publishers
