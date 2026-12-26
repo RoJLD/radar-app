@@ -43,7 +43,7 @@ export function createApp({ store, auth, bridge }: AppDeps): Hono<Env> {
     return c.json({ error: "internal error" }, 500);
   });
 
-  app.get("/api/health", (c) => c.json({ ok: true }));
+  app.get("/api/health", (c) => c.json({ ok: true, app: "radar" }));
 
   app.use("/api/*", async (c, next) => {
     if (c.req.path === "/api/health") return next();

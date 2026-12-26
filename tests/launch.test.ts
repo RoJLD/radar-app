@@ -53,9 +53,9 @@ describe.skipIf(process.platform !== "win32")("the desktop launcher (tools/launc
     const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: "ignore" });
     try {
       const data = join(import.meta.dirname, "..", "data");
-      const pidFile = join(data, `server-${PORT}.pid`);
+      const pidFile = join(data, `server-${PORT}.json`);
       mkdirSync(data, { recursive: true });
-      writeFileSync(pidFile, String(other.pid));
+      writeFileSync(pidFile, JSON.stringify({ pid: other.pid, port: PORT }));
       utimesSync(pidFile, new Date(0), new Date(0));
       expect(ps("-Stop")).toBe(0);
       expect(other.exitCode ?? other.signalCode).toBe(null);

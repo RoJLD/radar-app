@@ -44,7 +44,8 @@ jobs:
           retention-days: 14
 
   voice:
-    # What only a Windows machine can try: the voice that reads the month, the launcher and the start with Windows.
+    # What only a Windows machine can try: the voice that reads the month, the launcher, the start with
+    # Windows, the settings it encrypts and the update.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,7 +55,7 @@ jobs:
           node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm vitest run tests/audio.test.ts tests/launch.test.ts tests/services.test.ts
+      - run: pnpm vitest run tests/audio.test.ts tests/launch.test.ts tests/services.test.ts tests/alone.test.ts
 
   compat-prev:
     # The last release's tests on this commit's code: what the last tag promised still holds. A test that has to

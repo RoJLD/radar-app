@@ -9,6 +9,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "build": "node tools/build-server.mjs",
     "dev": "tsx src/node/server.ts",
     "seed": "tsx src/node/seed.ts",
     "ingest": "tsx src/ingest/cli.ts",

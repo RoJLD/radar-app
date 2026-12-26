@@ -158,13 +158,26 @@ export interface PushConfig {
   secret: string;
 }
 
-/** The app's push.json, or the default one (no key yet) when it is missing. */
-export function readPushConfig(root: string, fallbackSecret = "hub-app-vapid"): PushConfig {
+/** The one name every app fell back on before web-kit 0.29.2: kept only for a public key that was made with it. */
+const SHARED_SECRET = "hub-app-vapid";
+
+/** The private key's name when push.json gives none: the app's own, by its kit.json, so two apps never share one. */
+function ownSecret(root: string): string {
+  const file = join(root, "kit.json");
+  const app = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { app?: unknown }).app : null;
+  return typeof app === "string" && app ? `hub-${app}-vapid` : SHARED_SECRET;
+}
+
+/**
+ * The app's push.json, or the default one (no key yet) when it is missing. A push.json with a public key and no `secret`
+ * keeps the shared name its key may be under: another name would lose the key, and with it every device subscribed.
+ */
+export function readPushConfig(root: string, fallbackSecret?: string): PushConfig {
   const file = join(root, "push.json");
-  if (!existsSync(file)) return { publicKey: null, subject: null, secret: fallbackSecret };
-  const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<PushConfig>;
+  const raw = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Partial<PushConfig>) : {};
   const s = (v: unknown) => (typeof v === "string" && v ? v : null);
-  return { publicKey: s(raw.publicKey), subject: s(raw.subject), secret: s(raw.secret) ?? fallbackSecret };
+  const publicKey = s(raw.publicKey);
+  return { publicKey, subject: s(raw.subject), secret: s(raw.secret) ?? fallbackSecret ?? (publicKey ? SHARED_SECRET : ownSecret(root)) };
 }
 
 /** The keys' state, as the server and the key step read it. Never holds the private key outside `vapid`. */

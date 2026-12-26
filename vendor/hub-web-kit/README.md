@@ -33,6 +33,9 @@ dependencies: the app's own.
   cache, which may still hold old files. As in the template: `c.add(new Request(url, FRESH))` at the install,
   `fetch(req, req.headers.has("range") ? undefined : FRESH)` for the page, with `const FRESH = { cache: "no-cache" }`;
   then raise its `VERSION`. The first opening after the update can still show the old page, and the next one the new.
+- **From before 0.29.2: one line of the app's `install.ps1`**, `Get-PushSecretFile`'s `$name`, as in the template: with no
+  name in `push.json` it looked for `hub-app-vapid`, the same for every app, so the second app of a computer got no
+  notification key. A key already made stays where it is, and the phones stay subscribed.
 
 ## What it holds
 
@@ -63,6 +66,7 @@ dependencies: the app's own.
 | `@hub/web-kit/client/hubs` | the page's way back (0.11.0), served under `/kit/hubs.js`: `openHub(place)` answers `""`, or why Hub d'apps did not open |
 | `@hub/web-kit/push` | Web Push's server side (0.5.0, hub-apps ADR-038): `createPush({ db, publicKey, send, offReason, userOf, accept, testMessage })` (`routes`: `GET /api/push`, `POST /api/push/subscribe`, `/unsubscribe`, `/test`; `notify(user, message)`; `store`), `PUSH_MIGRATION`, `pushStore(db)`, `isPushEndpoint`, `validKeys`, `targetOf`, `pushWriteAllowed`, `PUSH_DOMAINS`, `MAX_DEVICES`. No Node import (Workers) |
 | `@hub/web-kit/push/node` | the sender and the keys (0.5.0): `nodeSender(vapid, { fetch, accept, ttl })`, `encrypt` (RFC 8291), `vapidAuthorization` (RFC 8292), `vapidFrom`, `newVapidKeys` (the private key always on its 32 bytes since 0.13.0: `vapidKeysOf(ecdh)`, `scalar32(key)`; `vapidFrom` reads a shorter one an earlier kit wrote), `secretPath(name)`, `readPushConfig(root)`, `loadPushKeys(root)`, `writeVapidKeys(root, { replace })`. Node only |
+| `@hub/web-kit/reminders` | one message a day to each person, at their hour (0.34.0, hub-apps ADR-2026-12-25-kit-reminders): `createReminders({ name, members, message, handled, devices, send, alerts, now, log })` gives `run()` (one pass), `start(everyMs)` (a pass now, then every 15 minutes, never two at once; answers the stop) and `toDevices(user, message)` (the page's try). The app says who may be reminded and what is due, and keeps its own tables: nothing to migrate. A device that is gone is forgotten; a day where nobody was reached is tried again at the next pass. Also `timeIn`, `dayIn`, `reminderDue` |
 | `@hub/web-kit/client/push` | the page's push helper (0.5.0), served under `/kit/push.js`: `pushSupported`, `permission`, `pushState`, `currentSubscription`, `subscribe({ label })`, `unsubscribe`, `sendTest`, `PushError` |
 | `@hub/web-kit/alerts` | the other ways to tell someone (0.26.0, hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice, below): `createAlerts({ db, app, ways, push, userOf, texts, onFailure })` (`routes`: `GET /api/alerts`, `POST /api/alerts/start`, `/confirm`, `/test`, `/stop`; `tell(user, message)`, `view(user)`, `forget(user)`), `ALERTS_MIGRATION`, `WAYS`. No Node import |
 | `@hub/web-kit/alerts/node` | what this machine can send with, and the owner's setting of it (0.26.0): `loadWays({ app, env, names })`, `waysSetup({ app, ways })` (`/api/alerts/setup`, on this PC only), `mailer(box)` (SMTP on node:tls). Node only |
@@ -70,6 +74,7 @@ dependencies: the app's own.
 | `@hub/web-kit/client/alerts` | the page's side of the alerts (0.26.0), served under `/kit/alerts.js`: `mountAlerts(el, { app, text, base, setup })`, `ALERT_TEXT` |
 | `@hub/web-kit/client/ai-choice` | the page's side of the choice of an AI (0.26.0), served under `/kit/ai-choice.js`: `mountAiChoice(el, { app, text, base, onChange })`, `AI_TEXT` |
 | `@hub/web-kit/ingest` | the ingest contract (0.7.0, hub-apps ADR-046), Radar's made generic: `runIngest({ sink, check, failed, limit })`, `Sink` (`due`, `report`), `httpSink(apiBase, token, { fetch, prefix, timeoutMs })`, `ingestRoutes({ token, due, report, parse, prefix })` (`GET /ingest/due`, `POST /ingest/report`, a bearer token), `sameToken`, `bearerOf`, `dueLimit`. No Node import (Workers) |
+| `@hub/web-kit/feeds` | the app's own collection or Aqueduc's (the Grand ETL), as its setting says (0.36.0, hub-apps ADR-2026-12-26-kit-feeds, below): `collectMode(raw)`, `collect({ mode, keys, read, keyOf, valueOf, own })`, `readFeed({ root, topic, maxAgeMs, purpose })`, `writeFeed`, `writeWants`, `dataRoot(env)`. Node only (it reads files) |
 | `@hub/web-kit/client/fixture` | the artifact face's fixture (0.8.0, hub-apps ADR-059), plain JavaScript with no import, in Node and in the page (served under `/kit/fixture.js`): `recordFixture({ fetch, base, paths, scopes, source })` (each read, `{ each, key, path, limit }` one per item; `hubkit.fixture/v1`, a failed read kept with its status, one the network refused in `missed`), `fixtureFetch(fixture, { fallback, origin })` (a recorded read as it was, an unrecorded one 404, a write 403 `{ readOnly: true }`, outside the scopes the fallback), `installFixture(fixture, { win, badge })` (the page's `fetch`, no service worker, `HUB_FACE`, a badge; `uninstall()`), `isFixture`, `FIXTURE_FORMAT`, `FIXTURE_SCOPES` |
 | `@hub/web-kit/face` | the artifact faces' masking and leak check (0.8.0, hub-apps ADR-053 and ADR-059), plain JavaScript: `faceMasks({ roots, home, localAppData, user, machines })`, `maskData(json, masks)` (`{ text, counts }`: the paths as written, escaped once or twice and with forward slashes, other drives, the user's and machine's names, local ports, secrets by key and by shape, e-mail addresses; a name or a drive right after a JSON escape such as Windows PowerShell's `\u0027` too, since 0.13.0), `maskPage(html, masks)`, `findLeaks(html, data, masks)`, `externalLoads(html)`, `ALLOWED_HOSTS`, `TOKEN`, `SECRET_KEY`, `EMAIL`, `LOCAL_PORT` |
 | `@hub/web-kit/alone` | an app without the hub, and linked to it (0.16.0, below): `runAlone(root, argv, options)`, the commands of the app's `tools/app.mjs`; since 0.22.1 an app that does not commit its kit too. Node only, no dependency |
@@ -77,6 +82,8 @@ dependencies: the app's own.
 | `@hub/web-kit/testing` | `memoryDb(migrationsDir)`, `fakeD1(db)` (D1 played by node:sqlite) for the app's tests; since 0.28.0 `watchWrites(db)`, `readsThatWrite(app, watch, ask)` |
 | `@hub/web-kit/client/outbox` | the page's offline outbox (0.3.0, hub-apps ADR-028), a browser module in plain JavaScript (types in JSDoc), served as it is: the web template mounts `src/client` at `/kit`. `createOutbox({ send, store, newId, now, owner })` gives `add(event)`, `pending()`, `flush()`, `watch(target, onError)`, and since 0.9.0 (ADR-084) `status()` and `subscribe(listener)`, since 0.13.0 (hub-apps ADR-2026-12-24-outbox-owner) `owner()`, `setOwner(person)` and `signOut({ queued })`; `indexedDbStore(name)`, `memoryStore()`, `jsonSender(url)`, `OutboxSendError`, `SIGN_OUT_QUEUED` |
 | `@hub/web-kit/client/reads` | the page's last data (0.12.0, hub-apps ADR-2026-12-23-page-first-reads), a browser module like the outbox, served under `/kit/reads.js`. `createReads({ store, fetch, now, timeoutMs, storeMs })` gives `get(path)`, `last(path)` and `clear()`; `indexedDbReads(name)`, `memoryReads()`, `keepable(res)`, `ageText(at, { now, locale })`, `ReadError` |
+| `@hub/web-kit/client/records` | the page's records (0.36.1, hub-apps ADR-2026-12-25-kit-page-base, below), a browser module served under `/kit/records.js`: `createRecords({ lists, places })`, `artifactPlace({ own })`, `serverPlace(name)`, `localPlace(name)`, `memoryPlace(initial)`, `RecordRefused`, `MAX_RECORD_BYTES` |
+| `@hub/web-kit/records` | their server side (0.36.1): `RECORDS_MIGRATION`, `recordsRoutes({ db, lists, ownerOf, check })` (`GET` and `POST /api/records`). No Node import (Workers) |
 | `@hub/web-kit/client/lieux` | Lieux (0.14.0, hub-apps ADR-2026-12-25-lieux-place-format), the places the apps share, `lieux/v1`: `readPlace(doc)` (the check, a `PlaceError` when it is not one), `walls`, `wallOf`, `openingCenter`, `outline`, `placeBounds`, `buildModel(place)` (the 3D model as data), `wallBoxes`, `fromMaison(plan, home, { id, nom })`, `toMaison(place)` (`{ plan, home, lost }`). A browser module served under `/kit/lieux.js`, which Node runs too; beside it `client/lieux-polygon` (areas, inside, simple outlines) and `client/lieux-sun` (`sunAt`, `sunDirection`, the clock's solar time) |
 | `@hub/web-kit/client/lieux-view` | its 3D view (0.14.0): `createView(THREE, stage, options)` (`update(place, { sun, dark, extra })`, `zoom`, `render`, `dispose`), `buildScene(THREE, model, colors)`, the orbit camera. The app gives its own three.js |
 
@@ -195,7 +202,8 @@ The Node server, as both apps had it, the stricter where they differed:
   unchanged file is answered 304. It holds for the files a route of the app sends with `serveStatic` too; an app that sets
   another `Cache-Control` keeps it. `/manifest.webmanifest` is served as `application/manifest+json`;
 - the app's routes first, then its mounts (`/devkit`, `/core`), then `webRoot`; an unknown path is a 404 unless
-  `spaFallback: true` answers `index.html`.
+  `spaFallback: true` answers `index.html`. Without `webRoot` (0.31.0), as a service, no file is served: every path
+  that is neither a route nor in a mount is a 404.
 
 ```ts
 import { buildServer, portFrom, startServer } from "@hub/web-kit/server/node";
@@ -223,6 +231,56 @@ export default workerEntry({
   create: ({ db, origin }) => createPlantes({ db, auth: { mode: "passkey", origin } }),
 });
 ```
+
+## The records (`@hub/web-kit/client/records`, ADR-2026-12-25-kit-page-base)
+
+Lists of records by id, for a page that is a Claude artifact today and an app of the hub tomorrow: the page's code is the
+same, only where the records are kept changes.
+
+```js
+import { artifactPlace, createRecords, serverPlace } from "/kit/records.js";
+
+const server = serverPlace("garden");
+const records = createRecords({ lists: ["plants", "tasks"], places: [artifactPlace(), server] }); // the first one this page has
+records.subscribe(draw);                 // at once, then at each change
+await records.ready;                     // the lists are read: writes are open
+
+const w = records.put("plants", { ...plant, name: "Basilic" });   // on the screen at once
+hubui.toast("Renommée.", { undo: w.undo });
+await w.saved;                           // optional: what the place answered
+```
+
+| Place | Where | When the page has it |
+|---|---|---|
+| `artifactPlace({ own })` | the artifact's database, shared by those who open it; `own: true` for lists each person has alone (capabilities `db`, and `user` for `own`) | a Claude artifact |
+| `serverPlace(name)` | the app's server, through the outbox and the reads: opens and writes offline | an app served over http(s) |
+| `localPlace(name)` | this browser's `localStorage` | a page with neither |
+| none | in memory: `status().keeps` is false, **say so on the page** | always, last |
+
+In the app, the server's side:
+
+```ts
+import { recordsRoutes } from "@hub/web-kit/records";      // its RECORDS_MIGRATION copied to migrations/0002_records.sql
+routes.route("/", recordsRoutes({ db, lists: ["plants", "tasks"] }));
+```
+
+- **From the artifact to the app**: `records.dump()` in the one gives a JSON copy, `records.load(copy)` in the other writes
+  it, with one undo. The copy is also what a page offers as a backup.
+- **`status()`**: `loading` (`slow` after 10 s), `saved`, `saving`, or `error`. A write that fails stays on the screen:
+  offer `retry()` and `discard()`. `serverPlace` holds the page's offline writes in `server.outbox`: give it to the status
+  chip (`hubui.status.mount({ outbox: server.outbox })`), which says how many wait and whether one was refused.
+- **Records are frozen**: write a copy. 256 KiB each, ids of letters, digits and `_ . ~ -`: the artifact database's limits,
+  held everywhere so that a page never finds them out by moving.
+- **The last write that arrives wins, whole record.** Two people who change the same one at once: one is lost, and a write
+  made offline can cover a newer one. Keep small records, one per thing that changes.
+- `write([...])` is one gesture with one undo, not a transaction: the place takes the writes one by one. `undo()` leaves
+  alone a record changed since, and says how many (`kept`).
+- **An app with a sign-in** gives `recordsRoutes` an `ownerOf(request)` (a person's id, a space's; `null` answers 401), and
+  tells the page's side who is there before it creates its records: `server.outbox.setOwner(id)`, `server.reads.clear()`.
+- **Not for sensitive data**: everything here is in clear, in the artifact, in the browser and in SQLite.
+- Whole lists travel at each read: hundreds of records, not tens of thousands. An app that needs sums or joins in SQL keeps
+  its own tables.
+- Offline, put `/kit/records.js`, `/kit/outbox.js` and `/kit/reads.js` in the service worker's `SHELL`.
 
 ## Places (`@hub/web-kit/client/lieux`, ADR-2026-12-25-lieux-place-format)
 
@@ -463,7 +521,8 @@ await push.notify("local", { title: "Garden", body: "Water the tomatoes", url: "
   one file.
 - **The keys**: the public key in the app's `push.json` (`publicKey`, `subject`: the contact the push services ask
   for, `mailto:` or an `https:` origin; `secret`: the private key's name), the private key in the brain's secrets
-  store, `<BRAIN_HOME>\secrets\<secret>` (BRAIN_HOME defaulting to `~\.brain`; the path in `BRAIN_SECRET_<NAME>`
+  store, `<BRAIN_HOME>\secrets\<secret>` (with no `secret` in push.json, `hub-<app>-vapid` by the app's `kit.json` since
+  0.29.2, and `hub-app-vapid`, the name all apps shared before, when a public key is there; BRAIN_HOME defaulting to `~\.brain`; the path in `BRAIN_SECRET_<NAME>`
   overrides it, `secretPath`), never in git, never printed. `writeVapidKeys(root)` makes the pair (refused when one
   exists, unless `replace`: a new pair ends every device's subscription); `loadPushKeys(root)` answers `off` (no key
   yet), `no-subject`, `broken` (the reason names the file, never a key) or `ready` with the `vapid` identity.
@@ -578,7 +637,8 @@ app.use("/api/troupes/:id/members/*", access.guard({ user: signIn.currentUser, s
   again and finds their place and history. A second passkey (`register()` while signed in) avoids it: from the device they
   still have, `signIn.removePasskey(id)` (0.22.0; `id` from `me().passkeys`) takes the lost one's off and signs the account
   out everywhere else. The last passkey is never taken off. `signIn.signOutElsewhere()` (0.24.0) ends the
-  sessions of the other devices and keeps the passkeys.
+  sessions of the other devices and keeps the passkeys. A sign-in or an added passkey under way on the lost device at that
+  moment is refused (0.34.1): the check is in the same write as the session or the passkey.
 - **The open sessions** (0.27.0, ADR-2026-12-25-kit-sessions-and-trace): `signIn.sessions()` lists them, `[{ id, device, createdAt,
   expiresAt, current }]`, and `signIn.closeSession(id)` ends one. `device` is known when the app keeps the trace.
 - **The trace of sign-ins and refusals** (0.27.0), off by default: add `SIGN_IN_TRACE_MIGRATION` after
@@ -596,7 +656,9 @@ app.use("/api/troupes/:id/members/*", access.guard({ user: signIn.currentUser, s
   0.27.0 asks each person who came by HTTPS to sign in once more. Apps on one host name still receive each other's cookies,
   whatever their port: give each app its own prefix, and its own host name where you can.
 - **What the page says when it fails** (0.22.0): each error of `createSignIn()` has a message to show as it is, in French
-  or in your `texts` (`PASSKEY_TEXTS`), whether the server, the device or the network refused. `passkeyAdvice()` is the
+  or in your `texts` (`PASSKEY_TEXTS`; `PASSKEY_TEXTS_TU` for an app that says « tu », 0.32.0; `saysPasskey(...)`
+  of either for a page that says « passkey », 0.33.0), whether the server, the
+  device or the network refused. `passkeyAdvice()` is the
   sentence to show before a try, or null: a link opened inside Instagram or Facebook often has no passkeys.
 - **A managed profile** is a member with no account, held by another (`heldBy`): a child by a parent.
 - **A refusal** is an `AccessRefused` with a `code`: `last-organiser`, `no-account`, `already-member`, `taken`, `unknown`.
@@ -737,6 +799,38 @@ const sink = httpSink("https://radar.example.org", process.env.RADAR_INGEST_TOKE
 - **The store's side**: a report's writes go in one `batch` (all or none), so a failure halfway leaves no item
   without its source's cursor moved.
 - The token is the host's secret (a manifest's `secrets`, ADR-043; `wrangler secret` on Workers), never in git.
+
+## The app's own collection, or the ETL's (`@hub/web-kit/feeds`, ADR-2026-12-26-kit-feeds)
+
+An app that needs outside data keeps its own collection. A setting may hand it to Aqueduc (the Grand ETL); the app then reads what
+the ETL wrote in the common folder, and collects itself whatever that lacks.
+
+```ts
+import { collect, collectMode, dataRoot, readFeed } from "@hub/web-kit/feeds";
+
+const got = await collect({
+  mode: collectMode(process.env.GARDEN_COLLECT),               // "own" (nothing set) or "delegated"; another word throws
+  keys: ["EUR/USD"],
+  read: () => readFeed({ root: dataRoot(), topic: "marche/cours", maxAgeMs: 36 * 3600_000 }),
+  keyOf: (r) => r.ref ?? r.entity_id,                            // `ref`: the reference of the wants a record answers
+  valueOf: (r) => (typeof r.price === "number" ? r.price : null),   // null: not usable here, the app collects it
+  own: (keys) => fetchRates(keys),                             // for the keys left alone; not called when none is
+});
+got.items;      // key -> { by: "etl" | "own", value }
+got.fallback;   // null, or { why, detail, keys }: show it, or a silent ETL goes unseen
+```
+
+- **The common folder** is where `HUB_DATA` says (a full path). Not set: the app collects itself (`no-root`).
+- **The files**: `<root>/etl/shared/open/<topic>.json` and `.../shared/personal/<topic>.json`, one format
+  (`contracts/schemas/feed-1.schema.json`, its examples in `contracts/fixtures/feeds/`), so an app in another language reads
+  them too. Each is written whole, and readable by its owner alone.
+- **The right of use** is by folder: `open`, anyone's use; `personal`, its owner's alone. `purpose: "business"` opens the open
+  folder and no other, and leaves out a record there that does not say `open` itself. A record that says nothing is personal.
+- **Why the app falls back**: `no-root`, `missing`, `stale` (older than `maxAgeMs`), `ahead` (dated more than 5 minutes
+  ahead), `newer-format`, `invalid`, or `item-missing` (the feed answers, without that key). A bad record is left out alone.
+- **What the app wants**: `writeWants(root, "garden", "marche/cours", ["EUR/USD"])` says it to the ETL in the app's own folder.
+  Public references alone: never a quantity, an amount or a note.
+- The ETL's side is `writeFeed({ root, topic, records })`, for a writer in TypeScript.
 
 ## An app without the hub (`@hub/web-kit/alone`, ADR-2026-12-25-kit-alone)
 

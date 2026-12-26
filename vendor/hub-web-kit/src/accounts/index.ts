@@ -227,15 +227,21 @@ export class Accounts {
     return { challenge: r.challenge, kind: r.kind, userId: r.user_id, displayName: r.display_name };
   }
 
-  /** Keeps a passkey, and makes its account in the same write when `newName` is given. */
-  async addPasskey(p: Omit<Passkey, "createdAt" | "lastUsedAt">, newName: string | null = null): Promise<void> {
-    await this.db.batch([
+  /**
+   * Keeps a passkey, and makes its account in the same write when `newName` is given. With `sessionToken`, only while that
+   * session of the account is open, and false when it no longer is: the check is in the write itself, so a lost device
+   * signed out meanwhile adds nothing.
+   */
+  async addPasskey(p: Omit<Passkey, "createdAt" | "lastUsedAt">, newName: string | null = null, sessionToken?: string): Promise<boolean> {
+    const asked = sessionToken === undefined ? null : await sha256(sessionToken);
+    const changes = await this.db.batch([
       ...(newName === null ? [] : [{ sql: "INSERT INTO users (id, display_name, created_at) VALUES (?, ?, ?)", params: [p.userId, newName, this.iso()] }]),
       {
-        sql: "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        params: [p.id, p.userId, p.publicKey, p.counter, JSON.stringify(p.transports), p.deviceLabel, this.iso()],
+        sql: `INSERT INTO credentials (id, user_id, public_key, counter, transports, device_label, created_at) SELECT ?, ?, ?, ?, ?, ?, ?${asked === null ? "" : ` WHERE EXISTS (SELECT 1 FROM ${this.sessions} WHERE token_hash = ? AND user_id = ? AND expires_at > ?)`}`,
+        params: [p.id, p.userId, p.publicKey, p.counter, JSON.stringify(p.transports), p.deviceLabel, this.iso(), ...(asked === null ? [] : [asked, p.userId, this.iso()])],
       },
     ]);
+    return changes.at(-1) === 1;
   }
 
   async passkey(id: string): Promise<Passkey | null> {
@@ -266,17 +272,23 @@ export class Accounts {
     return gone === 1;
   }
 
-  /** A new session: the token for the cookie (its hash alone is stored). */
-  async openSession(userId: string): Promise<string> {
+  /**
+   * A new session: the token for the cookie (its hash alone is stored). With the passkey that signed in, only while the
+   * account still has it, and null when it no longer does: the check is in the write itself, as in removePasskey, so of
+   * a sign-in and a removal at once the removal always wins.
+   */
+  async openSession(userId: string): Promise<string>;
+  async openSession(userId: string, passkeyId: string): Promise<string | null>;
+  async openSession(userId: string, passkeyId?: string): Promise<string | null> {
     const token = randomToken();
-    await this.db.batch([
+    const [, opened] = await this.db.batch([
       { sql: `DELETE FROM ${this.sessions} WHERE expires_at < ?`, params: [this.iso()] },
       {
-        sql: `INSERT INTO ${this.sessions} (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-        params: [await sha256(token), userId, this.iso(), this.iso(SESSION_DAYS * 86_400_000)],
+        sql: `INSERT INTO ${this.sessions} (token_hash, user_id, created_at, expires_at) SELECT ?, ?, ?, ?${passkeyId === undefined ? "" : " WHERE EXISTS (SELECT 1 FROM credentials WHERE id = ? AND user_id = ?)"}`,
+        params: [await sha256(token), userId, this.iso(), this.iso(SESSION_DAYS * 86_400_000), ...(passkeyId === undefined ? [] : [passkeyId, userId])],
       },
     ]);
-    return token;
+    return opened === 1 ? token : null;
   }
 
   /** The person of a session token, or null when unknown or ended. */
@@ -456,8 +468,7 @@ export function passkeyAuth(accounts: Accounts, cfg: PasskeyConfig): PasskeyAuth
   const currentUser = (c: Context) => accounts.sessionUser(getCookie(c, SESSION));
   const sameOrigin = (c: Context) => c.req.header("origin") === cfg.origin;
   const forget = (c: Context) => void deleteCookie(c, SESSION, { path: "/", secure });
-  const startSession = async (c: Context, userId: string, kind: EventKind) => {
-    const token = await accounts.openSession(userId);
+  const giveSession = async (c: Context, userId: string, kind: EventKind, token: string) => {
     await note(c, kind, userId, token);
     setCookie(c, SESSION, token, { ...base, path: "/", sameSite: "Lax", maxAge: SESSION_DAYS * 86_400 });
   };
@@ -472,7 +483,7 @@ export function passkeyAuth(accounts: Accounts, cfg: PasskeyConfig): PasskeyAuth
   const admits = async (given: unknown) => !cfg.invite || (await sha256(typeof given === "string" ? given : "")) === (await sha256(cfg.invite));
   const enter: PasskeyAuth["enter"] = async (c, userId, { isNew = false } = {}) => {
     if (isNew) await cfg.onNewUser?.(userId);
-    await startSession(c, userId, isNew ? "sign-up" : "sign-in");
+    await giveSession(c, userId, isNew ? "sign-up" : "sign-in", await accounts.openSession(userId));
   };
   const userOut = async (id: string) => ({ id, displayName: await accounts.displayName(id) });
 
@@ -528,10 +539,13 @@ export function passkeyAuth(accounts: Accounts, cfg: PasskeyConfig): PasskeyAuth
     if (!result?.verified || !result.registrationInfo) return c.json({ error: say.unchecked }, 400);
     const { credential } = result.registrationInfo;
     if (await accounts.passkey(credential.id)) return c.json({ error: say.known }, 409);
-    await accounts.addPasskey(
+    const added = await accounts.addPasskey(
       { id: credential.id, userId: ch.userId, publicKey: toB64url(credential.publicKey), counter: credential.counter, transports: credential.transports ?? [], deviceLabel },
       ch.displayName,
+      ch.displayName === null ? (getCookie(c, SESSION) ?? "") : undefined,
     );
+    // Signed out from another device since the check above.
+    if (!added) return c.json({ error: say.signUpEnded }, 400);
     if (ch.displayName !== null) await enter(c, ch.userId, { isNew: true });
     else await note(c, "passkey-added", ch.userId);
     return c.json({ user: await userOut(ch.userId) }, 201);
@@ -569,7 +583,13 @@ export function passkeyAuth(accounts: Accounts, cfg: PasskeyConfig): PasskeyAuth
       return c.json({ error: say.unchecked }, 401);
     }
     await accounts.usePasskey(pk.id, result.authenticationInfo.newCounter);
-    await startSession(c, pk.userId, "sign-in");
+    const token = await accounts.openSession(pk.userId, pk.id);
+    // Taken off the account from another device since it was read.
+    if (!token) {
+      await note(c, "refused-sign-in", pk.userId);
+      return c.json({ error: say.unknown }, 401);
+    }
+    await giveSession(c, pk.userId, "sign-in", token);
     return c.json({ user: await userOut(pk.userId) });
   });
 

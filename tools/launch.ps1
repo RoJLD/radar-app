@@ -6,8 +6,9 @@
   What the desktop shortcut runs (install.ps1, step 'shortcut'). The server runs hidden in the background
   (one local user, data\radar.db, http://127.0.0.1:<port>/) and keeps running after the window is closed, so the
   next opening is instant; -Stop ends it. Its output goes to data\server-<port>.log, its process id to
-  data\server-<port>.pid. The server gets the settings tools\settings.ps1 kept, if any. A start that fails is noted
-  in data\launch.log: at logon nobody sees the window.
+  data\server.json, which tools\app.mjs reads too (data\server-<port>.json on another port than the app's own). The
+  server reads the settings tools\settings.ps1 kept, if any. A start that fails is noted in data\launch.log: at logon
+  nobody sees the window.
 
 .PARAMETER Port
   The loopback port (default 8790, the hub's machine file may name another).
@@ -30,7 +31,10 @@ param([int]$Port = 8790, [ValidateSet('edge', 'chrome')][string]$Browser = 'edge
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $url = "http://127.0.0.1:$Port/"
-$pidFile = Join-Path $root "data\server-$Port.pid"
+$own = (Get-Content -LiteralPath (Join-Path $root 'kit.json') -Raw | ConvertFrom-Json).alone.port
+$record = Join-Path $root $(if ($Port -eq $own) { 'data\server.json' } else { "data\server-$Port.json" })
+# A server started before tools\app.mjs existed.
+$former = Join-Path $root "data\server-$Port.pid"
 $log = Join-Path $root "data\server-$Port.log"
 # A busy PC, or the low priority of a scheduled task, can make the server take minutes to compile and start.
 $patience = 180
@@ -39,19 +43,23 @@ function Test-Radar {
     try { (Invoke-WebRequest -UseBasicParsing -Uri "${url}api/health" -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
 }
 
-# The server the pid file names, if it still runs. Windows gives the numbers of ended processes to new ones: a process
+# The server the record names, if it still runs. Windows gives the numbers of ended processes to new ones: a process
 # younger than the file is another program's.
 function Get-RadarServer {
-    if (-not (Test-Path -LiteralPath $pidFile)) { return }
-    $p = Get-Process -Id ([int](Get-Content -LiteralPath $pidFile -Raw)) -ErrorAction SilentlyContinue
-    if ($p -and $p.ProcessName -eq 'node' -and $p.StartTime -le (Get-Item -LiteralPath $pidFile).LastWriteTime) { $p }
+    foreach ($file in $record, $former) {
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        $said = Get-Content -LiteralPath $file -Raw
+        $id = if ($file -eq $record) { ($said | ConvertFrom-Json).pid } else { $said }
+        $p = Get-Process -Id ([int]$id) -ErrorAction SilentlyContinue
+        if ($p -and $p.ProcessName -eq 'node' -and $p.StartTime -le (Get-Item -LiteralPath $file).LastWriteTime) { return $p }
+    }
 }
 
 if ($Stop) {
     $p = Get-RadarServer
     if ($p) { Stop-Process -Id $p.Id; Write-Output "radar: server $($p.Id) stopped" }
     else { Write-Output 'radar: no server of this launcher is running' }
-    Remove-Item -LiteralPath $pidFile -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $record, $former -ErrorAction SilentlyContinue
     return
 }
 
@@ -63,22 +71,11 @@ if ($patience -and -not $p) {
     if (-not $node) { throw 'radar: Node.js is not on the PATH; run .\install.ps1 -Apply' }
     if (-not (Test-Path -LiteralPath (Join-Path $root 'node_modules\tsx'))) { throw 'radar: the dependencies are missing; run .\install.ps1 -Apply' }
     New-Item -ItemType Directory -Force -Path (Join-Path $root 'data') | Out-Null
-    # What tools\settings.ps1 kept (the mailbox, the AI), given to the server alone: this shell gets its own values back.
-    $kept = Join-Path $root 'data\settings.xml'
-    $before = @{}
-    if (Test-Path -LiteralPath $kept) {
-        $settings = Import-Clixml -LiteralPath $kept
-        foreach ($name in @($settings.Keys)) {
-            $value = $settings[$name]
-            if ($value -is [Security.SecureString]) { $value = (New-Object Net.NetworkCredential('', $value)).Password }
-            $before[$name] = [Environment]::GetEnvironmentVariable($name)
-            [Environment]::SetEnvironmentVariable($name, $value)
-        }
-    }
-    $p = Start-Process -FilePath $node -ArgumentList @('node_modules/tsx/dist/cli.mjs', 'src/node/server.ts', '--port', "$Port") `
+    $entry = Join-Path $root 'dist\server.js'
+    if (-not (Test-Path -LiteralPath $entry)) { & $node (Join-Path $root 'tools\build-server.mjs') }
+    $p = Start-Process -FilePath $node -ArgumentList @("`"$entry`"", '--port', "$Port") `
         -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
-    foreach ($name in @($before.Keys)) { [Environment]::SetEnvironmentVariable($name, $before[$name]) }
-    Set-Content -LiteralPath $pidFile -Value $p.Id -Encoding ascii
+    Set-Content -LiteralPath $record -Value (ConvertTo-Json -Compress -InputObject @{ pid = $p.Id; port = $Port }) -Encoding ascii
 }
 if ($patience) {
     $deadline = (Get-Date).AddSeconds($patience)
