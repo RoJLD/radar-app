@@ -1,4 +1,4 @@
-// @hub/web-kit/secrets/node: an app's own secrets on its machine (hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice): a
+// @hub/web-kit/secrets/node: an app's own secrets on its machine (ADR-2026-12-25-kit-alerts-and-ai-choice): a
 // robot's token, a mailbox, an AI provider's key, typed by their owner in the app's settings. One file each where the
 // push keys already are (secretPath: `BRAIN_SECRET_<NAME>`, else `<BRAIN_HOME>/secrets/<name>`, `~/.brain` by
 // default). It is a plain folder: an app that lives without the hub or the brain has it too. Beside the store and never in

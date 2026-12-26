@@ -1,4 +1,4 @@
-// Who can reach an app, as its store says (hub-apps ADR-2026-12-25-kit-opening-setting): the rows and nothing of a
+// Who can reach an app, as its store says (ADR-2026-12-25-kit-opening-setting): the rows and nothing of a
 // request, so that the server (./index.ts) and the command on the computer (../alone) read and write the same thing.
 import { randomToken, sha256 } from "../accounts/random.ts";
 import type { SqlDb } from "../store/db.ts";

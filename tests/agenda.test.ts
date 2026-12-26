@@ -1,4 +1,4 @@
-// Radar's releases to come for Envies' agenda (wi-radar-calendar-events, SPEC §5.6): AniList's coming episodes kept
+// Radar's releases to come for Envies' agenda (SPEC §5.6): AniList's coming episodes kept
 // per source, the items in Envies' shape (checked by Envies' own parser, tests/envies-agenda.ts), and the retained
 // state hub/radar/etat/agenda published on an in-memory broker. No network but the loopback.
 import { existsSync, readFileSync } from "node:fs";

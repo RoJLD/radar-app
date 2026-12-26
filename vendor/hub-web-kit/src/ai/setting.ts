@@ -1,4 +1,4 @@
-// The choice of an AI provider as it is kept (hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice): its form and its place.
+// The choice of an AI provider as it is kept (ADR-2026-12-25-kit-alerts-and-ai-choice): its form and its place.
 // No import outside this folder: ./node.ts reads it, and an app without its dependencies installed loads that file.
 import { providerOf, type AiSetting } from "./providers.ts";
 

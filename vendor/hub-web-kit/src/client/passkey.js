@@ -1,6 +1,6 @@
 // The page's side of the kit's sign-in (@hub/web-kit/accounts), served under /kit/passkey.js: the server's options into
-// navigator.credentials, and the passkey back to the server. The helper Radar wrote and Coulisses and Carnet de rôle
-// copied (hub-apps ADR-2026-12-25-kit-access-piece).
+// navigator.credentials, and the passkey back to the server. The helper Radar wrote and Theatre and Script
+// copied (ADR-2026-12-25-kit-access-piece).
 //
 //   import { createSignIn, passkeysAvailable } from "/kit/passkey.js";
 //   const signIn = createSignIn();

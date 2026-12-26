@@ -1,5 +1,5 @@
-// @hub/web-kit/alerts: the other ways an app tells someone (hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice): ntfy,
-// Telegram, a mail, beside the browser's own notifications (../push). Coulisses' src/channels.ts, made generic. All of it
+// @hub/web-kit/alerts: the other ways an app tells someone (ADR-2026-12-25-kit-alerts-and-ai-choice): ntfy,
+// Telegram, a mail, beside the browser's own notifications (../push). Theatre's src/channels.ts, made generic. All of it
 // is optional: a way this server cannot send with is not offered, and each person asks for theirs and proves it (the
 // topic followed, « Start » pressed, the code read) before anything is sent there.
 //
@@ -19,7 +19,7 @@ export const WAYS = ["ntfy", "telegram", "mail"] as const;
 export type WayKind = (typeof WAYS)[number];
 
 /** The table of the people's ways: the app's migration (`migrations/0002_alerts.sql` in the web template). */
-export const ALERTS_MIGRATION = `-- Where else a person asked to be told (hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice): an ntfy topic, a Telegram chat, a
+export const ALERTS_MIGRATION = `-- Where else a person asked to be told (ADR-2026-12-25-kit-alerts-and-ai-choice): an ntfy topic, a Telegram chat, a
 -- mail address. on_at: since when; empty, the address is not proven yet. code: what proves it, for a few minutes.
 -- asks, asked_day: how many codes were asked that day.
 CREATE TABLE IF NOT EXISTS alert_ways (

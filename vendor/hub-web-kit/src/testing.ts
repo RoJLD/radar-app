@@ -43,7 +43,7 @@ export function fakeD1(db: DatabaseSync): D1Like {
   };
 }
 
-/** The store, noting each statement that writes; `taken()` answers those since the last call, each once. From Coulisses' tests. */
+/** The store, noting each statement that writes; `taken()` answers those since the last call, each once. From Theatre's tests. */
 export function watchWrites(db: SqlDb): { db: SqlDb; taken(): string[] } {
   let seen = new Set<string>();
   const note = (sql: string) => {

@@ -1,5 +1,4 @@
-// @hub/web-kit/access: who may do what in a space (hub-apps ADR-2026-12-25-kit-access-piece, brain
-// spec-brain-app-access). A space is what the app shares between people (a troupe, a household); its row is the app's,
+// @hub/web-kit/access: who may do what in a space (ADR-2026-12-25-kit-access-piece). A space is what the app shares between people (a troupe, a household); its row is the app's,
 // this piece knows its id alone. Three roles in it: an `organiser` manages it, a `member` reads it and writes what
 // concerns them, a `guest` is whoever holds a sharing link. The host's operator is none of them.
 //
@@ -221,7 +220,7 @@ export interface AccessOptions {
   db: SqlDb;
   now?: () => Date;
   /**
-   * How a new link's token is drawn, for an app whose addresses take one form alone (Coulisses: hexadecimal). At random,
+   * How a new link's token is drawn, for an app whose addresses take one form alone (Theatre: hexadecimal). At random,
    * 128 bits at least; refused when its form is not a link's.
    */
   newToken?: () => string;

@@ -1,4 +1,4 @@
-// @hub/web-kit/opening: an app opened to other people by a setting, while it runs (hub-apps
+// @hub/web-kit/opening: an app opened to other people by a setting, while it runs (
 // ADR-2026-12-25-kit-opening-setting). At first it answers this computer alone and nobody signs in. Opened, it also answers
 // at an https address, and everybody signs in, on this computer too. The server still listens on 127.0.0.1: a proxy the
 // owner sets up (Tailscale, a tunnel) carries the address to it, and nothing here opens a network door.

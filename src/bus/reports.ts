@@ -1,4 +1,4 @@
-// A report that is ready, told to the hub's notification centre (hub-apps ADR-2026-12-25-notification-centre): the
+// A report that is ready, told to the hub's notification centre (ADR-2026-12-25-notification-centre): the
 // event hub/radar/rapport_pret, contract 1. The centre decides where it is shown; Radar's own notifications stay.
 import { reportTitle } from "../core/report-html.ts";
 import type { Report } from "../core/report.ts";

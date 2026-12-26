@@ -7,5 +7,5 @@ the first commit.
 
 - `export/radar/`: `follows.json` and `history.json` as `pnpm export -- --out` writes them for the invented user of
   `tests/export-world.ts` (format `radar-github-export/1`), which `tests/restore.test.ts` checks the export still
-  writes, then restores (wi-radar-github-import, `src/export/restore.ts`). The summary `README.md` the export writes
+  writes, then restores (`src/export/restore.ts`). The summary `README.md` the export writes
   beside them is left out: the restore does not read it.

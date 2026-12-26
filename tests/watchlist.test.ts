@@ -1,4 +1,4 @@
-// The watchlist (wi-radar-watchlist, SPEC §4.2, ADR « Radar's watchlist »): a follow « À voir » not started yet, its
+// The watchlist (SPEC §4.2, ADR « Radar's watchlist »): a follow « À voir » not started yet, its
 // items out of the feed and the digest until it is started, and the reward's suggestion after an earned session.
 import { describe, expect, it } from "vitest";
 import { createRadar } from "../src/api/radar.ts";
@@ -61,7 +61,7 @@ describe("the items of a follow « À voir »", () => {
 describe("the follows API", () => {
   it("adds a follow « À voir », starts it with PATCH, and refuses an unknown status", async () => {
     const { call } = await testApp();
-    const r = await call("POST", "/api/follows", undefined, { name: "A game", category: "oeuvre", kind: "Jeu", status: "watchlist" });
+    const r = await call("POST", "/api/follows", undefined, { name: "Une partie", category: "oeuvre", kind: "Jeu", status: "watchlist" });
     expect(r.status).toBe(201);
     const f = (await r.json()) as { id: string; status: string };
     expect(f.status).toBe("watchlist");

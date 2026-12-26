@@ -14,7 +14,7 @@ const get = async (path: string, host = `127.0.0.1:${PORT}`) => {
 };
 
 describe("the local server's page", () => {
-  // hub-apps ADR-2026-12-25-kit-writes-same-site: a site open in this PC's browser reaches 127.0.0.1 too.
+  // ADR-2026-12-25-kit-writes-same-site: a site open in this PC's browser reaches 127.0.0.1 too.
   it("refuses a write another site's page sent, and takes the page's own", async () => {
     const db = sqliteDb(memoryDb());
     await new Store(db).ensureUser(ALICE, "Alice");
@@ -27,7 +27,7 @@ describe("the local server's page", () => {
     expect(own.status).toBe(201);
   });
 
-  // hub-apps ADR-2026-12-25-kit-small-guards.
+  // ADR-2026-12-25-kit-small-guards.
   it("refuses a body past the kit's limit, and asks for HTTPS only behind the HTTPS proxy", async () => {
     const db = sqliteDb(memoryDb());
     await new Store(db).ensureUser(ALICE, "Alice");

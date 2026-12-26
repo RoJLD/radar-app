@@ -37,12 +37,12 @@ describe("the hub's logbook", () => {
   });
 
   it("tells an app's own publication only while it is private and the app's", () => {
-    const pub = { v: 1, id: "p1", channel: "jalons", author: { kind: "app", name: "Game Studio" }, type: "note", title: "Jalon atteint", summary: "Le prototype tourne.", url: "http://127.0.0.1:8800/x", published_at: TS, visibility: "private", origin: { kind: "app", ref: "game-studio" } };
-    expect(entryOfRow(row(1, "hub/game-studio/publication", "game-studio", pub), null)).toMatchObject({ title: "Jalon atteint", detail: "game-studio · Le prototype tourne.", url: null });
-    expect(entryOfRow(row(1, "hub/game-studio/publication", "game-studio", { ...pub, url: "https://example.com/x" }), null)).toMatchObject({ url: "https://example.com/x" });
-    expect(entryOfRow(row(1, "hub/game-studio/publication", "game-studio", { ...pub, visibility: "public" }), null)).toBeNull();
-    expect(entryOfRow(row(1, "hub/game-studio/publication", "game-studio", { ...pub, author: { kind: "person", name: "x" } }), null)).toBeNull();
-    expect(entryOfRow(row(1, "hub/game-studio/publication", "game-studio", { ...pub, title: 3 }), null)).toBeNull();
+    const pub = { v: 1, id: "p1", channel: "jalons", author: { kind: "app", name: "Atelier" }, type: "note", title: "Jalon atteint", summary: "Le prototype tourne.", url: "http://127.0.0.1:8800/x", published_at: TS, visibility: "private", origin: { kind: "app", ref: "atelier" } };
+    expect(entryOfRow(row(1, "hub/atelier/publication", "atelier", pub), null)).toMatchObject({ title: "Jalon atteint", detail: "atelier · Le prototype tourne.", url: null });
+    expect(entryOfRow(row(1, "hub/atelier/publication", "atelier", { ...pub, url: "https://example.com/x" }), null)).toMatchObject({ url: "https://example.com/x" });
+    expect(entryOfRow(row(1, "hub/atelier/publication", "atelier", { ...pub, visibility: "public" }), null)).toBeNull();
+    expect(entryOfRow(row(1, "hub/atelier/publication", "atelier", { ...pub, author: { kind: "person", name: "x" } }), null)).toBeNull();
+    expect(entryOfRow(row(1, "hub/atelier/publication", "atelier", { ...pub, title: 3 }), null)).toBeNull();
   });
 
   it("reads the last week first, then only what came since", async () => {
@@ -72,7 +72,7 @@ describe("the hub's logbook", () => {
     await expect(a.fetch({ ...ctx, fetch: (async () => new Response("<html>")) as typeof fetch })).rejects.toThrow(/did not answer as a journal/);
     expect(journalBase(undefined)).toBe("http://127.0.0.1:8795");
     expect(journalBase("http://localhost:9000/x")).toBe("http://localhost:9000");
-    for (const bad of ["http://192.168.1.20:8795", "https://hub.example", "http://user:pw@127.0.0.1:8795", "pas une adresse"]) expect(() => journalBase(bad)).toThrow(SourceError);
+    for (const bad of ["http://192.168.1.20:8795", "https://hub.example", "http://user:pw" + "@127.0.0.1:8795", "pas une adresse"]) expect(() => journalBase(bad)).toThrow(SourceError);
     await expect(hubJournal("http://192.168.1.20:8795").fetch({ ...ctx, fetch })).rejects.toThrow(/another machine is not built/);
   });
 

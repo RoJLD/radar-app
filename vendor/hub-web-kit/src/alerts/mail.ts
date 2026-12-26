@@ -1,4 +1,4 @@
-// One mail, on node:tls alone (hub-apps ADR-2026-12-25-kit-alerts-and-ai-choice), from Coulisses: a login, a subject and a few lines of text. The mailbox takes
+// One mail, on node:tls alone (ADR-2026-12-25-kit-alerts-and-ai-choice), from Theatre: a login, a subject and a few lines of text. The mailbox takes
 // TLS from the first byte (port 465) or right after the hello (STARTTLS, port 587); nothing is said in clear, ever. Both
 // are tried. An error says which kind of trouble it is, and never holds the password.
 import { connect as plain, type Socket } from "node:net";

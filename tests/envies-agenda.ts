@@ -1,5 +1,5 @@
 // Envies' own reader of an app's agenda (hub/<app>/etat/agenda, version 1), copied as it is from envies
-// src/bus/agenda.ts (RoJLD/envies, commit 9c7378c: from MAX_EXTERNAL_ITEMS to agendaOf, the code between
+// src/bus/agenda.ts (commit 9c7378c: from MAX_EXTERNAL_ITEMS to agendaOf, the code between
 // BEGIN and END below), so that Radar's tests check what Radar publishes with the parser Envies runs (SPEC §5.6).
 // tests/agenda.test.ts compares this copy with the sibling checkout's file when one is there.
 // BEGIN envies src/bus/agenda.ts

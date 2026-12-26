@@ -1,4 +1,4 @@
-// The page's side of an account's safety (@hub/web-kit/accounts, hub-apps ADR-2026-12-25-kit-account-panel): one's passkeys,
+// The page's side of an account's safety (@hub/web-kit/accounts, ADR-2026-12-25-kit-account-panel): one's passkeys,
 // the devices signed in and what happened lately, with what a lost phone asks for: taking its key off, signing it out.
 // Served under /kit:
 //

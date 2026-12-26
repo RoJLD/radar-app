@@ -1,4 +1,4 @@
-// The kit's files in an app that does not commit them (kit.json "files": "installed", hub-apps ADR-099), laid without
+// The kit's files in an app that does not commit them (kit.json "files": "installed", ADR-099), laid without
 // the hub: kit.json names the kit's commit, data/kit is a clone of it, data/kit.json remembers where it came from and
 // what was laid. The same files as hub.ps1 adopt and kit-update, so the hub reads them as its own.
 import { createHash } from "node:crypto";

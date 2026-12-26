@@ -1,6 +1,6 @@
 // The ingest API (SPEC §5.3): an ingestor elsewhere asks for the sources due and reports what it found, with the
 // token the host's configuration holds (RADAR_INGEST_TOKEN). Without a token configured, these routes answer 404. The
-// routes and the token's check are the hub kit's (@hub/web-kit/ingest, hub-apps ADR-046); the report's check is Radar's.
+// routes and the token's check are the hub kit's (@hub/web-kit/ingest, ADR-046); the report's check is Radar's.
 import { ingestRoutes } from "@hub/web-kit/ingest";
 import type { Hono } from "hono";
 import { MAX_UPCOMING, type DueSource, type Report } from "../core/ingest.ts";

@@ -1,7 +1,7 @@
 // Radar on Cloudflare Workers: the same app over D1 (binding DB), with passkey accounts at RADAR_ORIGIN (the
 // page's https origin), the ingest API when RADAR_INGEST_TOKEN is set, YouTube when RADAR_YOUTUBE_KEY is (a secret),
 // the GitHub export when RADAR_GITHUB_* are (the token a secret), and the ingestor the proposals and the reports as a cron trigger (scheduled). the owner chose the home PC with Tailscale as the first host
-// (wi-radar-deploy): this entry stays ready for a later Cloudflare host.
+//: this entry stays ready for a later Cloudflare host.
 import { workerEntry } from "@hub/web-kit/server/worker";
 import { d1Db, type D1Like } from "@hub/web-kit/store";
 import { createRadar } from "./api/radar.ts";

@@ -1,4 +1,4 @@
-// Lieux dressed: what surfaces look like up close (hub-apps ADR-2026-12-25-lieux-dressed-view), taken from Coulisses' La
+// Lieux dressed: what surfaces look like up close (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's La
 // Générale (web/rendu.js, web/objets-3d.js): boards, tiles, grass, plaster, wood, cloth, drawn here once, in greys that the
 // colour of each thing tints. No file, no network. And the sky behind a set, and the few shapes three.js does not have.
 // three.js is given. Served as it is at /kit.

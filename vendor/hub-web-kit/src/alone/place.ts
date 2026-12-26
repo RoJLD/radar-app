@@ -1,4 +1,4 @@
-// Where the app lives (hub-apps ADR-2026-12-26-kit-place): this computer, one's own network, Cloudflare, or a server.
+// Where the app lives (ADR-2026-12-26-kit-place): this computer, one's own network, Cloudflare, or a server.
 //
 //   node tools/app.mjs place                                                  the choices, and the one in force
 //   node tools/app.mjs place network    --at <https address> [--name <you>] [--apply]

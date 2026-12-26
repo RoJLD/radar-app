@@ -1,5 +1,5 @@
 // The page's side of a common account (@hub/web-kit/accounts/common), served under /kit/common-account.js: offered beside
-// the app's own passkey, never instead of it (hub-apps ADR-2026-12-25-kit-common-account).
+// the app's own passkey, never instead of it (ADR-2026-12-25-kit-common-account).
 //
 //   import { createCommonAccount } from "/kit/common-account.js";
 //   const common = createCommonAccount();

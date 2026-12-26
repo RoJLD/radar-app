@@ -1,4 +1,4 @@
-// Radar's releases to come on the hub's bus, for Envies' agenda (SPEC §5.6, wi-radar-calendar-events; envies SPEC
+// What Radar publishes for Envies' agenda, the coming releases (SPEC §5.6, envies SPEC
 // §4.1): the retained state hub/radar/etat/agenda, version 1, published at start, after each change Radar sees (a
 // write to its API or a report to its ingest API, a moment later) and on a tick (a check by the ingestor in another
 // process, a release passed), each time only when the items changed since the last one the broker took. One account's:

@@ -1,7 +1,7 @@
 // RSS 2.0 and Atom feeds (topics' news, a blog): the family-agnostic first source. Polite: one conditional GET per
 // check (ETag, Last-Modified), a 15 s timeout, at most 8 MB read (a long podcast's feed holds hundreds of episodes).
 // An article with an audio file is a podcast's episode. YouTube's feeds are refused: its robots.txt
-// disallows them (ddr-2026-12-07-radar-how-to-read-a-youtube-channel); a channel goes through youtube.ts.
+// disallows them (a recorded decision); a channel goes through youtube.ts.
 import { XMLParser } from "fast-xml-parser";
 import { InputError } from "../core/model.ts";
 import { ENTRY_KINDS, SourceError, USER_AGENT, httpUrl, readCapped, type Adapter, type Entry, type EntryKind } from "../core/sources.ts";
@@ -127,7 +127,7 @@ export const rss: Adapter = {
     return { ref: url, settings: { kind } };
   },
   async fetch({ ref, settings, cursor, fetch }) {
-    // A YouTube feed attached before ddr-2026-12-07-radar-how-to-read-a-youtube-channel is no longer read.
+    // A YouTube feed attached before a recorded decision is no longer read.
     if (isYouTube(ref)) throw new SourceError("YouTube's feeds are not read (its robots.txt disallows them): attach the channel as a « Chaîne YouTube » source instead");
     const c = (cursor ? JSON.parse(cursor) : {}) as Cursor;
     const headers: Record<string, string> = { "user-agent": USER_AGENT, accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5" };

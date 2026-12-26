@@ -1,4 +1,4 @@
-// The way back to Hub d'apps, for the page of another hub (hub-apps ADR-2026-12-20-hubs-way-back): a browser module,
+// The way back to Hub d'apps, for the page of another hub (ADR-2026-12-20-hubs-way-back): a browser module,
 // served under /kit/hubs.js. Hub d'apps' page has a random port and a token per start, so no link can lead to it: this
 // asks the app's own server (@hub/web-kit/hub/switch) to have hub.ps1 open it, or bring its open window forward.
 

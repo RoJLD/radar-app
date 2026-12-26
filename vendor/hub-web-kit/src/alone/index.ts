@@ -1,4 +1,4 @@
-// The commands of an app that lives alone (hub-apps ADR-2026-12-25-kit-alone), which its tools/app.mjs runs:
+// The commands of an app that lives alone (ADR-2026-12-25-kit-alone), which its tools/app.mjs runs:
 //
 //   node tools/app.mjs status
 //   node tools/app.mjs open | stop | copy [--daily]
@@ -6,7 +6,7 @@
 //   node tools/app.mjs place [here | network | cloudflare | server | key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply | --rehearse]
 //   node tools/app.mjs update [--apply [--expect <commit>]]
 //   node tools/app.mjs uninstall [--erase-data <app>] [--apply]
-//   node tools/app.mjs link --hub <hub-apps folder> [--apply] | unlink [--apply]
+//   node tools/app.mjs link --hub <hub folder> [--apply] | unlink [--apply]
 //   node tools/app.mjs access [me | private | internet | key] [--at <https address>] [--name <your name>] [--apply]
 //
 // Exit 0 done, 1 failed, 2 refused with nothing changed (the lifecycle contract's codes).
@@ -311,7 +311,7 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
     const { cfg, say } = c;
     if (readPlace(cfg).place !== "here") throw new Refused("the app does not live on this computer: place here --apply first");
     const folder = c.hubFolder ?? c.hub?.link.hub ?? process.env.HUB_ROOT;
-    if (!folder) throw new Refused("say where the hub is: link --hub <hub-apps folder>");
+    if (!folder) throw new Refused("say where the hub is: link --hub <hub folder>");
     const machine = c.machine ?? c.hub?.link.machine;
     const hub = new Hub({ hub: resolve(folder), ...(machine ? { machine } : {}) }, c.exec, c.platform);
     if (!hub.there) throw new Refused(`no hub.ps1 in ${hub.link.hub}`);

@@ -1,4 +1,4 @@
-// A YouTube channel through the YouTube Data API v3 (ddr-2026-12-07-radar-how-to-read-a-youtube-channel: YouTube's
+// A YouTube channel through the YouTube Data API v3 (a recorded decision: YouTube's
 // robots.txt disallows its RSS feeds and its terms bar automated access, so the official API it is), with the owner's key
 // (RADAR_YOUTUBE_KEY, sent in a header, never in an address nor a message). A channel by its address
 // (youtube.com/@handle, /channel/UC...) or id; each upload an entry `yt:<videoId>`, kind `video`.

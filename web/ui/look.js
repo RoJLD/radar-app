@@ -1,5 +1,4 @@
-/* The hub kit's look: day or night, and the app's palettes (kit 0.44.0, hub-apps ADR-2026-12-25-kit-look; brain
-   wi-brain-kit-look; the owner, 2026-12-25: « oui chaque app doit avoir sa charte graphique non ? »). A classic script, no
+/* The hub kit's look: day or night, and the app's palettes (kit 0.44.0, ADR-2026-12-25-kit-look; the owner, 2026-12-25: « oui chaque app doit avoir sa charte graphique non ? »). A classic script, no
    build step, loaded in the page's <head> before its stylesheets, so the first paint already has the right colours:
 
      <script src="/ui/look.js" data-look="theatre"></script>        data-look: the id of the app's look (web/look.json)

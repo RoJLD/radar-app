@@ -1,5 +1,5 @@
 // @hub/web-kit/feeds: an app that collects its own data, or lets Aqueduc collect it, as its setting says
-// (hub-apps ADR-2026-12-26-kit-feeds, brain wi-brain-kit-feeds). The exchange is a file of the common folder,
+// (ADR-2026-12-26-kit-feeds). The exchange is a file of the common folder,
 // contracts/schemas/feed-1.schema.json: no server, no bus, and an app without the ETL works as before.
 //
 //   const got = await collect({

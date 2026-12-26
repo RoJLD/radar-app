@@ -2,7 +2,7 @@
 // an entry, whichever group or publisher released it (several releases of one chapter are one entry). Radar reads only
 // the releases' metadata (title, chapter, group, date), never a chapter itself; the item links to the series' page.
 // Polite: one request per check once the series is known (its title and page kept in the cursor), a 15 s timeout.
-// the owner's choice, 2026-12-07 (ADR « Radar's release sources »): chapters through MangaUpdates, no site that refuses
+// the owner's choice, 2026-12-07: chapters through MangaUpdates, no site that refuses
 // readers or publishes without the rights holders.
 import { InputError } from "../core/model.ts";
 import { SourceError, USER_AGENT, type Adapter, type Entry, type SearchHit } from "../core/sources.ts";

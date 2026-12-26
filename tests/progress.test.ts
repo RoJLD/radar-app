@@ -1,4 +1,4 @@
-// Where the user stands in a follow (wi-radar-progress-tracking): « Vu » moves the progress, the releases raise its total.
+// Where the user stands in a follow: « Vu » moves the progress, the releases raise its total.
 import { describe, expect, it } from "vitest";
 import { priorityOf } from "../src/core/priority.ts";
 import { afterReleased, afterSeen, entryNumber, highest, stepOf } from "../src/core/progress.ts";

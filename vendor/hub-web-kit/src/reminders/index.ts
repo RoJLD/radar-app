@@ -1,5 +1,5 @@
 // @hub/web-kit/reminders: one message a day to each person, at the hour they chose, when there is something to say
-// (hub-apps ADR-2026-12-25-kit-reminders): the job Maison wrote and Plantes copied. The app keeps its own tables and says
+// (ADR-2026-12-25-kit-reminders): the job Maison wrote and Plantes copied. The app keeps its own tables and says
 // what is due; this holds the rest: whose hour has come in their time zone, a day handled once, the devices that are
 // gone, a pass where everything failed tried again at the next one, never two passes at once.
 //

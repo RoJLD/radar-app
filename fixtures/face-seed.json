@@ -1,5 +1,5 @@
 {
-  "note": "The artifact face's seed (kit.json artifact, hub-apps ADR-059): invented titles and names, never real data. The server seeds the local user from it at start when RADAR_SEED names this file.",
+  "note": "The artifact face's seed (kit.json artifact, ADR-059): invented titles and names, never real data. The server seeds the local user from it at start when RADAR_SEED names this file.",
   "follows": [
     { "key": "brume", "name": "Les Gardiens de la Brume", "category": "oeuvre", "kind": "Anime", "progress": { "done": 5, "total": 13, "unit": "épisodes" } },
     { "key": "atlas", "name": "Atlas Fêlé", "category": "oeuvre", "kind": "Scan", "progress": { "done": 112, "total": 115, "unit": "chapitres" } },

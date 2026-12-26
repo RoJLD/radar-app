@@ -1,4 +1,4 @@
-// @hub/web-kit/accounts/common: a common account as one more way into an account the app already holds (hub-apps
+// @hub/web-kit/accounts/common: a common account as one more way into an account the app already holds (
 // ADR-2026-12-25-kit-common-account). Off unless the host names a provider (any OpenID Connect issuer), and then each
 // person's own choice. The app's account keeps its id, its data and its roles: joining adds a row, leaving removes it.
 //

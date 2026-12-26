@@ -1,4 +1,4 @@
-// The artifact face's fixture (hub-apps ADR-059): the reads an app's page makes of its own API, recorded once from the
+// The artifact face's fixture (ADR-059): the reads an app's page makes of its own API, recorded once from the
 // app's server, then answered by the page itself, read-only, where no server is (a Claude artifact). A module in plain
 // JavaScript with its types in JSDoc and no import, so it runs as it is in Node (the recorder, `hub.ps1 artifact`) and
 // in the page (the face; the web template serves this folder at /kit): what is recorded is what is replayed.

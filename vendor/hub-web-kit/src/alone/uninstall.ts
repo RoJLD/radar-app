@@ -1,4 +1,4 @@
-// The app taken off this computer (hub-apps ADR-2026-12-26-kit-uninstall): its folder, its icons, its line in Windows'
+// The app taken off this computer (ADR-2026-12-26-kit-uninstall): its folder, its icons, its line in Windows'
 // list of apps, its entry in the hub. Its data is kept, checked, before anything goes, unless its erasure is asked by name.
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";

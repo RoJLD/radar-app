@@ -1,5 +1,5 @@
-// The reward mode's bridge with App Focus (wi-radar-focus-bridge, SPEC §5.5): a completed App Focus session, read
-// from the hub's bus (hub/focus/session_fin, hub-apps ADR-019), unlocks the feed of the users who turned the
+// The reward mode's bridge with App Focus (SPEC §5.5): a completed App Focus session, read
+// from the hub's bus (hub/focus/session_fin, ADR-019), unlocks the feed of the users who turned the
 // bridge on, for REWARD_UNLOCK_MIN minutes after the session's end. Pure functions: the store keeps the unlocks.
 
 /** The topic App Focus publishes a session's outcome on. */

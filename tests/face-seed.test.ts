@@ -1,4 +1,4 @@
-// The artifact face's seed (kit.json artifact, hub-apps ADR-059): the invented follows and items the server seeds at
+// The artifact face's seed (kit.json artifact, ADR-059): the invented follows and items the server seeds at
 // start when `hub.ps1 artifact radar` starts it on a throwaway store (RADAR_SEED), before recording the face's fixture.
 // The seed must still apply whole, and every read the face records must answer, or the face would show less than the
 // seed says.

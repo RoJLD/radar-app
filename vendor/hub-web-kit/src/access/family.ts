@@ -1,4 +1,4 @@
-// @hub/web-kit/access/family: apps that share the same spaces (the Coulisses apps: a troupe). One of them holds the
+// @hub/web-kit/access/family: apps that share the same spaces (the Theatre apps: a troupe). One of them holds the
 // members, the roles and the links; the others ask it who a link's holder is and keep no second list.
 //
 //   app.route("/", familyRoutes(access));                                  // in the app that holds the spaces

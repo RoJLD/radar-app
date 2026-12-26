@@ -1,4 +1,4 @@
-// An item's priority, by the simple rule (SPEC §7) recommended in ddr-2026-12-07-radar-priority-method and applied
+// An item's priority, by the simple rule (SPEC §7) recommended in a recorded decision and applied
 // provisionally until the owner answers it: a flaw in a tool one uses and the next part of a work you follow are « now », an announcement, a
 // programme, a new video or podcast « this week », an article « later ».
 import type { Priority } from "./model.ts";

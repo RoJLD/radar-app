@@ -1,4 +1,4 @@
-// Lieux dressed: a place that looks like one (hub-apps ADR-2026-12-25-lieux-dressed-view), taken from Coulisses' La Générale
+// Lieux dressed: a place that looks like one (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's La Générale
 // (web/generale-lieu.js, and the light of web/generale-3d.js). Its floors and its walls cut by their openings are the
 // place's model (lieux.js); here: a floor with its thickness, a round one, skirting, lower panels and cornices, framed
 // windows, doors ajar, the walls left out where the audience looks from, side walls and curtains for a stage, items that

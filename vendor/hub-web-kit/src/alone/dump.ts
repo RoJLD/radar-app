@@ -1,5 +1,5 @@
 // A store as SQL text and back, and what it holds, to compare two of them: how an app's data goes to Cloudflare's D1 and
-// comes home (hub-apps ADR-2026-12-26-kit-place). Every value is written by SQLite's own quote(), and a dump is loaded and
+// comes home (ADR-2026-12-26-kit-place). Every value is written by SQLite's own quote(), and a dump is loaded and
 // compared before it is given: a value it would lose is refused, never dropped.
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";

@@ -1,5 +1,4 @@
-// The restore of a GitHub export into a Radar store (wi-radar-github-import, SPEC §8.1, ADR « Radar's import of a
-// GitHub export: its keys, its merge and its command »): the files `radar/follows.json` and `radar/history.json`
+// The restore of a GitHub export into a Radar store (SPEC §8.1): the files `radar/follows.json` and `radar/history.json`
 // (format radar-github-export/1) read back, checked, and merged into the user's data without deleting anything.
 //
 // - the format: only radar-github-export/1; another version, or a malformed entry, is refused with the file and field;

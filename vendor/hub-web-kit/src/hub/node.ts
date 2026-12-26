@@ -1,4 +1,4 @@
-// @hub/web-kit/hub/node: the app's own switch « Laisser allumée » (hub-apps ADR-2026-12-16-keep-on-switch). One route,
+// @hub/web-kit/hub/node: the app's own switch « Laisser allumée » (ADR-2026-12-16-keep-on-switch). One route,
 // /api/hub/keep: GET says whether this app's server stays on, on this machine (the hub's machine file, read only);
 // POST {"on": true|false} changes it, through the hub's one writer (`hub.ps1 keep <app> on|off -Apply`), never by
 // writing the file here. The hub says where it is when it starts the app (HUB_ROOT, HUB_MACHINE); an app that runs

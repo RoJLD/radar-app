@@ -1,4 +1,4 @@
-// Radar's one connection to the hub's bus (hub-apps docs/bus.md, ADR-015) through the kit's client (bus/node.js), as
+// Radar's one connection to the hub's bus (hub docs/bus.md, ADR-015) through the kit's client (bus/node.js), as
 // the identity « radar »: the App Focus bridge reads on it (focus.ts, SPEC §5.5) and the agenda publishes on it
 // (agenda.ts, SPEC §5.6). Without HUB_BUS_URL, or while the broker is away, Radar works as before.
 

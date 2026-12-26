@@ -1,4 +1,4 @@
-// Radar and the hub's notification centre (hub-apps ADR-2026-12-25-notification-centre): a report ready told on the bus,
+// Radar and the hub's notification centre (ADR-2026-12-25-notification-centre): a report ready told on the bus,
 // once, for the published account and the follows that ask; the centre's digest read from its file and shown as text.
 import { sqliteDb } from "@hub/web-kit/store/sqlite";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +11,7 @@ import { reportTeller } from "../src/bus/reports.ts";
 import { readHubDigest } from "../src/core/hub-digest.ts";
 import type { Report } from "../src/core/report.ts";
 import { hubDigestFrom, hubDigestPath } from "../src/node/hub-digest.ts";
+import { HUB_FOLDER } from "../src/node/hub-folder.ts";
 import { ALICE, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
 import { hubNotices } from "../web/logic.js";
@@ -61,8 +62,18 @@ describe("the centre's digest", () => {
     writeFileSync(path, JSON.stringify(file()));
     expect(read()).toEqual([notice()]);
     expect(hubDigestPath({})).toBeNull();
-    expect(hubDigestPath({ LOCALAPPDATA: dir })).toBe(join(dir, "hub-apps", "notices", "digest.json"));
+    expect(hubDigestPath({ LOCALAPPDATA: dir })).toBe(join(dir, HUB_FOLDER, "notices", "digest.json"));
     expect(hubDigestPath({ LOCALAPPDATA: dir, RADAR_HUB_DIGEST: "off" })).toBeNull();
+  });
+
+  it("looks where the setting says, then where the hub says, then in the hub's usual folder", () => {
+    const dir = tmpdir(), env = { LOCALAPPDATA: join(dir, "local"), HUB_CACHE: join(dir, "cache") };
+    expect(hubDigestPath({ ...env, RADAR_HUB_DIGEST: join(dir, "mine.json") })).toBe(join(dir, "mine.json"));
+    expect(hubDigestPath({ ...env, RADAR_HUB_DIGEST: "off" })).toBeNull();
+    expect(hubDigestPath(env)).toBe(join(dir, "cache", "notices", "digest.json"));
+    // Started with Windows, by its icon, or by its own update: the hub said nothing.
+    expect(hubDigestPath({ LOCALAPPDATA: env.LOCALAPPDATA })).toBe(join(dir, "local", HUB_FOLDER, "notices", "digest.json"));
+    expect(hubDigestPath({ ...env, HUB_CACHE: "cache" })).toBe(join(dir, "local", HUB_FOLDER, "notices", "digest.json"));
   });
 
   it("is served to the user signed in, and empty without the hub", async () => {

@@ -1,4 +1,4 @@
-// The page's side of an app's own updates (@hub/web-kit/update/node, hub-apps ADR-2026-12-26-kit-update-notice): a band at
+// The page's side of an app's own updates (@hub/web-kit/update/node, ADR-2026-12-26-kit-update-notice): a band at
 // the top of the page says that a version is out, with what is new, « Mettre à jour et relancer » and « Plus tard ». The
 // update stops the server this page comes from: the page waits, loads itself again, then says how it went. Served under
 // /kit:

@@ -1,5 +1,5 @@
 // Radar's user API (Hono): the same app on Node and on Cloudflare Workers. Who the caller is comes from `auth`
-// (passkey sessions with wi-radar-accounts; a single local user in development, src/node/server.ts).
+// (passkey sessions with a single local user in development, src/node/server.ts).
 import { Hono, type Context } from "hono";
 import {
   CATEGORIES,

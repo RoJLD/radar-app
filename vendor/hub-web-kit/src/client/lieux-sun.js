@@ -1,4 +1,4 @@
-// The sun over a place (Lieux, hub-apps ADR-2026-12-25-lieux-place-format), taken out of Maison: its altitude and
+// The sun over a place (Lieux, ADR-2026-12-25-lieux-place-format), taken out of Maison: its altitude and
 // azimuth by month and clock hour, with the clock's solar time (the longitude, the equation of time, daylight saving), and
 // its direction in the 3D scene. What a window receives stays the app's. A browser module, plain JavaScript with its types
 // in JSDoc, served as it is at /kit; no import, so Node runs it too.

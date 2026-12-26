@@ -181,7 +181,7 @@ Radar reads the household journal the hub's bridge keeps, at `http://127.0.0.1:8
 On the PC that runs the hub, Radar and its notification centre work together:
 
 - a report that is ready, for a follow where you ask for a notification, is also told to the centre by the hub's bus. Radar's own notifications stay.
-- what the centre keeps for the digest is shown at the end of the Digest tab, « Dans tes autres apps ». Radar reads one file, `%LOCALAPPDATA%\hub-apps\notices\digest.json`; `RADAR_HUB_DIGEST` names another, or `off`.
+- what the centre keeps for the digest is shown at the end of the Digest tab, « Dans tes autres apps ». Radar reads one file, `notices/digest.json` in the hub's cache folder: the one the hub names when it starts Radar (`HUB_CACHE`), else its usual one under `%LOCALAPPDATA%` (`src/node/hub-folder.ts`); `RADAR_HUB_DIGEST` names another, or `off`.
 
 Without the hub nothing changes.
 

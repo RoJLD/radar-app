@@ -1,4 +1,4 @@
-// The page's records (hub-apps ADR-2026-12-25-kit-page-base): one store for a page that runs as a Claude artifact today
+// The page's records (ADR-2026-12-25-kit-page-base): one store for a page that runs as a Claude artifact today
 // and as an app of the hub tomorrow. The page reads and writes lists of records by id, the same way in both; where they
 // are kept is a place, named once:
 //   import { artifactPlace, createRecords, localPlace, serverPlace } from "/kit/records.js";

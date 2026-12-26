@@ -1,4 +1,4 @@
-// Lieux: the places the hub's apps share (hub-apps ADR-2026-12-25-lieux-place-format; the format itself is brain's
+// Lieux: the places the hub's apps share (ADR-2026-12-25-lieux-place-format; the format itself is brain's
 // ADR of the same day, lieux/v1). A place is one JSON document: rooms, free walls, windows, doors and items. Here: its
 // check, its geometry, its 3D model as data (three.js draws it, lieux-view.js), and its converters from and to Maison,
 // which all this was taken out of. A browser module, plain JavaScript with its types in JSDoc, served as it is at /kit;
