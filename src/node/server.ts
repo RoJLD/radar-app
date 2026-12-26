@@ -23,6 +23,8 @@
 // RADAR_SMTP_* and RADAR_MAIL_TO (src/mail/mail.ts) send the reports by e-mail. The notifications need nothing: their keys
 // are made at the first start, beside the store.
 //
+// On Windows, a voice of the system reads the month aloud (voice.ts); RADAR_VOICE=off for none.
+//
 // RADAR_AI (src/node/ai.ts), off by default, offers the reports' summaries by an AI.
 //
 // The hub's bus: off without HUB_BUS_URL. On it, the reward mode's bridge with App Focus (SPEC §5.5) and the releases
@@ -50,7 +52,9 @@ import { mailerFrom } from "../mail/mail.ts";
 import { buildAndDeliver } from "./deliver.ts";
 import { pushSetup, type PushSetup } from "./push-keys.ts";
 import type { Answer } from "../core/recall.ts";
-import { aiRunnerFrom, answerer, summariser } from "./ai.ts";
+import { aiRunnerFrom, answerer, summariser, trialWriter } from "./ai.ts";
+import { askTrials } from "./trials.ts";
+import { TrialStore } from "../store/trials.ts";
 import { SuggestionStore } from "../store/suggestions.ts";
 import { ReportStore } from "../store/reports.ts";
 import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
@@ -72,6 +76,10 @@ import { seedFile } from "./seed.ts";
 import { shareDoor } from "../api/flux.ts";
 import { doorOf } from "../auth/door.ts";
 import { readPlace, startPrivateDoor } from "./private-door.ts";
+import { voiceFrom } from "./voice.ts";
+import type { Voice } from "../api/audio.ts";
+import { signalsIn } from "./signals.ts";
+import type { SignalSettings } from "../core/signals.ts";
 import { SharingStore } from "../store/sharing.ts";
 
 export const LOCAL_USER = "local";
@@ -100,9 +108,9 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, brain, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; brain?: (userId: string) => BrainProject[]; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
+    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(brain && { brain }) }),
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
@@ -209,8 +217,9 @@ export async function main(): Promise<void> {
   const httpsDir = join(dirname(dbPath), "https");
   const place = auth.mode === "local" ? readPlace(httpsDir) : null;
   const phone = place && { origin: `https://${place.name}:${place.port}`, install: `http://${place.name}:${place.port}/`, expiresAt: place.expiresAt };
-  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
-  const reports = new ReportStore(db);
+  const signals = () => signalsIn(dirname(dbPath));
+  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), signals, voice: voiceFrom(process.env, join(dirname(dbPath), "audio")), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []) });
+  const reports = new ReportStore(db, undefined, undefined, signals);
   if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   if (place) {
     const listen = privatePortFrom(process.env, port);
@@ -228,7 +237,8 @@ export async function main(): Promise<void> {
             for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
             const proposed = await suggestions.lookDue(fetch, console.log);
             if (proposed) console.log(`radar: ${proposed} thing(s) to follow proposed`);
-            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(ai.runner && { summarise: summariser(db, ai.runner) }), log: console.log });
+            const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(ai.runner && { summarise: summariser(db, ai.runner), suggestTrial: trialWriter(db, ai.runner) }), log: console.log });
+            await askTrials({ trials: new TrialStore(db), notify: push.send && createPush({ db, ...push }).notify, log: console.log });
             if (r.checked || built) console.log(`radar: ${r.checked} source(s) read, ${r.added} new item(s), ${built} report(s) built`);
           },
         });

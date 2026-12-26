@@ -27,15 +27,63 @@ export const RECIPES = [
     on: 'Et surtout de : des mots équivalents, séparés par des virgules',
     hint: 'Exemple : « L’IA change-t-elle le rôle des managers ? », avec « IA, intelligence artificielle » puis « manager, encadrement ». Chaque mois, un rapport fait le point. Si l’IA des résumés est activée, elle rédige une réponse et dit ce qui a changé ; sinon tu as les articles, triés.',
   },
+  {
+    id: 'outils',
+    label: 'Les outils d’une app',
+    name: 'Le nom de l’app',
+    list: 'Son package.json ou son requirements.txt, collé en entier, ou une liste : npm:nom, pypi:nom, github:propriétaire/dépôt',
+    hint: 'Radar annonce les nouvelles versions, sans les simples correctifs, et les failles connues des versions npm que tu utilises. Il n’envoie que le nom et la version de chaque outil à npm, PyPI ou GitHub, jamais ton fichier.',
+  },
+  {
+    id: 'agenda',
+    label: 'Ce qui se passe près de chez moi, ou dans mon métier',
+    name: 'Le nom que tu lui donnes',
+    pages: 'Les agendas publics à lire, une adresse par ligne',
+    match: 'Ne garder que ce qui cite un de ces mots, séparés par des virgules (facultatif)',
+    hint: 'Concerts, expos, associations, conférences : cherche le lien « s’abonner à l’agenda » ou « iCal » (.ics) de ta ville, d’une salle ou d’une association. Beaucoup de pages d’événements marchent aussi telles quelles. Pour les travaux et les avis de ta mairie, choisis « Un droit, une aide, une formation » et donne sa page.',
+  },
+  {
+    id: 'prix',
+    label: 'Le prix d’un produit',
+    name: 'Le produit',
+    pages: 'Sa page chez un ou plusieurs marchands, une adresse par ligne',
+    target: 'Me prévenir à partir de ce prix seulement (facultatif)',
+    hint: 'Radar te prévient quand le prix baisse. Il lit le prix que le marchand écrit pour les moteurs de recherche ; certains marchands refusent la lecture automatique, et Radar te le dira.',
+  },
+  {
+    id: 'bien',
+    label: 'Un bien immobilier',
+    name: 'Ce que tu cherches',
+    pages: 'Les pages d’agences ou de notaires à surveiller, une adresse par ligne',
+    hint: 'Radar dit ce qui a été ajouté ou retiré sur ces pages. Les grands sites d’annonces interdisent souvent la lecture automatique : pour eux, crée plutôt une alerte chez eux.',
+  },
+  {
+    id: 'abonnement',
+    label: 'Un abonnement à ne pas laisser filer',
+    name: 'Son nom',
+    date: 'Son prochain renouvellement',
+    every: 'Il se renouvelle tous les combien de mois ?',
+    notice: 'Son préavis, en jours',
+    price: 'Son prix (facultatif)',
+    hint: 'Le dernier jour pour résilier apparaît dans les dates à ne pas manquer. À partir de trois mois d’engagement, Radar te le dit aussi deux semaines avant. Rien ne sort de Radar.',
+  },
 ];
 const SHOWN = 3;
-const FIELDS = ['name', 'precision', 'about', 'on', 'pages'];
+const FIELDS = ['name', 'precision', 'about', 'on', 'pages', 'list', 'target', 'date', 'every', 'notice', 'price', 'match'];
+
+const lines = (s) => s.split('\n').map((p) => p.trim()).filter(Boolean);
 
 /** The form's values as the API takes them. */
-export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '' }) =>
-  recipe === 'question'
-    ? { recipe, name: name.trim(), about: about.trim(), on: on.trim() }
-    : { recipe, name: name.trim(), precision: precision.trim(), pages: pages.split('\n').map((p) => p.trim()).filter(Boolean) };
+export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '', list = '', target = '', date = '', every = '', notice = '', price = '', match = '' }) => {
+  const base = { recipe, name: name.trim() };
+  if (recipe === 'outils') return { ...base, list };
+  if (recipe === 'question') return { ...base, about: about.trim(), on: on.trim() };
+  if (recipe === 'prix') return { ...base, pages: lines(pages), target: target.trim() };
+  if (recipe === 'agenda') return { ...base, pages: lines(pages), match: match.trim() };
+  if (recipe === 'bien') return { ...base, pages: lines(pages) };
+  if (recipe === 'abonnement') return { ...base, date, every, notice, price: price.trim() };
+  return { ...base, precision: precision.trim(), pages: lines(pages) };
+};
 
 const dayNumber = (iso) => Date.UTC(...iso.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))) / 86400000;
 
@@ -61,7 +109,7 @@ export function deadlinesView(list, now = new Date(), all = false) {
 export function setupRecipes({ api, toast, failed, added }) {
   const box = document.createElement('details');
   box.className = 'rel recipe';
-  box.innerHTML = `<summary>Suivre une entreprise, un droit ou une question</summary>
+  box.innerHTML = `<summary>Suivre une entreprise, un droit, un prix…</summary>
     <form class="src-form">
       <label class="field"><span>Ce que tu veux suivre</span><select name="recipe">${RECIPES.map((r) => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select></label>
       <p class="tag" data-hint></p>
@@ -70,6 +118,13 @@ export function setupRecipes({ api, toast, failed, added }) {
       <label class="field"><span data-for="about"></span><input name="about" maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="on"></span><input name="on" maxlength="200" autocomplete="off"></label>
       <label class="field"><span data-for="pages"></span><textarea name="pages" rows="2" inputmode="url" placeholder="https://…"></textarea></label>
+      <label class="field"><span data-for="list"></span><textarea name="list" rows="5" spellcheck="false"></textarea></label>
+      <label class="field"><span data-for="match"></span><input name="match" maxlength="200" autocomplete="off" placeholder="jazz, exposition, vide-grenier"></label>
+      <label class="field"><span data-for="target"></span><input name="target" inputmode="decimal" maxlength="20" autocomplete="off"></label>
+      <label class="field"><span data-for="date"></span><input name="date" type="date"></label>
+      <label class="field"><span data-for="every"></span><input name="every" type="number" min="1" max="120" placeholder="12"></label>
+      <label class="field"><span data-for="notice"></span><input name="notice" type="number" min="0" max="365" placeholder="0"></label>
+      <label class="field"><span data-for="price"></span><input name="price" maxlength="40" autocomplete="off" placeholder="12,99 € par mois"></label>
       <div class="row end"><button class="btn primary">Suivre</button></div>
     </form>`;
   document.getElementById('packs').after(box);
@@ -85,7 +140,8 @@ export function setupRecipes({ api, toast, failed, added }) {
       s.textContent = r[s.dataset.for] || '';
       s.parentElement.hidden = !r[s.dataset.for];
     }
-    for (const n of ['about', 'on']) field(n).required = Boolean(r[n]);
+    field('pages').required = ['prix', 'bien', 'agenda'].includes(r.id);
+    for (const n of ['about', 'on', 'list', 'date']) field(n).required = Boolean(r[n]);
   };
   field('recipe').addEventListener('change', describe);
   describe();

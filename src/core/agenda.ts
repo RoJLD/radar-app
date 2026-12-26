@@ -48,6 +48,7 @@ export const GENRES: Record<string, string> = {
   programme: "spectacle",
   announcement: "annonce",
   article: "article",
+  alert: "alerte",
 };
 
 const cut = (s: string, max = MAX_TEXT) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);

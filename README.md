@@ -54,11 +54,17 @@ Gmail gives a password for applications once the account has two-step verificati
 
 ### A company, a right or a question
 
-In the Suivis tab, « Suivre une entreprise, un droit ou une question » asks for a name and adds the news of the last month, sorted by relevance. The search goes to Google News, with the name you typed. The pages you give are watched for their changes. Job offers are not collected.
+In the Suivis tab, « Suivre une entreprise, un droit, un prix… » asks for a name and adds the news of the last month, sorted by relevance. The search goes to Google News, with the name you typed. The pages you give are watched for their changes. Job offers are not collected.
 
 The limits written on watched pages (« dépôt avant le 30 juin 2027 ») appear above the feed, with the line that says them. They are read by rules, in French: check the page before you rely on one.
 
 A question is followed with the words that name its two sides. Its monthly report gathers what was published on both; with the AI of the summaries on, it answers the question from those titles and extracts, starting from the answer of the month before.
+
+« Les outils d’une app » takes a `package.json`, a `requirements.txt` or a list, and follows each package: its new versions, patches left out, and the known flaws of the npm versions you use. Radar sends npm, PyPI or GitHub the name of each package, and npm the version, never the file.
+
+« Ce qui se passe près de chez moi » reads public calendars, an iCalendar address (`.ics`) or a page that describes its events with schema.org: concerts, exhibitions, associations, conferences. Each event to come is told once, and again when its date changes. A repeated event counts for its first date only.
+
+« Le prix d’un produit » reads the price a shop writes on its page for the search engines (schema.org) and says when it goes down, or when it reaches yours. « Un bien immobilier » watches the pages you give. « Un abonnement » keeps its renewal date and its notice, and puts the last day to cancel among the dates not to miss. Radar reads robots.txt first, and a site that refuses is not read.
 
 ### One fact, several publishers
 
@@ -72,11 +78,37 @@ With the AI of the summaries on, « Rédiger une réponse » sends it your quest
 
 The date of a reading is kept since this version. What you saw before has none, and is found with « Tout Radar » unless you kept it.
 
+### What rises
+
+« Ce qui monte », in the Digest tab, lists the words and the pairs of words that the titles of the last 14 days hold much more than those of the 8 weeks before, with the articles. « Masquer » hides one, and « Remettre » brings it back. A fact told by ten publishers counts once, and at least three publishers must hold the subject. The reports list those none of their follow's keywords names. It compares words, so read the articles before you conclude. A follow needs a past first: at least 15 titles in those 8 weeks.
+
+The thresholds are in `src/core/signals.ts`. To change some, write them in `data/signals.json`, which Git ignores and Radar reads each time:
+
+```json
+{ "recentDays": 21, "publishers": 2, "strength": 2 }
+```
+
+### Where the sources do not agree
+
+Under it, « Où tes sources ne sont pas d'accord » shows the facts whose titles give different figures for one thing (« 300 postes », « 450 postes ») or speak of a denial, and the subjects, among your keywords and what rises, on which publishers take opposite sides. The feed and the reports say it too. Rules on the words of the titles find them (`src/core/debates.ts`): a title that asks a question, denies, or holds words of both sides is left out. They miss some, and take some irony at its word; they never say who is right.
+
+### The month, aloud
+
+« À écouter », in the Rapports tab, tells the last month and the one under way in a few minutes: for each theme, the first thing to read, the facts several publishers tell, what rises and the opposite views. Rules write the text; a report's AI summary is read too when there is one.
+
+On Windows, « Préparer l'audio » makes a file with a French voice of the system, kept in `data/audio` (about 2 MB a minute, the last four files). It plays on a phone with the screen locked, and downloads for a commute without network. `RADAR_VOICE=off` turns it off. Without that voice, the device you read Radar on reads the text with a voice of its own. No text is sent to a service.
+
 ### Prepare an action, for a project
 
 « Préparer » under an article opens a draft: a task, an event or a message, filled in from the title, the extract and the first date limit they hold. Change it, then keep it: it waits in « À faire », in the Gardés tab. Radar sends nothing. You carry it yourself: an event as a file your calendar opens, a message in your own mail app, without a recipient, and any of them as a text to paste.
 
 In « Mes projets », name a project and the words that concern it. An article whose title holds one of them says « Touche : » and the project's name, and the draft is linked to it. Radar compares words only.
+
+### From reading to doing
+
+A report proposes one thing to try with your team when one of its articles says how to do something. With the AI of the summaries on, for a follow that asks for it, the idea is worded for you, from that article or from the favourite; else you word it. « Essayer », in the Rapports tab, keeps it with a day.
+
+On that day Radar asks above the feed whether it worked, and by a notification when they are on, never before 9. Under the reports, « Ton bilan » counts by month what you marked seen, kept and applied (the actions done and the trials answered). It counts your own gestures only: Radar still does not record clicks or reading time.
 
 ### With your own log of decisions
 
@@ -105,7 +137,7 @@ Paste one in the Gardés tab, or share it to Radar from a phone where the app is
 
 ### Your own algorithm
 
-« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »; Radar does not record clicks or reading time. Each item says why it is where it is.
+« Mon algorithme » orders the feed by criteria you set and see: urgency, relevance, tastes, freshness, length, diversity and surprise, saved as « recettes ». It runs in the page (`web/algo.js`). It learns only from « Utile » and « Pas pour moi »: about a follow, a publisher, a keyword, and a word of the titles once two answers agree on it. An old answer counts for less, half after six months (`LEARN` in `web/algo.js`). Radar does not record clicks or reading time. The panel « Régler » lists all it learned; correct one, « Oublier » one, or erase everything. With the algorithm on, the reports order their articles by these tastes too. Each item says why it is where it is.
 
 ### Things to follow
 

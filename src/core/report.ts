@@ -3,7 +3,10 @@
 import { DIGEST_TIME_ZONE, wallClock, zonedMidnight, type Period } from "./digest.ts";
 import { InputError, type Item } from "./model.ts";
 import { escapeRe, found, isRepeat, plain } from "./relevance.ts";
-import type { Story } from "./stories.ts";
+import type { Signal } from "./signals.ts";
+import { figuresLine, type Debate } from "./debates.ts";
+import { isContested, type Story } from "./stories.ts";
+import { trialFrom, type TrialIdea } from "./trials.ts";
 
 export const REPORT_FREQUENCIES = ["weekly", "monthly"] as const;
 export type ReportFrequency = (typeof REPORT_FREQUENCIES)[number];
@@ -41,15 +44,27 @@ export interface ReportContent {
   articles: ReportEntry[];
   /** The topics in more titles than the period before. */
   rising: { word: string; count: number; before: number }[];
+  /** The subjects on the rise that no keyword of the follow names (core/signals.ts). */
+  emerging?: { word: string; count: number; publishers: number }[];
   silent: { name: string; why: string }[];
   /** A source to discover for this follow, when one waits. */
   discovery?: { title: string; url: string | null; why: string };
   /** The facts several publishers tell (core/stories.ts), the most told first. */
   told?: ReportStory[];
+  /** Two titles that take opposite sides on one subject (core/debates.ts). */
+  debates?: { subject: string; for: ReportView; against: ReportView }[];
   /** Set when the follow is a question (its name ends with « ? »): the answer of the period before, when there was one. */
   question?: { before: string | null };
+  /** One thing to try, from one of its articles (core/trials.ts). */
+  trial?: TrialIdea;
   /** An AI's few lines, when asked; the answer, when the follow is a question. */
   summary?: string;
+}
+
+export interface ReportView {
+  title: string;
+  url: string | null;
+  detail: string;
 }
 
 export interface ReportStory {
@@ -57,6 +72,8 @@ export interface ReportStory {
   url: string | null;
   publishers: string[];
   disputed: boolean;
+  /** The figures its titles do not agree on, one line for each thing counted. */
+  figures?: string[];
 }
 
 /** A follow whose name is a question: its reports answer it, each from the one before. */
@@ -79,6 +96,9 @@ const MAX_ENTRIES = 6;
 const PER_PUBLISHER = 2;
 const MAX_RISING = 5;
 const MAX_TOLD = 5;
+/** The contested facts added to them, and the opposite views. */
+const MAX_CONTESTED = 3;
+const MAX_DEBATES = 3;
 const SUMMARY_LENGTH = 220;
 /** A source without anything new for this long is silent. */
 export const SILENT_DAYS = 60;
@@ -165,6 +185,9 @@ export function buildReport({
   topics,
   silent,
   stories = [],
+  emerging = [],
+  debates = [],
+  taste = () => 0,
 }: {
   name: string;
   items: readonly (Item & { summary: string })[];
@@ -174,10 +197,15 @@ export function buildReport({
   silent: ReportContent["silent"];
   /** What several publishers tell among the items. */
   stories?: readonly Story[];
+  emerging?: readonly Signal[];
+  debates?: readonly Debate[];
+  /** What the user's tastes add to an item's rank (core/ranking.ts). */
+  taste?: (item: Item) => number;
 }): ReportContent {
   // « pas pour moi » leaves the report
+  const rank = new Map(items.map((i) => [i.id, rankOf(i) + taste(i)]));
   const ranked = items.filter((i) => i.feedback !== "not").sort(
-    (a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || rankOf(b) - rankOf(a) || dateOf(b).localeCompare(dateOf(a)),
+    (a, b) => Number(isRepeat(a.title)) - Number(isRepeat(b.title)) || rank.get(b.id)! - rank.get(a.id)! || dateOf(b).localeCompare(dateOf(a)),
   );
   const favourite = ranked[0] ?? null;
   const storyOf = new Map(stories.flatMap((s, n) => s.items.map((i) => [i.id, n] as const)));
@@ -208,16 +236,25 @@ export function buildReport({
   const refused = new Set(items.filter((i) => i.feedback === "not").map((i) => i.id));
   const kept = stories
     .filter((s) => !s.items.some((i) => refused.has(i.id)))
-    .slice(0, MAX_TOLD)
-    .map((s) => ({ title: s.items[0]!.title, url: s.items[0]!.url, publishers: s.publishers, disputed: s.disputed }));
-  return {
-    name,
-    found: ranked.length,
+    .filter((s, n) => n < MAX_TOLD || isContested(s))
+    .slice(0, MAX_TOLD + MAX_CONTESTED)
+    .map((s) => ({ title: s.items[0]!.title, url: s.items[0]!.url, publishers: s.publishers, disputed: s.disputed, ...(s.figures.length && { figures: s.figures.map(figuresLine) }) }));
+  const view = (i: Item): ReportView => ({ title: i.title, url: i.url, detail: publisherOf(i) });
+  const entries = {
     favourite: favourite && toEntry(favourite),
     podcasts: pick(rest.filter((i) => i.audioUrl)),
     articles: pick(rest.filter((i) => !i.audioUrl)),
+  };
+  const trial = trialFrom(entries);
+  return {
+    name,
+    found: ranked.length,
+    ...entries,
+    ...(trial && { trial }),
     rising,
     silent,
+    ...(emerging.length && { emerging: emerging.map((s) => ({ word: s.term, count: s.count, publishers: s.publishers.length })) }),
+    ...(debates.length && { debates: debates.slice(0, MAX_DEBATES).map((d) => ({ subject: d.subject, for: view(d.for[0]!), against: view(d.against[0]!) })) }),
     ...(kept.length && { told: kept }),
   };
 }

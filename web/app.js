@@ -3,9 +3,12 @@ import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
+import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
 import { setupRecall } from './recall.js';
+import { setupAudio } from './audio.js';
+import { setupSignals } from './signals.js';
 import { setupVideos } from './videos.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
@@ -14,7 +17,7 @@ import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } fr
 const api = createApi();
 const $ = (id) => document.getElementById(id);
 
-const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [], links: {} };
+const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [], links: {}, trials: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
 const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
 // a notification opens /?v=rapports
@@ -22,6 +25,8 @@ const asked = new URLSearchParams(window.location.search).get('v');
 let view = VIEWS.includes(asked) ? asked : sharedLink(window.location.search) ? 'gardes' : 'fil';
 let draft = null; // the algorithm being set: the feed follows it, « Enregistrer » keeps it
 let algoOpen = false;
+let allTastes = false; // the panel lists the strongest tastes first, all of them on demand
+const TASTES_SHOWN = 15;
 let feedLimit = FEED_END;
 let unlocked = false;
 let timer = null;
@@ -108,6 +113,7 @@ function renderAlgo() {
   if ($('algo').hidden) return;
   const w = activeProfile(a).weights;
   const tastes = tastesOf(S.items, visibleFollows(), a.tastes);
+  const shownTastes = allTastes ? tastes : tastes.slice(0, TASTES_SHOWN);
   $('algo').innerHTML =
     `<h3>Réglages de « ${esc(activeProfile(a).name)} »</h3><p class="tag">Le fil bouge pendant que tu règles. Rien n’est gardé avant « Enregistrer ».</p>` +
     CRITERIA.map(
@@ -116,15 +122,15 @@ function renderAlgo() {
     `<div class="row"><button class="btn primary" id="algo-save"${draft ? '' : ' disabled'}>Enregistrer</button><button class="btn" id="algo-cancel"${draft ? '' : ' disabled'}>Annuler</button></div>` +
     `<form class="row" id="algo-new"><input id="algo-name" class="algo-name" maxlength="40" placeholder="Nom d’une nouvelle recette" aria-label="Nom d’une nouvelle recette"><button class="btn">Créer</button>${a.profiles.length > 1 ? '<button type="button" class="btn" id="algo-drop">Supprimer cette recette</button>' : ''}</form>` +
     `<h3>Lire cette recette ailleurs</h3><p class="tag">Un flux privé de « ${esc(activeProfile(a).name)} », pour ton lecteur de flux ou un outil. Chaque adresse se coupe quand tu veux.</p>${accessList((x) => x.recipe === activeProfile(a).name)}<div class="row"><button class="btn" data-open-recipe="${esc(activeProfile(a).name)}"${draft || !S.sharing ? ' disabled' : ''}>Créer un flux</button></div>` +
-    '<h3>Ce que Radar a appris de toi</h3><p class="tag">Seulement tes « Utile » et « Pas pour moi ». Corrige une valeur, elle ne bougera plus toute seule.</p>' +
+    '<h3>Ce que Radar a appris de toi</h3><p class="tag">Seulement tes « Utile » et « Pas pour moi ». Un mot des titres compte à partir de deux avis dans le même sens, et un avis ancien pèse moins. Corrige une valeur, elle ne bougera plus toute seule. Avec « Mon algorithme », tes rapports en tiennent compte aussi.</p>' +
     (tastes.length
-      ? tastes
+      ? shownTastes
           .map((t) => {
-            const from = t.fixed ? 'fixé par toi' : `${t.useful} utile${t.useful > 1 ? 's' : ''}, ${t.not} pas pour moi`;
+            const from = t.fixed ? (t.value ? 'fixé par toi' : 'oublié : ne compte plus') : `${t.useful} utile${t.useful > 1 ? 's' : ''}, ${t.not} pas pour moi`;
             const k = esc(t.key);
-            return `<div class="taste"><span>${esc(t.label)}<small>${t.about} · ${from}</small></span>${t.fixed ? `<button class="btn" data-taste="${k}" data-to="">Laisser apprendre</button>` : ''}<button class="btn" data-taste="${k}" data-to="${t.value - 1}" aria-label="Aimer moins ${esc(t.label)}">−</button><b>${t.value > 0 ? '+' : ''}${t.value}</b><button class="btn" data-taste="${k}" data-to="${t.value + 1}" aria-label="Aimer plus ${esc(t.label)}">+</button></div>`;
+            return `<div class="taste"><span>${esc(t.label)}<small>${t.about} · ${from}</small></span>${t.fixed ? `<button class="btn" data-taste="${k}" data-to="">Laisser apprendre</button>` : `<button class="btn" data-taste="${k}" data-to="0" aria-label="Oublier ${esc(t.label)}">Oublier</button>`}<button class="btn" data-taste="${k}" data-to="${t.value - 1}" aria-label="Aimer moins ${esc(t.label)}">−</button><b>${t.value > 0 ? '+' : ''}${t.value}</b><button class="btn" data-taste="${k}" data-to="${t.value + 1}" aria-label="Aimer plus ${esc(t.label)}">+</button></div>`;
           })
-          .join('') + '<div class="row"><button class="btn danger" id="algo-forget">Tout oublier</button></div>'
+          .join('') + (tastes.length > shownTastes.length ? `<div class="row"><button class="btn" id="algo-tastes">Voir les ${tastes.length - shownTastes.length} autres</button></div>` : '') + '<div class="row"><button class="btn danger" id="algo-forget">Tout oublier</button></div>'
       : '<p class="tag">Rien pour l’instant.</p>');
 }
 
@@ -418,7 +424,7 @@ function renderReports() {
   $('rp-list').innerHTML = (S.reports || [])
     .map((r) => {
       const l = reportLine(r);
-      return `<div class="card"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div><button class="btn" data-report="${esc(r.id)}">Lire</button></div>`;
+      return `<div class="card"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(l.title)}</b><small>${esc(l.text)}</small></div><div class="acts">${trialButton(r, S.trials)}<button class="btn" data-report="${esc(r.id)}">Lire</button></div></div>`;
     })
     .join('');
   renderChannels();
@@ -659,8 +665,11 @@ async function load() {
   renderPush();
   render();
   recipes.refresh();
+  void signals.refresh();
+  void audio.refresh();
   door.refresh();
   actions.refresh();
+  trials.refresh();
 }
 
 async function signedIn(promise, done) {
@@ -1046,6 +1055,10 @@ document.addEventListener('click', async (e) => {
     algoOpen = !algoOpen;
     return renderFeed();
   }
+  if (b.id === 'algo-tastes') {
+    allTastes = true;
+    return renderAlgo();
+  }
   if (b.id === 'algo-save') return saveAlgorithm();
   if (b.id === 'algo-cancel') return setAlgorithm(null);
   if (b.id === 'algo-drop') return setAlgorithm(withoutProfile(algorithm()));
@@ -1056,6 +1069,7 @@ document.addEventListener('click', async (e) => {
       await api.forgetFeedback();
       for (const i of S.items) i.feedback = null;
       await setAlgorithm({ ...algorithm(), tastes: {} }, true);
+      void signals.refresh();
     } catch (err) {
       failed(err);
     }
@@ -1072,6 +1086,7 @@ document.addEventListener('click', async (e) => {
     api.patchSettings({ filter: b.dataset.f }).catch(() => {}); // a filter not saved offline is no loss
     return;
   }
+  if (b.dataset.try) return trials.open(S.reports.find((r) => r.id === b.dataset.try));
   if (b.dataset.prepare) return actions.prepare(b.dataset.prepare);
   if (b.dataset.seen) {
     const n = S.items.find((x) => x.id === b.dataset.seen);
@@ -1370,6 +1385,10 @@ const recipes = setupRecipes({
   },
 });
 
+const audio = setupAudio({ api, toast, failed });
+
+const signals = setupSignals({ api, toast, items: () => S.items, follows: visibleFollows, algorithm, setAlgorithm: (next) => setAlgorithm(next, true) });
+
 const actions = setupActions({
   api,
   toast,
@@ -1382,6 +1401,15 @@ const actions = setupActions({
 });
 
 setupRecall({ api, failed });
+const trials = setupTrials({
+  api,
+  toast,
+  failed,
+  changed(list) {
+    S.trials = list;
+    renderReports();
+  },
+});
 
 setupLinks({
   api,

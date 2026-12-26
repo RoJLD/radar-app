@@ -3,7 +3,7 @@
 import { InputError, type Category } from "./model.ts";
 
 /** What an entry is: it sets its priority (core/priority.ts) until the owner decides the method. */
-export const ENTRY_KINDS = ["episode", "chapter", "release", "video", "podcast", "programme", "announcement", "article"] as const;
+export const ENTRY_KINDS = ["episode", "chapter", "release", "video", "podcast", "programme", "announcement", "article", "alert"] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
 export interface Entry {
