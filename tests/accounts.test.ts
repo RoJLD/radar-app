@@ -215,7 +215,7 @@ describe("the account", () => {
 // @hub/web-kit 0.34.1: the device's sign-in and its removal can cross; the removal wins.
 it("opens nothing for a lost device whose passkey was removed while it signed in", async () => {
   const { accounts } = setup();
-  const key = (id: string) => ({ id, userId: "user-1", publicKey: new Uint8Array([1, 2, 3]), counter: 0, transports: [], deviceLabel: id });
+  const key = (id: string) => ({ id, userId: "user-1", publicKey: "AQID", counter: 0, transports: [], deviceLabel: id });
   await accounts.addPasskey(key("pc"), "Alice");
   await accounts.addPasskey(key("phone"));
   const phone = (await accounts.openSession("user-1", "phone"))!;
