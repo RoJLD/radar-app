@@ -5,6 +5,7 @@ import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggest
 import { setupActions, touchLine } from './actions.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
+import { setupVideos } from './videos.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
@@ -557,6 +558,7 @@ function render() {
   renderDiscover();
   renderReports();
   renderLibrary();
+  videos.render();
   renderAccount();
   renderGithubExport();
   banner(S.offline ? `Hors ligne : dernière copie du ${new Date(S.savedAt).toLocaleString('fr-FR')}.` : '');
@@ -1353,6 +1355,8 @@ $('dg-freq').addEventListener('change', async (e) => {
     failed(err);
   }
 });
+
+const videos = setupVideos({ card: (n) => itemCard(n), items: () => S.items, follows: visibleFollows });
 
 const recipes = setupRecipes({
   api,

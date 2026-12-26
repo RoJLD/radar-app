@@ -22,6 +22,11 @@ const kindOf = (v: unknown, field: string): EntryKind => {
   if (!ENTRY_KINDS.includes(v as EntryKind)) throw new InputError(field, `kind must be one of ${ENTRY_KINDS.join(", ")}`);
   return v as EntryKind;
 };
+const minutesOf = (v: unknown, field: string): number | null => {
+  if (v === undefined || v === null) return null;
+  if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > 10_000) throw new InputError(field, "minutes must be an integer from 1 to 10000");
+  return v as number;
+};
 const httpOrNull = (v: unknown, field: string): string | null => {
   const url = str(v, field, 2000, true);
   if (url && !/^https?:\/\//i.test(url)) throw new InputError(field, "url must be http(s)");
@@ -72,6 +77,7 @@ export function parseReport(body: unknown): Report {
         audioUrl: httpOrNull(e.audioUrl, `entries[${i}].audioUrl`),
         summary: str(e.summary, `entries[${i}].summary`, 5000, true) ?? undefined,
         publishedAt: str(e.publishedAt, `entries[${i}].publishedAt`, 40, true),
+        minutes: minutesOf(e.minutes, `entries[${i}].minutes`),
         contentHash: str(e.contentHash, `entries[${i}].contentHash`, 100, true),
       };
     }),

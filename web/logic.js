@@ -83,9 +83,12 @@ export function feedView(items, follows, filter) {
   return { groups, seen: list.filter((i) => i.seen), empty: list.length === 0, allSeen: list.length > 0 && !groups.length };
 }
 
+/** « 45 min », « 1 h 05 ». */
+export const lasts = (minutes) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`);
+
 /** An item's small line: its detail, else its follow; then its relevance when its follow sorts by it. */
 export function itemLine(item, follow) {
-  const line = item.detail || `${follow.name} · ${follow.kind || CATS[follow.category].n}`;
+  const line = [item.detail || `${follow.name} · ${follow.kind || CATS[follow.category].n}`, item.minutes && lasts(item.minutes)].filter(Boolean).join(' · ');
   return Number.isInteger(item.score) ? `${line} · pertinence ${item.score}` : line;
 }
 

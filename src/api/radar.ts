@@ -299,7 +299,7 @@ export function createRadar({ db, auth, phone, store = new Store(db), accounts =
   app.route("/", recipeRoutes({ signedIn, store, sources, adapters }));
 
   // --- the links the user sends themselves (api/links.ts) ---
-  app.route("/", linkRoutes({ signedIn, store, fetch: fetchFn }));
+  app.route("/", linkRoutes({ signedIn, store, adapters, fetch: fetchFn }));
 
   // --- what the user prepares from an item, for their projects (api/actions.ts) ---
   app.route("/", actionRoutes({ signedIn, store, actions, brain }));

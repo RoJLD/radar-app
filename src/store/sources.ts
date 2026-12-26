@@ -175,9 +175,9 @@ export class SourceStore {
       for (const e of kept) {
         writes.push({
           sql: `INSERT OR IGNORE INTO items
-             (id, user_id, follow_id, source, external_id, content_hash, title, detail, summary, url, audio_url, published_at, priority, score, seen, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          params: [this.newId(), src.user_id, src.follow_id, src.source, e.externalId, e.contentHash ?? null, e.title, e.detail ?? "", e.summary ?? "", e.url ?? null, e.audioUrl ?? null, e.publishedAt ?? null, e.priority, e.score, unseen.has(e.externalId) ? 0 : 1, this.iso()],
+             (id, user_id, follow_id, source, external_id, content_hash, title, detail, summary, url, audio_url, published_at, minutes, priority, score, seen, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [this.newId(), src.user_id, src.follow_id, src.source, e.externalId, e.contentHash ?? null, e.title, e.detail ?? "", e.summary ?? "", e.url ?? null, e.audioUrl ?? null, e.publishedAt ?? null, e.minutes ?? null, e.priority, e.score, unseen.has(e.externalId) ? 0 : 1, this.iso()],
         });
       }
       if (baseline && relevance) {
