@@ -41,6 +41,10 @@ If your address has a public certificate already (`tailscale serve --bg --https=
 
 Once open, every device signs in, this computer too: its desktop shortcut does it by itself. « Refermer » closes it at once and keeps your data. Radar stays yours alone: it makes no link for someone else.
 
+### What runs, and when
+
+Digest tab, « Au démarrage et en arrière-plan »: whether Radar starts with Windows, whether it reads your sources and prepares your reports by itself, and whether the AI writes their summaries. A change applies at once. The start with Windows is a scheduled task of your user, `\Radar\Demarrer`, that the switch makes, enables or disables; it can be changed on that computer only. `.\tools\startup.ps1` says its state, `-On` and `-Off` change it.
+
 ### Reports by e-mail
 
 Optional. On Windows, `.\tools\settings.ps1` asks for the mailbox and its password on the computer, keeps them encrypted by Windows in `data/settings.xml`, and starts Radar again. Elsewhere, set these variables in the environment that starts the server, never in a file of this repository:
