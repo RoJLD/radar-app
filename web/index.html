@@ -40,13 +40,14 @@
 </div></nav>
 
 <main class="wrap">
+  <div class="account-box" id="door-in" hidden><p>Cet appareil est relié à ton Radar. Ajoute une passkey pour revenir plus tard sans nouveau lien.</p><button class="btn primary" id="door-passkey">Ajouter une passkey</button><button class="btn" id="door-later">Plus tard</button></div>
   <section id="v-signin" hidden>
     <h2>Bienvenue sur Radar</h2>
     <p class="tag">Ton compte s’ouvre avec une passkey : l’empreinte, le visage ou le code de ton appareil. Aucun mot de passe.</p>
     <div class="account-box">
       <button class="btn primary" id="signin">Se connecter avec une passkey</button>
     </div>
-    <h3 class="group">Pas encore de compte</h3>
+    <h3 class="group" id="signup-title">Pas encore de compte</h3>
     <form class="add" id="signup">
       <input id="signup-name" placeholder="Ton prénom ou un pseudo" required maxlength="60" aria-label="Nom affiché" autocomplete="nickname">
       <button class="btn primary">Créer mon compte</button>
@@ -104,6 +105,7 @@
     <label class="switch"><span><b>Débloquer avec App Focus</b><br><span class="tag">Une session terminée dans App Focus ouvre le fil pendant 30 min (le bus du hub, sur le PC) ; sans lui, le minuteur de la page.</span></span><input type="checkbox" id="focus-bridge"></label>
     <h3 class="group">Compte</h3>
     <div class="account-box" id="account"></div>
+    <div id="door" hidden><h3 class="group">Sur ton téléphone</h3><div class="account-box" id="door-box"></div></div>
     <h3 class="group">Sauvegarde GitHub</h3>
     <div class="account-box" id="github-export"></div>
   </section>
@@ -141,6 +143,16 @@
     <div id="acc-urls"></div>
     <div class="row end"><button type="button" class="btn" id="acc-close">Fermer</button><button class="btn primary" id="acc-create">Créer</button></div>
   </form>
+</dialog>
+
+<dialog id="door-dlg" aria-labelledby="door-title">
+  <div class="src-form">
+    <h3 id="door-title">Relier un appareil</h3>
+    <p class="tag" id="door-help"></p>
+    <div id="door-qr"></div>
+    <label class="field"><span id="door-label"></span><div class="row"><input id="door-link" readonly><button type="button" class="btn" id="door-copy">Copier</button></div></label>
+    <div class="row end"><button type="button" class="btn" id="door-close">Fermer</button></div>
+  </div>
 </dialog>
 
 <dialog id="src-dlg" aria-labelledby="src-title">

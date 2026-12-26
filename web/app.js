@@ -6,6 +6,7 @@ import { setupActions, touchLine } from './actions.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
 import { setupRecipes } from './recipes.js';
+import { setupDoor } from './door.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
 const api = createApi();
@@ -528,11 +529,11 @@ function renderAccount() {
     return;
   }
   $('account').innerHTML =
-    `<p>Connecté : <b>${esc(me.user.displayName)}</b></p><section id="account-safety" class="opts" hidden></section>` +
-    '<button class="btn" id="add-passkey">Ajouter une passkey (cet appareil)</button>' +
+    `<p>${me.user.id === 'local' ? 'Cet appareil est connecté à ton Radar.' : `Connecté : <b>${esc(me.user.displayName)}</b>`}</p><section id="account-safety" class="opts" hidden></section>` +
+    (me.user.id === 'local' && onThisPc ? '' : '<button class="btn" id="add-passkey">Ajouter une passkey (cet appareil)</button>') +
     '<button class="btn" id="export">Exporter mes données</button>' +
     '<button class="btn" id="logout">Se déconnecter</button>' +
-    '<button class="btn danger" id="delete-account">Supprimer mon compte</button>';
+    (me.user.id === 'local' ? '' : '<button class="btn danger" id="delete-account">Supprimer mon compte</button>'); // the PC's own data: its file
   // The kit's panel of the passkeys, the devices signed in and the last events: one element, put back at each drawing.
   const place = $('account-safety');
   if (safety?.of === me) place.replaceWith(safety.el);
@@ -561,6 +562,8 @@ function render() {
   banner(S.offline ? `Hors ligne : dernière copie du ${new Date(S.savedAt).toLocaleString('fr-FR')}.` : '');
 }
 
+const onThisPc = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
 /** Signed out: the sign-in screen only. */
 function showSignin(note = '') {
   document.querySelector('.tabs').hidden = true;
@@ -568,6 +571,16 @@ function showSignin(note = '') {
   $('v-signin').hidden = false;
   const ok = passkeysAvailable();
   $('signin').disabled = !ok;
+  // a PC opened to its owner's devices takes no new account: a device comes in by a link
+  api.authMode().then(
+    ({ invite }) => {
+      $('signup').hidden = $('signup-title').hidden = Boolean(invite);
+      // its passkeys belong to its private address: on this PC, the shortcut's window comes in by a key
+      $('signin').hidden = Boolean(invite) && onThisPc;
+      if (invite) $('signin-note').textContent = onThisPc ? 'Sur ce PC, ouvre Radar par son raccourci du bureau.' : note || 'Pas de passkey sur cet appareil ? Sur ton PC, dans Radar, choisis « Relier un appareil ».';
+    },
+    () => undefined,
+  );
   $('signup').querySelector('button').disabled = !ok;
   $('signin-note').textContent = ok ? note : 'Ce navigateur ou cette adresse ne permet pas les passkeys : ouvre Radar en https (ou sur localhost).';
   banner('');
@@ -643,6 +656,7 @@ async function load() {
   renderPush();
   render();
   recipes.refresh();
+  door.refresh();
   actions.refresh();
 }
 
@@ -1373,6 +1387,14 @@ setupLinks({
   },
 });
 
+const door = setupDoor({
+  api,
+  toast,
+  failed,
+  reload: load,
+  addPasskey: () => signedIn(registerPasskey(api, { deviceLabel: deviceLabel() }), 'Passkey ajoutée'),
+});
+
 window.addEventListener('online', load);
 
 if ('serviceWorker' in navigator) {
@@ -1381,4 +1403,4 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-load();
+door.enter().then(load);
