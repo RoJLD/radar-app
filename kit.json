@@ -2,7 +2,8 @@
   "kit_version": "0.4.0",
   "app": "radar",
   "bucket": "data/bucket",
-  "pieces": ["install", "claude", "bucket", "devkit", "runtime", "bus"],
+  "pieces": ["install", "claude", "bucket", "devkit", "runtime", "bus", "alone"],
+  "alone": { "port": 8790, "store": "data/radar.db", "name": "Radar" },
   "artifact": {
     "page": "web/index.html",
     "web": "web",

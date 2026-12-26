@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Everything is typed here, on this PC. data\settings.xml keeps it, out of git; the password in it is encrypted by
-  Windows for this user on this PC alone. tools\launch.ps1 gives it to the server it starts. An empty answer changes
+  Windows for this user on this PC alone. The server reads it when it starts (src\node\kept-settings.ts). An empty answer changes
   nothing.
 
 .PARAMETER Port

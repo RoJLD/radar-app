@@ -33,8 +33,8 @@ export interface ServerOptions<E extends Env = Env, S extends Schema = Schema, B
   routes: Hono<E, S, B>;
   /** The port the server listens on: the Host check needs it. */
   port: number;
-  /** The page's folder (absolute or relative to the working directory). */
-  webRoot: string;
+  /** The page's folder (absolute or relative to the working directory); none for a service, which has no page. */
+  webRoot?: string;
   /** Other folders served under a path (the kit's devkit, a core shared by the page and the API). */
   mounts?: readonly StaticMount[];
   /**
@@ -130,6 +130,7 @@ export function buildServer<E extends Env, S extends Schema, B extends string>(o
   for (const m of mounts) {
     root.use(`${m.prefix}/*`, serveStatic({ root: rel(m.dir), rewriteRequestPath: (p) => p.slice(m.prefix.length) }));
   }
+  if (webRoot === undefined) return root;
   root.use("/*", serveStatic({ root: rel(webRoot) }));
   if (spaFallback) root.get("*", serveStatic({ root: rel(webRoot), path: "index.html" }));
   return root;

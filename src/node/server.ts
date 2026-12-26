@@ -83,6 +83,7 @@ import type { SignalSettings } from "../core/signals.ts";
 import { SharingStore } from "../store/sharing.ts";
 import type { Service, Services, Startup } from "../api/services.ts";
 import { servicesIn, startupOf } from "./services.ts";
+import { startCopies } from "./copies.ts";
 
 export const LOCAL_USER = "local";
 const REPO = join(import.meta.dirname, "..", "..");
@@ -179,6 +180,7 @@ export async function main(): Promise<void> {
   const dbPath = resolve(process.env.RADAR_DB ?? "data/radar.db");
   privateData(REPO); // data/ is its owner's alone on a machine other people use too
   mkdirSync(dirname(dbPath), { recursive: true });
+  startCopies({ root: REPO, dbPath, log: console.log });
 
   const sqlite = openSqlite(dbPath);
   const applied = migrate(sqlite, MIGRATIONS_DIR);

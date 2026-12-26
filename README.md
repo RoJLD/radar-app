@@ -41,6 +41,19 @@ If your address has a public certificate already (`tailscale serve --bg --https=
 
 Once open, every device signs in, this computer too: its desktop shortcut does it by itself. « Refermer » closes it at once and keeps your data. Radar stays yours alone: it makes no link for someone else.
 
+### Copies and updates
+
+While it runs, Radar makes one checked copy of its database a day in `data/backups/`, before anything else at its start, and keeps them 14 days. They are on the same disk as Radar, and hold the follows, the articles and the reports; the settings, the keys and the audio beside the database are not in them.
+
+```bash
+node tools/app.mjs status           # the version, running or not, the copies
+node tools/app.mjs copy             # one more copy, now
+node tools/app.mjs update           # what the published version brings
+node tools/app.mjs update --apply   # takes it
+```
+
+An update copies the data, takes the published version, installs it, starts it and asks whether it answers. If anything fails, the former version and its data come back. On Windows, « Radar - Mettre à jour » in the Start menu does it (`.\install.ps1 -Apply` puts it there). It refuses a folder whose code you changed.
+
 ### What runs, and when
 
 Digest tab, « Au démarrage et en arrière-plan »: whether Radar starts with Windows, whether it reads your sources and prepares your reports by itself, and whether the AI writes their summaries. A change applies at once. The start with Windows is a scheduled task of your user, `\Radar\Demarrer`, that the switch makes, enables or disables; it can be changed on that computer only. `.\tools\startup.ps1` says its state, `-On` and `-Off` change it.

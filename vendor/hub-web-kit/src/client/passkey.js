@@ -65,6 +65,23 @@ export const PASSKEY_TEXTS = {
   unavailable: "Ce navigateur ne peut pas utiliser de clé d'accès ici : ouvrez la page en https, dans un navigateur récent.",
 };
 
+/** The same, for an app that says « tu »: `createSignIn({ texts: PASSKEY_TEXTS_TU })`, `passkeyAdvice(PASSKEY_TEXTS_TU)`. */
+export const PASSKEY_TEXTS_TU = {
+  ...PASSKEY_TEXTS,
+  NotAllowedError: "Rien n'a été validé : la demande a été fermée, a pris trop de temps, ou cet appareil n'a pas de clé d'accès pour ce site. Recommence.",
+  NotSupportedError: "Cet appareil ne sait pas créer cette clé d'accès. Active son verrouillage (code, empreinte ou visage), puis recommence.",
+  OperationError: "Une demande de clé d'accès est déjà ouverte : termine-la d'abord.",
+  other: "L'appareil n'a pas pu utiliser la clé d'accès. Recommence.",
+  offline: "Le serveur ne répond pas. Vérifie ta connexion, puis recommence.",
+  tooMany: "Trop d'essais à la suite. Attends une minute, puis recommence.",
+  inApp: "Cette page est ouverte à l'intérieur d'une autre app, où les clés d'accès ne marchent pas toujours. Ouvre-la dans ton navigateur.",
+  unavailable: "Ce navigateur ne peut pas utiliser de clé d'accès ici : ouvre la page en https, dans un navigateur récent.",
+};
+
+/** Either of them, for a page that says « passkey »: `saysPasskey(PASSKEY_TEXTS_TU)`. @param {typeof PASSKEY_TEXTS} texts */
+export const saysPasskey = (texts) =>
+  /** @type {typeof PASSKEY_TEXTS} */ (Object.fromEntries(Object.entries(texts).map(([k, said]) => [k, said.replaceAll("clés d'accès", "passkeys").replaceAll("clé d'accès", "passkey")])));
+
 /**
  * Whether the page is open inside another app (a link tapped in Instagram, Facebook...): its browser often has no
  * passkeys. Read from the browser's name, so a hint for the page to show, never a reason to refuse.

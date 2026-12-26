@@ -28,6 +28,9 @@ $bucket = Join-Path $root $kit.bucket
 $exportRepo = [Environment]::GetEnvironmentVariable('RADAR_GITHUB_REPO', 'User')
 $exportArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $root 'tools\export.ps1')`""
 
+$updateName = 'Mettre ' + [char]0xE0 + ' jour'
+$updateLnk = Join-Path ([Environment]::GetFolderPath('Programs')) "Radar - $updateName.lnk"
+
 $steps = @(
     @{ name = 'bucket'; what = "the data bucket $($kit.bucket): inbox, outbox, done"
        done = { @('inbox', 'outbox', 'done') | ForEach-Object { Test-Path -LiteralPath (Join-Path $bucket $_) } | Where-Object { -not $_ } | Measure-Object | ForEach-Object { $_.Count -eq 0 } }
@@ -40,13 +43,16 @@ $steps = @(
        done = { $v = (Get-Command node -ErrorAction SilentlyContinue); if (-not $v) { $false } else { [int]((& node --version).TrimStart('v').Split('.')[0]) -ge 24 } }
        run = { throw 'install Node.js 24 or later (https://nodejs.org), then run this again' } },
     @{ name = 'deps'; what = 'the dependencies at pnpm-lock.yaml (pnpm install --frozen-lockfile, the shared store of hub-apps ADR-002); again after a pull that changed the lockfile'
-       done = { $stamp = Join-Path $root 'node_modules\.radar-lock.sha256'
+       done = { $stamp = Join-Path $root 'node_modules\.hub-lock.sha256'
                 (Test-Path -LiteralPath $stamp) -and ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq (Get-FileHash -LiteralPath (Join-Path $root 'pnpm-lock.yaml') -Algorithm SHA256).Hash) }
        run = { Push-Location $root
                try {
                    & pnpm install --frozen-lockfile; if ($LASTEXITCODE) { throw "pnpm install failed ($LASTEXITCODE)" }
-                   Set-Content -LiteralPath (Join-Path $root 'node_modules\.radar-lock.sha256') -Value (Get-FileHash -LiteralPath (Join-Path $root 'pnpm-lock.yaml') -Algorithm SHA256).Hash -Encoding ascii
+                   Set-Content -LiteralPath (Join-Path $root 'node_modules\.hub-lock.sha256') -Value (Get-FileHash -LiteralPath (Join-Path $root 'pnpm-lock.yaml') -Algorithm SHA256).Hash -Encoding ascii
                } finally { Pop-Location } } }
+    @{ name = 'build'; what = 'dist\server.js, what the launcher and tools\app.mjs start (pnpm build)'
+       done = { Test-Path -LiteralPath (Join-Path $root 'dist\server.js') }
+       run = { & node (Join-Path $root 'tools\build-server.mjs'); if ($LASTEXITCODE) { throw "the build failed ($LASTEXITCODE)" } } }
     @{ name = 'shortcut'; what = "the desktop shortcut 'Radar' (tools\launch.ps1: the local server if needed, then an app window)"
        done = { $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Radar.lnk'
                 (Test-Path -LiteralPath $lnk) -and ((New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments -like "*$(Join-Path $root 'tools\launch.ps1')*") }
@@ -57,6 +63,14 @@ $steps = @(
                $sc.IconLocation = "$(Join-Path $root 'web\icons\radar.ico'),0"
                $sc.Description = 'Radar : tout ce que tu suis, un seul fil'
                $sc.WindowStyle = 7
+               $sc.Save() } }
+    @{ name = 'update'; what = "the Start menu's 'Radar - $updateName' (tools\app.mjs update: the data copied, the new version tried, the former one back if it fails)"
+       done = { (Test-Path -LiteralPath $updateLnk) -and ((New-Object -ComObject WScript.Shell).CreateShortcut($updateLnk).Arguments -like "*$(Join-Path $root 'tools\app.mjs')*") }
+       run = { $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($updateLnk)
+               $sc.TargetPath = "$env:SystemRoot\System32\cmd.exe"
+               $sc.Arguments = "/d /s /c `"`"$((Get-Command node).Source)`" `"$(Join-Path $root 'tools\app.mjs')`" update --apply & pause`""
+               $sc.WorkingDirectory = $root
+               $sc.IconLocation = "$(Join-Path $root 'web\icons\radar.ico'),0"
                $sc.Save() } }
     # the owner, 2026-12-08: the export every evening, as a scheduled task (SPEC 8.1).
     @{ name = 'export'; what = $(if ($ExportAt -eq 'off') { "no scheduled task 'Radar\Export GitHub' (-ExportAt off)" }
