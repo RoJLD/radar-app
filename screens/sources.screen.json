@@ -1,0 +1,356 @@
+{
+  "v": 0,
+  "id": "sources",
+  "app": "radar",
+  "name": "Les sources d’un suivi",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Où Radar le surveille-t-il, et où est-ce que je le lis ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Les sources d’un suivi",
+    "about": "Où Radar le surveille-t-il, et où est-ce que je le lis ?",
+    "wireframe": true,
+    "panels": {
+      "lien": {
+        "kind": "form",
+        "title": "Où tu le lis ou le regardes",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "lien": {
+              "type": "string",
+              "title": "Le lien"
+            }
+          }
+        },
+        "order": 0
+      },
+      "propositions": {
+        "kind": "keys",
+        "title": "Proposer depuis les sources",
+        "rows": {
+          "sample": [
+            {
+              "label": "Crunchyroll",
+              "detail": "en streaming"
+            }
+          ]
+        },
+        "order": 1
+      },
+      "avancement": {
+        "kind": "form",
+        "title": "Où tu en es",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nombre": {
+              "type": "string",
+              "title": "Le nombre"
+            },
+            "unite": {
+              "type": "string",
+              "title": "Compté en",
+              "enum": [
+                "épisodes",
+                "chapitres"
+              ]
+            }
+          }
+        },
+        "order": 2
+      },
+      "tri": {
+        "kind": "form",
+        "title": "Tri par pertinence",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "recherches": {
+              "type": "string",
+              "title": "Mots recherchés"
+            },
+            "contexte": {
+              "type": "string",
+              "title": "Contexte"
+            },
+            "ecartes": {
+              "type": "string",
+              "title": "Mots qui écartent un titre"
+            },
+            "minimum": {
+              "type": "string",
+              "title": "Note minimale"
+            }
+          }
+        },
+        "order": 3
+      },
+      "rapport": {
+        "kind": "form",
+        "title": "Rapport automatique",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "frequence": {
+              "type": "string",
+              "title": "Rapport automatique",
+              "enum": [
+                "Aucun",
+                "Chaque semaine",
+                "Chaque mois"
+              ]
+            },
+            "prevenir": {
+              "type": "string",
+              "title": "Me prévenir quand il est prêt"
+            },
+            "e-mail": {
+              "type": "string",
+              "title": "L’envoyer par e-mail"
+            },
+            "synthese": {
+              "type": "string",
+              "title": "L’ouvrir par une synthèse écrite par une IA"
+            }
+          }
+        },
+        "order": 4
+      },
+      "surveille": {
+        "kind": "table",
+        "title": "Où ce suivi est surveillé",
+        "rows": {
+          "sample": [
+            {
+              "label": "Flux RSS ou Atom",
+              "detail": "relevé il y a 2 h"
+            }
+          ]
+        },
+        "order": 5
+      },
+      "chercher": {
+        "kind": "form",
+        "title": "Chercher par nom",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nom": {
+              "type": "string",
+              "title": "Chercher par nom"
+            }
+          }
+        },
+        "order": 7
+      },
+      "source": {
+        "kind": "form",
+        "title": "Ajouter une source",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "title": "Type de source",
+              "enum": [
+                "Flux RSS ou Atom",
+                "Chaîne YouTube",
+                "Anime (AniList)",
+                "Page sans flux"
+              ]
+            },
+            "reference": {
+              "type": "string",
+              "title": "Son adresse ou son numéro"
+            },
+            "reglages": {
+              "type": "string",
+              "title": "Les réglages de ce type"
+            }
+          }
+        },
+        "order": 8
+      }
+    },
+    "actions": [
+      {
+        "id": "retirer-une-source",
+        "label": "Retirer une source",
+        "verb": "retirer-une-source",
+        "order": 6
+      },
+      {
+        "id": "fermer",
+        "label": "Fermer",
+        "verb": "fermer",
+        "order": 9
+      }
+    ]
+  },
+  "acts": {
+    "lien": {
+      "calls": [
+        "PATCH /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "src-link-save": {
+          "src-link": "lien.lien"
+        }
+      }
+    },
+    "propositions": {
+      "calls": [
+        "GET /api/follows/:id/links",
+        "PATCH /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "src-offers-find",
+        "offer=*"
+      ]
+    },
+    "avancement": {
+      "calls": [
+        "PATCH /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "src-at-save": {
+          "src-at": "avancement.nombre",
+          "src-unit": "avancement.unite"
+        }
+      }
+    },
+    "tri": {
+      "calls": [
+        "PATCH /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "rel-off"
+      ],
+      "saves": {
+        "rel-save": {
+          "rel-topics": "tri.recherches",
+          "rel-context": "tri.contexte",
+          "rel-excluded": "tri.ecartes",
+          "rel-minimum": "tri.minimum"
+        }
+      }
+    },
+    "rapport": {
+      "calls": [
+        "PATCH /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "rp-every": {
+          "rp-every": "rapport.frequence",
+          "rp-notify": "rapport.prevenir",
+          "rp-email": "rapport.e-mail",
+          "rp-summary": "rapport.synthese"
+        },
+        "rp-notify": {
+          "rp-every": "rapport.frequence",
+          "rp-notify": "rapport.prevenir",
+          "rp-email": "rapport.e-mail",
+          "rp-summary": "rapport.synthese"
+        },
+        "rp-email": {
+          "rp-every": "rapport.frequence",
+          "rp-notify": "rapport.prevenir",
+          "rp-email": "rapport.e-mail",
+          "rp-summary": "rapport.synthese"
+        },
+        "rp-summary": {
+          "rp-every": "rapport.frequence",
+          "rp-notify": "rapport.prevenir",
+          "rp-email": "rapport.e-mail",
+          "rp-summary": "rapport.synthese"
+        }
+      }
+    },
+    "surveille": {
+      "leads_to": "same",
+      "on_device": "met la source dans le formulaire",
+      "buttons": [
+        "edit-source=*"
+      ]
+    },
+    "retirer-une-source": {
+      "calls": [
+        "DELETE /api/sources/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "un second appui confirme",
+      "buttons": [
+        "unsource=*"
+      ]
+    },
+    "chercher": {
+      "calls": [
+        "GET /api/sources/:id/search"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "hit=*",
+        "src-find"
+      ],
+      "unsaved": {
+        "src-q": "chercher.nom"
+      }
+    },
+    "source": {
+      "calls": [
+        "POST /api/follows/:id/sources"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "src-submit"
+      ],
+      "saves": {
+        "#src-form": {
+          "src-kind": "source.type",
+          "src-ref": "source.reference",
+          "setting=*": "source.reglages"
+        }
+      }
+    },
+    "fermer": {
+      "leads_to": "radar.suivis",
+      "buttons": [
+        "src-cancel"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/source-kinds",
+    "GET /api/follows/:id/sources"
+  ],
+  "states": [
+    "plein",
+    "aucune source",
+    "une source en échec",
+    "source à modifier",
+    "recherche sans résultat",
+    "refusée"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Suivis",
+      "Sources"
+    ]
+  }
+}

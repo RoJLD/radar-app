@@ -1,0 +1,298 @@
+{
+  "v": 0,
+  "id": "rapports",
+  "app": "radar",
+  "name": "Rapports",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Que disent mes thèmes, et qu’en ai-je fait ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Rapports",
+    "about": "Que disent mes thèmes, et qu’en ai-je fait ?",
+    "wireframe": true,
+    "panels": {
+      "demandes": {
+        "kind": "table",
+        "title": "Tes rapports",
+        "rows": {
+          "sample": [
+            {
+              "label": "IA et travail",
+              "detail": "un rapport chaque mois"
+            }
+          ]
+        },
+        "order": 0
+      },
+      "termines": {
+        "kind": "table",
+        "title": "Les rapports terminés",
+        "rows": {
+          "sample": [
+            {
+              "label": "IA et travail, novembre",
+              "detail": "24 contenus"
+            }
+          ]
+        },
+        "order": 1
+      },
+      "essais": {
+        "kind": "table",
+        "title": "De la veille à l’action",
+        "rows": {
+          "sample": [
+            {
+              "label": "Un tour de table d’une minute",
+              "detail": "Ça a marché"
+            }
+          ]
+        },
+        "order": 3
+      },
+      "a-ecouter": {
+        "kind": "keys",
+        "title": "À écouter",
+        "rows": {
+          "sample": [
+            {
+              "label": "Préparer l’audio"
+            },
+            {
+              "label": "Lire sur cet appareil"
+            }
+          ]
+        },
+        "order": 4
+      },
+      "chaines": {
+        "kind": "table",
+        "title": "Chaînes",
+        "rows": {
+          "sample": [
+            {
+              "label": "IA et travail, novembre",
+              "detail": "privé"
+            }
+          ]
+        },
+        "order": 5
+      },
+      "notifications": {
+        "kind": "keys",
+        "title": "Notifications, sur cet appareil",
+        "rows": {
+          "sample": [
+            {
+              "label": "Activer"
+            },
+            {
+              "label": "Essayer"
+            },
+            {
+              "label": "Désactiver"
+            }
+          ]
+        },
+        "order": 8
+      }
+    },
+    "actions": [
+      {
+        "id": "essayer",
+        "label": "Essayer",
+        "verb": "essayer",
+        "order": 2
+      },
+      {
+        "id": "creer-un-lien",
+        "label": "Créer un lien de partage",
+        "verb": "creer-un-lien",
+        "order": 6
+      },
+      {
+        "id": "couper-un-lien",
+        "label": "Couper une adresse",
+        "verb": "couper-un-lien",
+        "order": 7
+      },
+      {
+        "id": "essayer-l-e-mail",
+        "label": "Envoyer un essai",
+        "verb": "essayer-l-e-mail",
+        "order": 9
+      },
+      {
+        "id": "aller-a-fil",
+        "label": "Fil",
+        "verb": "aller-a-fil",
+        "order": 10
+      },
+      {
+        "id": "aller-a-suivis",
+        "label": "Suivis",
+        "verb": "aller-a-suivis",
+        "order": 11
+      },
+      {
+        "id": "aller-a-digest",
+        "label": "Digest",
+        "verb": "aller-a-digest",
+        "order": 12
+      },
+      {
+        "id": "aller-a-gardes",
+        "label": "Gardés",
+        "verb": "aller-a-gardes",
+        "order": 13
+      }
+    ]
+  },
+  "acts": {
+    "demandes": {
+      "calls": [
+        "POST /api/follows/:id/report"
+      ],
+      "leads_to": "radar.rapport",
+      "buttons": [
+        "report-now=*"
+      ]
+    },
+    "termines": {
+      "leads_to": "radar.rapport",
+      "buttons": [
+        "report=*"
+      ]
+    },
+    "essayer": {
+      "leads_to": "radar.essayer",
+      "buttons": [
+        "try=*"
+      ]
+    },
+    "essais": {
+      "calls": [
+        "DELETE /api/trials/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation avant de supprimer",
+      "buttons": [
+        "drop-trial=*"
+      ]
+    },
+    "a-ecouter": {
+      "calls": [
+        "POST /api/audio/:month"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "audio-make=*",
+        "audio-read=*"
+      ]
+    },
+    "chaines": {
+      "calls": [
+        "PATCH /api/publications/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation avant de partager",
+      "buttons": [
+        "publication=*"
+      ]
+    },
+    "creer-un-lien": {
+      "leads_to": "radar.adresse",
+      "buttons": [
+        "open-channel=*"
+      ]
+    },
+    "couper-un-lien": {
+      "calls": [
+        "DELETE /api/accesses/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "cut=*"
+      ]
+    },
+    "notifications": {
+      "calls": [
+        "POST /api/push/:verb"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "push-on",
+        "push-test",
+        "push-off"
+      ]
+    },
+    "essayer-l-e-mail": {
+      "calls": [
+        "POST /api/mail/test"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "mail-test"
+      ]
+    },
+    "aller-a-fil": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "v=fil"
+      ]
+    },
+    "aller-a-suivis": {
+      "leads_to": "radar.suivis",
+      "buttons": [
+        "v=suivis"
+      ]
+    },
+    "aller-a-digest": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "v=digest"
+      ]
+    },
+    "aller-a-gardes": {
+      "leads_to": "radar.gardes",
+      "buttons": [
+        "v=gardes"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/reports",
+    "GET /api/trials",
+    "GET /api/balance",
+    "GET /api/audio",
+    "GET /api/channels",
+    "GET /api/accesses",
+    "GET /api/mail",
+    "GET /api/ai",
+    "GET /api/push"
+  ],
+  "states": [
+    "plein",
+    "aucun rapport",
+    "sans voix",
+    "notifications refusées",
+    "e-mail non configuré",
+    "hors ligne"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Rapports"
+    ]
+  }
+}

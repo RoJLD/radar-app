@@ -1,0 +1,199 @@
+{
+  "v": 0,
+  "id": "algorithme",
+  "app": "radar",
+  "name": "Mon algorithme",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Qu’est-ce qui passe devant, dans mon fil ?",
+  "status": "ok",
+  "describes": "target",
+  "note": "Il s’ouvre au-dessus du fil, qui bouge pendant que l’on règle.",
+  "page": {
+    "v": 1,
+    "title": "Mon algorithme",
+    "about": "Qu’est-ce qui passe devant, dans mon fil ?",
+    "wireframe": true,
+    "panels": {
+      "criteres": {
+        "kind": "form",
+        "title": "Les critères",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "poids": {
+              "type": "string",
+              "title": "Urgence, pertinence, goûts, fraîcheur, durée, diversité, surprise"
+            }
+          }
+        },
+        "order": 0
+      },
+      "nouvelle-recette": {
+        "kind": "form",
+        "title": "Créer une recette",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nom": {
+              "type": "string",
+              "title": "Nom d’une nouvelle recette"
+            }
+          }
+        },
+        "order": 2
+      },
+      "gouts": {
+        "kind": "table",
+        "title": "Ce que Radar a appris de toi",
+        "rows": {
+          "sample": [
+            {
+              "label": "manager",
+              "detail": "mot · 4 utiles, 1 pas pour moi"
+            }
+          ]
+        },
+        "order": 4
+      }
+    },
+    "actions": [
+      {
+        "id": "annuler",
+        "label": "Annuler",
+        "verb": "annuler",
+        "order": 1
+      },
+      {
+        "id": "supprimer-la-recette",
+        "label": "Supprimer cette recette",
+        "verb": "supprimer-la-recette",
+        "order": 3
+      },
+      {
+        "id": "tout-oublier",
+        "label": "Tout oublier",
+        "verb": "tout-oublier",
+        "order": 5
+      },
+      {
+        "id": "creer-un-flux",
+        "label": "Créer un flux",
+        "verb": "creer-un-flux",
+        "order": 6
+      },
+      {
+        "id": "couper-un-flux",
+        "label": "Couper une adresse",
+        "verb": "couper-un-flux",
+        "order": 7
+      },
+      {
+        "id": "refermer",
+        "label": "Régler",
+        "verb": "refermer",
+        "order": 8
+      }
+    ]
+  },
+  "acts": {
+    "criteres": {
+      "calls": [
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "algo-save": {
+          "weight=*": "criteres.poids"
+        }
+      }
+    },
+    "annuler": {
+      "leads_to": "same",
+      "on_device": "revient aux réglages enregistrés",
+      "buttons": [
+        "algo-cancel"
+      ]
+    },
+    "nouvelle-recette": {
+      "leads_to": "same",
+      "on_device": "l’ajoute aux réglages en cours ; « Enregistrer » la garde",
+      "saves": {
+        "#algo-new": {
+          "algo-name": "nouvelle-recette.nom"
+        }
+      }
+    },
+    "supprimer-la-recette": {
+      "leads_to": "same",
+      "on_device": "l’ôte des réglages en cours ; « Enregistrer » le garde",
+      "buttons": [
+        "algo-drop"
+      ]
+    },
+    "gouts": {
+      "leads_to": "same",
+      "on_device": "change les réglages en cours ; « Enregistrer » le garde",
+      "buttons": [
+        "taste=*",
+        "algo-tastes"
+      ]
+    },
+    "tout-oublier": {
+      "calls": [
+        "DELETE /api/feedback",
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "algo-forget"
+      ]
+    },
+    "creer-un-flux": {
+      "leads_to": "radar.adresse",
+      "buttons": [
+        "open-recipe=*"
+      ]
+    },
+    "couper-un-flux": {
+      "calls": [
+        "DELETE /api/accesses/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "cut=*"
+      ]
+    },
+    "refermer": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "algo-open"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/settings",
+    "GET /api/accesses"
+  ],
+  "states": [
+    "plein",
+    "réglages non enregistrés",
+    "rien d’appris",
+    "une seule recette"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Mon algorithme",
+      "Régler"
+    ]
+  }
+}

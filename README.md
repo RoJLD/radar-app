@@ -218,6 +218,10 @@ claude mcp add --scope user radar -- node "$PWD\node_modules\tsx\dist\cli.mjs" "
 
 It opens the store's file read-only, so an agent can change nothing, and it works whether Radar runs or not. It opens no port. What an agent reads there goes to the AI that agent uses. `claude mcp remove --scope user radar` takes it back.
 
+## The screens, described
+
+`screens/` holds one file per screen: whom it is for, its question, its pieces, what each button does and which fields it saves. `screens/parcours.json` holds the journeys from one screen to the next. `tests/screens.test.ts` compares them with the page and the server, so a pull request that changes a button or a field changes its file too.
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share this code for any noncommercial purpose.

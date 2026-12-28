@@ -1,0 +1,393 @@
+{
+  "v": 0,
+  "id": "fil",
+  "app": "radar",
+  "name": "Fil",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Qu’y a-t-il de neuf dans ce que je suis ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Fil",
+    "about": "Qu’y a-t-il de neuf dans ce que je suis ?",
+    "wireframe": true,
+    "panels": {
+      "filtres": {
+        "kind": "keys",
+        "title": "Montrer",
+        "rows": {
+          "sample": [
+            {
+              "label": "Tout"
+            },
+            {
+              "label": "Œuvres"
+            },
+            {
+              "label": "Thèmes"
+            }
+          ]
+        },
+        "order": 0
+      },
+      "ordre": {
+        "kind": "keys",
+        "title": "L’ordre",
+        "rows": {
+          "sample": [
+            {
+              "label": "Par urgence"
+            },
+            {
+              "label": "Mon algorithme"
+            }
+          ]
+        },
+        "order": 1
+      },
+      "recette": {
+        "kind": "form",
+        "title": "La recette",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "recette": {
+              "type": "string",
+              "title": "Recette",
+              "enum": [
+                "Équilibré",
+                "Travail",
+                "Détente",
+                "Surprends-moi"
+              ]
+            }
+          }
+        },
+        "order": 2
+      },
+      "essai": {
+        "kind": "form",
+        "title": "As-tu essayé ?",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "retenu": {
+              "type": "string",
+              "title": "Ce que tu en retiens (facultatif)"
+            }
+          }
+        },
+        "order": 4
+      },
+      "dates": {
+        "kind": "table",
+        "title": "Dates à ne pas manquer",
+        "rows": {
+          "sample": [
+            {
+              "label": "Résilier la salle de sport",
+              "detail": "dans 12 jours"
+            }
+          ]
+        },
+        "order": 5
+      },
+      "recompense": {
+        "kind": "keys",
+        "title": "Ta récompense",
+        "rows": {
+          "sample": [
+            {
+              "label": "Commencer"
+            },
+            {
+              "label": "Autre"
+            }
+          ]
+        },
+        "order": 6
+      },
+      "nouveautes": {
+        "kind": "table",
+        "title": "Les nouveautés",
+        "rows": {
+          "sample": [
+            {
+              "label": "Chapitre 1090",
+              "detail": "Manga · à voir maintenant"
+            },
+            {
+              "label": "Une étude sur le télétravail",
+              "detail": "Thème · 3 médias en parlent"
+            }
+          ]
+        },
+        "order": 7
+      },
+      "avis": {
+        "kind": "keys",
+        "title": "Sous une nouveauté",
+        "rows": {
+          "sample": [
+            {
+              "label": "Utile"
+            },
+            {
+              "label": "Pas pour moi"
+            },
+            {
+              "label": "Garder"
+            },
+            {
+              "label": "Pourquoi je vois ça ?",
+              "detail": "les raisons du tri"
+            }
+          ]
+        },
+        "order": 8
+      },
+      "verrou": {
+        "kind": "keys",
+        "title": "Mode récompense",
+        "rows": {
+          "sample": [
+            {
+              "label": "Lancer le Pomodoro",
+              "detail": "25 minutes"
+            },
+            {
+              "label": "Débloquer"
+            }
+          ]
+        },
+        "order": 11
+      }
+    },
+    "actions": [
+      {
+        "id": "regler",
+        "label": "Régler",
+        "verb": "regler",
+        "order": 3
+      },
+      {
+        "id": "preparer",
+        "label": "Préparer",
+        "verb": "preparer",
+        "order": 9
+      },
+      {
+        "id": "voir-la-suite",
+        "label": "Voir la suite",
+        "verb": "voir-la-suite",
+        "order": 10
+      },
+      {
+        "id": "annuler",
+        "label": "Annuler le dernier geste",
+        "verb": "annuler",
+        "order": 12
+      },
+      {
+        "id": "aller-a-suivis",
+        "label": "Suivis",
+        "verb": "aller-a-suivis",
+        "order": 13
+      },
+      {
+        "id": "aller-a-digest",
+        "label": "Digest",
+        "verb": "aller-a-digest",
+        "order": 14
+      },
+      {
+        "id": "aller-a-rapports",
+        "label": "Rapports",
+        "verb": "aller-a-rapports",
+        "order": 15
+      },
+      {
+        "id": "aller-a-gardes",
+        "label": "Gardés",
+        "verb": "aller-a-gardes",
+        "order": 16
+      }
+    ]
+  },
+  "acts": {
+    "filtres": {
+      "calls": [
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "f=*"
+      ]
+    },
+    "ordre": {
+      "calls": [
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "algo-on=0",
+        "algo-on=1"
+      ]
+    },
+    "recette": {
+      "calls": [
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "algo-profile": {
+          "algo-profile": "recette.recette"
+        }
+      }
+    },
+    "regler": {
+      "leads_to": "radar.algorithme",
+      "buttons": [
+        "algo-open"
+      ]
+    },
+    "essai": {
+      "calls": [
+        "PATCH /api/trials/:id"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "#trial=*": {
+          "name=lesson": "essai.retenu"
+        }
+      }
+    },
+    "dates": {
+      "leads_to": "same",
+      "on_device": "montre la suite",
+      "buttons": [
+        "=Voir la suite (*)"
+      ]
+    },
+    "recompense": {
+      "calls": [
+        "PATCH /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "start=*",
+        "pick-next"
+      ]
+    },
+    "nouveautes": {
+      "calls": [
+        "PATCH /api/items/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "seen=*"
+      ]
+    },
+    "avis": {
+      "calls": [
+        "PATCH /api/items/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "touché une seconde fois, l’avis est retiré",
+      "buttons": [
+        "rate=*"
+      ]
+    },
+    "preparer": {
+      "calls": [
+        "GET /api/items/:id/draft"
+      ],
+      "leads_to": "radar.preparer",
+      "buttons": [
+        "prepare=*"
+      ]
+    },
+    "voir-la-suite": {
+      "leads_to": "same",
+      "on_device": "montre vingt nouveautés de plus",
+      "buttons": [
+        "feed-more"
+      ]
+    },
+    "verrou": {
+      "leads_to": "same",
+      "on_device": "ouvre le fil sur cette page",
+      "buttons": [
+        "go",
+        "skip"
+      ]
+    },
+    "annuler": {
+      "calls": [
+        "PATCH /api/items/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "pendant quatre secondes, dans le bandeau",
+      "buttons": [
+        "undo"
+      ]
+    },
+    "aller-a-suivis": {
+      "leads_to": "radar.suivis",
+      "buttons": [
+        "v=suivis"
+      ]
+    },
+    "aller-a-digest": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "v=digest"
+      ]
+    },
+    "aller-a-rapports": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "v=rapports"
+      ]
+    },
+    "aller-a-gardes": {
+      "leads_to": "radar.gardes",
+      "buttons": [
+        "v=gardes"
+      ]
+    }
+  },
+  "loads": [
+    "GET /auth/me",
+    "GET /api/follows",
+    "GET /api/items",
+    "GET /api/settings",
+    "GET /api/digest",
+    "GET /api/reward",
+    "GET /api/stories",
+    "GET /api/deadlines",
+    "GET /api/projects",
+    "GET /api/trials"
+  ],
+  "states": [
+    "plein",
+    "rien de neuf",
+    "tout est vu",
+    "aucun suivi",
+    "verrouillé par le mode récompense",
+    "récompense à prendre",
+    "un essai à raconter",
+    "hors ligne, dernière copie"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/"
+  }
+}
