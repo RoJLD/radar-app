@@ -141,7 +141,7 @@ export function reportLine(r) {
 export function mailView(state) {
   if (!state) return { text: 'Indisponible hors ligne.', can: false };
   if (!state.allowed) return { text: 'Les e-mails de ce serveur sont ceux d’un autre compte.', can: false };
-  if (state.missing.length) return { text: `Pas encore configuré : il manque ${state.missing.join(', ')}. Voir le README de Radar.`, can: false };
+  if (state.missing.length) return { text: `Pas encore activé. Pour la personne qui a installé Radar : il manque ${state.missing.join(', ')}.`, can: false };
   return { text: `Les rapports qui le demandent partent vers ${state.to}, et vers aucune autre adresse.`, can: true };
 }
 
@@ -333,12 +333,14 @@ export function githubExportView(state) {
   if (!state.allowed) return { text: 'La sauvegarde GitHub de ce serveur est celle d’un autre compte.', can: false };
   if (state.missing && state.missing.length) {
     const account = state.missing.includes('RADAR_GITHUB_ACCOUNT') ? ` (ton compte : ${state.account})` : '';
-    return { text: `Pas encore configurée : il manque ${state.missing.join(', ')}${account}. Voir le README de Radar.`, can: false };
+    return { text: `Pas encore activée. Pour la personne qui a installé Radar : il manque ${state.missing.join(', ')}${account}.`, can: false };
   }
   return { text: `Vers ${state.repo} (branche ${state.branch}), un commit par export.`, can: true };
 }
 
+const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+
 /** The toast after an export: the commit made, or nothing new. */
 export function githubExportDone(r) {
-  return r.changed ? `Exporté vers GitHub : ${r.counts.follows} suivi(s), ${r.counts.seen} vu(s), commit ${r.commit.slice(0, 7)}` : 'Rien de nouveau depuis le dernier export';
+  return r.changed ? `Exporté vers GitHub : ${plural(r.counts.follows, 'suivi')}, ${plural(r.counts.seen, 'vu')}, commit ${r.commit.slice(0, 7)}` : 'Rien de nouveau depuis le dernier export';
 }

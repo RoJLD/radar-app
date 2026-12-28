@@ -146,7 +146,7 @@ export function exportFiles({ follows, items }: ExportInput): ExportFiles {
   const readme = [
     "# Radar : mes suivis",
     "",
-    `Export privé de Radar (format \`${EXPORT_FORMAT}\`) : ${counts.follows} suivi(s), dont ${counts.watchlist} « À voir », et ${counts.seen} nouveauté(s) vue(s).`,
+    `Export privé de Radar (format \`${EXPORT_FORMAT}\`) : ${counts.follows} suivi${counts.follows > 1 ? "s" : ""}, dont ${counts.watchlist} « À voir », et ${counts.seen > 1 ? `${counts.seen} nouveautés vues` : `${counts.seen} nouveauté vue`}.`,
     "Les données complètes sont dans `follows.json` (suivis, sources, où tu en es, lien) et `history.json` (ce que tu as vu).",
     "",
     "## Suivis",
