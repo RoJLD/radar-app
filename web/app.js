@@ -189,7 +189,7 @@ function askAccess(target, title, help) {
   accessTarget = target;
   const local = !S.sharing.origin && ['localhost', '127.0.0.1'].includes(window.location.hostname);
   $('acc-title').textContent = title;
-  $('acc-help').textContent = help + (local ? ' Pour l’instant, l’adresse ne marche que sur ce PC. Pour la lire ailleurs, commence par « Sur ton téléphone », dans l’onglet Digest.' : '');
+  $('acc-help').textContent = help + (local ? ' Pour l’instant, l’adresse ne marche que sur ce PC. Pour la lire ailleurs, la personne qui a installé Radar doit d’abord préparer une adresse publique.' : '');
   $('acc-urls').innerHTML = $('acc-name').value = '';
   $('acc-ask').hidden = $('acc-create').hidden = false;
   $('acc-dlg').showModal();
