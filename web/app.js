@@ -1,7 +1,7 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
-import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, switched, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
@@ -116,6 +116,7 @@ function renderAlgo() {
   const w = activeProfile(a).weights;
   const tastes = tastesOf(S.items, visibleFollows(), a.tastes);
   const shownTastes = allTastes ? tastes : tastes.slice(0, TASTES_SHOWN);
+  const typed = $('algo-name')?.value || ''; // the panel is drawn again at each « Vu »
   $('algo').innerHTML =
     `<h3>Réglages de « ${esc(activeProfile(a).name)} »</h3><p class="tag">Le fil bouge pendant que tu règles. Rien n’est gardé avant « Enregistrer ».</p>` +
     CRITERIA.map(
@@ -134,6 +135,7 @@ function renderAlgo() {
           })
           .join('') + (tastes.length > shownTastes.length ? `<div class="row"><button class="btn" id="algo-tastes">Voir les ${tastes.length - shownTastes.length} autres</button></div>` : '') + '<div class="row"><button class="btn danger" id="algo-forget">Tout oublier</button></div>'
       : '<p class="tag">Rien pour l’instant.</p>');
+  $('algo-name').value = typed;
 }
 
 /** The addresses given for one recipe or one channel, each with « Couper ». */
@@ -228,6 +230,19 @@ async function setAlgorithm(next, keep = false) {
   feedLimit = FEED_END;
   renderFeed();
   if (keep) await saveAlgorithm();
+}
+
+/** « Par urgence » or « Mon algorithme »: kept at once, alone. The settings being tried wait for « Enregistrer ». */
+async function switchAlgorithm(on) {
+  const next = switched(S.settings.algorithm || DEFAULT_ALGORITHM, draft, on);
+  try {
+    S.settings = await api.patchSettings({ algorithm: next.save });
+    draft = next.tried;
+  } catch (err) {
+    failed(err);
+  }
+  feedLimit = FEED_END;
+  renderFeed();
 }
 
 async function saveAlgorithm() {
@@ -737,6 +752,14 @@ async function startFollow(f) {
   }
 }
 
+// The page left before the toast's end: what « Ne plus suivre » still had to delete goes now.
+window.addEventListener('pagehide', () => {
+  for (const [id, t] of pendingDeletes) {
+    clearTimeout(t);
+    api.deleteFollow(id, true).catch(() => undefined);
+  }
+});
+
 function deleteFollow(f) {
   const t = setTimeout(async () => {
     pendingDeletes.delete(f.id);
@@ -1054,7 +1077,7 @@ document.addEventListener('click', async (e) => {
   }
   if (b.dataset.suggest) return answerSuggestion(b.dataset.suggest, b.dataset.action);
   if (b.dataset.rate) return rate(b);
-  if (b.dataset.algoOn) return setAlgorithm({ ...algorithm(), on: b.dataset.algoOn === '1' }, true);
+  if (b.dataset.algoOn) return switchAlgorithm(b.dataset.algoOn === '1');
   if (b.id === 'algo-open') {
     algoOpen = !algoOpen;
     return renderFeed();
@@ -1294,7 +1317,10 @@ document.addEventListener('submit', (e) => {
   if (e.target.id !== 'algo-new') return;
   e.preventDefault();
   const next = withProfile(algorithm(), $('algo-name').value);
-  if (next !== algorithm()) setAlgorithm(next);
+  if (next !== algorithm()) {
+    $('algo-name').value = '';
+    setAlgorithm(next);
+  }
   else toast('Donne un nom qui n’existe pas encore');
 });
 

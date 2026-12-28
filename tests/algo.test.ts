@@ -18,7 +18,7 @@ import { SourceStore } from "../src/store/sources.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
-import { CRITERIA, DEFAULT_ALGORITHM, minutesOf, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from "../web/algo.js";
+import { CRITERIA, DEFAULT_ALGORITHM, minutesOf, rank, rankSuggestions, switched, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from "../web/algo.js";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
 import { libraryView } from "../web/logic.js";
 
@@ -107,6 +107,13 @@ describe("the ranking", () => {
     expect(withProfile(a, "Travail")).toBe(a);
     expect(withoutProfile(mine).active).toBe("Équilibré");
     expect(withoutProfile(only({})).profiles).toHaveLength(1);
+  });
+
+  it("keeps « Par urgence » alone: the settings being tried are not saved with it, and go on being tried", () => {
+    const saved = { ...DEFAULT_ALGORITHM, on: true };
+    const tried = withWeight(saved, "fresh", 5);
+    expect(switched(saved, tried, false)).toEqual({ save: { ...saved, on: false }, tried: { ...tried, on: false } });
+    expect(switched(saved, null, false)).toEqual({ save: { ...saved, on: false }, tried: null });
   });
 
   it("orders the proposals by their strength and the taste for the follow they come from", () => {

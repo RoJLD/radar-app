@@ -55,8 +55,9 @@ export function setupTrials({ api, toast, failed, changed }) {
   function render() {
     // not drawn again under the user's fingers
     if (!ask.contains(document.activeElement)) {
+      const typed = new Map([...ask.querySelectorAll('form')].map((f) => [f.dataset.trial, f.elements.namedItem('lesson').value]));
       ask.innerHTML = toAsk(trials || [])
-        .map((t) => `<form class="ask src-form" data-trial="${esc(t.id)}"><b>As-tu essayé : ${esc(t.title)}</b><p class="tag">${from(t)}</p><label class="field"><span>Ce que tu en retiens (facultatif)</span><input name="lesson" maxlength="1000" autocomplete="off"></label><div class="row">${Object.entries(OUTCOMES).map(([k, l]) => `<button class="btn" value="${k}">${l}</button>`).join('')}<button class="btn" value="later">Pas encore</button></div></form>`)
+        .map((t) => `<form class="ask src-form" data-trial="${esc(t.id)}"><b>As-tu essayé : ${esc(t.title)}</b><p class="tag">${from(t)}</p><label class="field"><span>Ce que tu en retiens (facultatif)</span><input name="lesson" maxlength="1000" autocomplete="off" value="${esc(typed.get(t.id) ?? t.lesson ?? '')}"></label><div class="row">${Object.entries(OUTCOMES).map(([k, l]) => `<button class="btn" value="${k}">${l}</button>`).join('')}<button class="btn" value="later">Pas encore</button></div></form>`)
         .join('');
     }
     const drop = (t) => `<button class="btn" data-drop-trial="${esc(t.id)}" aria-label="Supprimer l’essai ${esc(t.title)}">Supprimer</button>`;
@@ -101,7 +102,7 @@ export function setupTrials({ api, toast, failed, changed }) {
     const how = e.submitter && e.submitter.value;
     if (!how) return;
     try {
-      await api.patchTrial(e.target.dataset.trial, how === 'later' ? { askOn: inDays(WAIT_DAYS / 2) } : { outcome: how, lesson: e.target.elements.namedItem('lesson').value });
+      await api.patchTrial(e.target.dataset.trial, { ...(how === 'later' ? { askOn: inDays(WAIT_DAYS / 2) } : { outcome: how }), lesson: e.target.elements.namedItem('lesson').value });
       document.activeElement?.blur();
       await refresh();
       toast(how === 'later' ? 'D’accord, on en reparle dans une semaine' : 'Noté dans ton bilan');

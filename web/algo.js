@@ -226,6 +226,8 @@ export function rankSuggestions(suggestions, items, follows, algo) {
 
 /** The algorithm (its `profiles` are what the page calls « recettes ») with a profile's weight, a taste or a profile changed: a copy, the saved one untouched. */
 export const withWeight = (algo, key, value) => ({ ...algo, profiles: algo.profiles.map((p) => (p.name === activeProfile(algo).name ? { ...p, weights: { ...p.weights, [key]: value } } : p)) });
+/** « Par urgence » or « Mon algorithme » pressed, kept at once: what to save, without the settings being tried, which go on being tried. */
+export const switched = (saved, tried, on) => ({ save: { ...saved, on }, tried: tried && { ...tried, on } });
 export function withTaste(algo, key, value) {
   const tastes = { ...algo.tastes };
   if (value === null) delete tastes[key];

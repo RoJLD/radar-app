@@ -45,7 +45,7 @@ export class TrialStore {
   }
 
   async patch(userId: string, id: string, p: TrialPatch): Promise<Trial | null> {
-    if ("askOn" in p) await this.db.run("UPDATE trials SET ask_on = ?, asked_at = NULL, outcome = NULL, answered_at = NULL WHERE user_id = ? AND id = ?", [p.askOn, userId, id]);
+    if ("askOn" in p) await this.db.run("UPDATE trials SET ask_on = ?, lesson = COALESCE(?, lesson), asked_at = NULL, outcome = NULL, answered_at = NULL WHERE user_id = ? AND id = ?", [p.askOn, p.lesson ?? null, userId, id]);
     else await this.db.run("UPDATE trials SET outcome = ?, lesson = ?, answered_at = COALESCE(answered_at, ?) WHERE user_id = ? AND id = ?", [p.outcome, p.lesson, this.now().toISOString(), userId, id]);
     return this.get(userId, id);
   }

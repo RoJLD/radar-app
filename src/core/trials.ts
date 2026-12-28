@@ -97,11 +97,11 @@ export function parseTrial(b: Record<string, unknown>, now: Date): { title: stri
   return { title, askOn: askDay(b.askOn, now) };
 }
 
-export type TrialPatch = { askOn: string } | { outcome: Outcome; lesson: string };
+export type TrialPatch = { askOn: string; lesson?: string } | { outcome: Outcome; lesson: string };
 
-/** An answer, {outcome, lesson?}, or another day to ask, {askOn}. */
+/** An answer, {outcome, lesson?}, or another day to ask, {askOn, lesson?}: what is already noted waits with the question. */
 export function parseTrialPatch(b: Record<string, unknown>, now: Date): TrialPatch {
-  if (!("outcome" in b)) return { askOn: askDay(b.askOn, now) };
+  if (!("outcome" in b)) return { askOn: askDay(b.askOn, now), ...("lesson" in b ? { lesson: text(b.lesson, "lesson", MAX_LESSON) } : {}) };
   if (!OUTCOMES.includes(b.outcome as Outcome)) throw new InputError("outcome", `outcome must be one of ${OUTCOMES.join(", ")}`);
   return { outcome: b.outcome as Outcome, lesson: text(b.lesson ?? "", "lesson", MAX_LESSON) };
 }
