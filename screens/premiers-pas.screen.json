@@ -1,0 +1,114 @@
+{
+  "v": 0,
+  "id": "premiers-pas",
+  "app": "radar",
+  "name": "Premiers pas",
+  "for": [
+    "un nouvel utilisateur"
+  ],
+  "question": "Par quoi commencer ?",
+  "status": "ok",
+  "describes": "target",
+  "note": "Ils s’affichent en haut du Fil.",
+  "page": {
+    "v": 1,
+    "title": "Premiers pas",
+    "about": "Par quoi commencer ?",
+    "wireframe": true,
+    "panels": {
+      "metier": {
+        "kind": "form",
+        "title": "Choisis ton métier",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "metiers": {
+              "type": "string",
+              "title": "Tes métiers"
+            }
+          }
+        },
+        "order": 0
+      },
+      "idees": {
+        "kind": "keys",
+        "title": "Et une chose à toi ?",
+        "rows": {
+          "sample": [
+            {
+              "label": "Ce qui se passe près de chez moi"
+            },
+            {
+              "label": "Le prix d’un produit"
+            }
+          ]
+        },
+        "order": 1
+      }
+    },
+    "actions": [
+      {
+        "id": "voir-mon-fil",
+        "label": "Voir mon fil",
+        "verb": "voir-mon-fil",
+        "primary": true,
+        "order": 2
+      },
+      {
+        "id": "passer",
+        "label": "Passer",
+        "verb": "passer",
+        "order": 3
+      }
+    ]
+  },
+  "acts": {
+    "metier": {
+      "calls": [
+        "POST /api/packs/:id"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "start-next": {
+          "value=*": "metier.metiers"
+        }
+      }
+    },
+    "idees": {
+      "leads_to": "radar.suivis",
+      "buttons": [
+        "start-idea=*"
+      ]
+    },
+    "voir-mon-fil": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "start-next"
+      ]
+    },
+    "passer": {
+      "leads_to": "radar.fil",
+      "on_device": "ne le propose plus sur cet appareil",
+      "buttons": [
+        "start-skip"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/packs"
+  ],
+  "states": [
+    "1. le métier",
+    "2. une chose à soi",
+    "3. c’est prêt"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "when": "aucun suivi encore"
+  }
+}

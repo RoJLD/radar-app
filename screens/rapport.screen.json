@@ -1,0 +1,99 @@
+{
+  "v": 0,
+  "id": "rapport",
+  "app": "radar",
+  "name": "Un rapport",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Que s’est-il passé sur ce thème ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Un rapport",
+    "about": "Que s’est-il passé sur ce thème ?",
+    "wireframe": true,
+    "panels": {
+      "page": {
+        "kind": "markdown",
+        "title": "Le rapport",
+        "piece": "text",
+        "text": "La page que Radar écrit : la synthèse, les articles, les chiffres.",
+        "order": 0
+      }
+    },
+    "actions": [
+      {
+        "id": "copier",
+        "label": "Copier pour Teams",
+        "verb": "copier",
+        "order": 1
+      },
+      {
+        "id": "page-web",
+        "label": "Page web",
+        "verb": "page-web",
+        "order": 2
+      },
+      {
+        "id": "imprimer",
+        "label": "Imprimer ou PDF",
+        "verb": "imprimer",
+        "order": 3
+      },
+      {
+        "id": "fermer",
+        "label": "Fermer le rapport",
+        "verb": "fermer",
+        "order": 4
+      }
+    ]
+  },
+  "acts": {
+    "copier": {
+      "leads_to": "same",
+      "on_device": "copie le texte",
+      "buttons": [
+        "rp-copy"
+      ]
+    },
+    "page-web": {
+      "leads_to": "same",
+      "on_device": "télécharge la page"
+    },
+    "imprimer": {
+      "leads_to": "same",
+      "on_device": "ouvre l’impression",
+      "buttons": [
+        "rp-print"
+      ]
+    },
+    "fermer": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "rp-close"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/reports/:id/page"
+  ],
+  "states": [
+    "plein",
+    "en cours de période",
+    "copie refusée"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Rapports",
+      "Lire"
+    ]
+  }
+}

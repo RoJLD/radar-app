@@ -1,0 +1,545 @@
+{
+  "v": 0,
+  "id": "digest",
+  "app": "radar",
+  "name": "Digest",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Que retenir de la semaine, et comment Radar marche-t-il ?",
+  "status": "ok",
+  "describes": "target",
+  "note": "Les réglages et le compte sont en bas de cet onglet.",
+  "page": {
+    "v": 1,
+    "title": "Digest",
+    "about": "Que retenir de la semaine, et comment Radar marche-t-il ?",
+    "wireframe": true,
+    "panels": {
+      "resume": {
+        "kind": "keys",
+        "title": "Ton digest de la semaine",
+        "rows": {
+          "sample": [
+            {
+              "label": "12 nouveautés",
+              "detail": "3 à voir maintenant"
+            }
+          ]
+        },
+        "order": 0
+      },
+      "priorite": {
+        "kind": "table",
+        "title": "À voir en priorité",
+        "rows": {
+          "sample": [
+            {
+              "label": "Chapitre 1090",
+              "detail": "Manga"
+            }
+          ]
+        },
+        "order": 1
+      },
+      "avis": {
+        "kind": "keys",
+        "title": "Sous une nouveauté",
+        "rows": {
+          "sample": [
+            {
+              "label": "Utile"
+            },
+            {
+              "label": "Pas pour moi"
+            },
+            {
+              "label": "Garder"
+            },
+            {
+              "label": "Pourquoi je vois ça ?",
+              "detail": "les raisons du tri"
+            }
+          ]
+        },
+        "order": 2
+      },
+      "ce-qui-monte": {
+        "kind": "table",
+        "title": "Ce qui monte",
+        "rows": {
+          "sample": [
+            {
+              "label": "semaine de quatre jours",
+              "detail": "5 faits chez 4 médias"
+            }
+          ]
+        },
+        "order": 4
+      },
+      "desaccords": {
+        "kind": "table",
+        "title": "Où tes sources ne sont pas d’accord",
+        "rows": {
+          "sample": [
+            {
+              "label": "Les chiffres du chômage",
+              "detail": "les chiffres diffèrent"
+            }
+          ]
+        },
+        "order": 5
+      },
+      "autres-apps": {
+        "kind": "table",
+        "title": "Dans tes autres apps",
+        "rows": {
+          "sample": [
+            {
+              "label": "Plantes",
+              "detail": "2 plantes à vérifier"
+            }
+          ]
+        },
+        "order": 6
+      },
+      "frequence": {
+        "kind": "form",
+        "title": "Fréquence du digest",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "frequence": {
+              "type": "string",
+              "title": "Fréquence du digest",
+              "enum": [
+                "Chaque lundi",
+                "Chaque jour",
+                "Jamais"
+              ]
+            }
+          }
+        },
+        "order": 7
+      },
+      "decouverte": {
+        "kind": "table",
+        "title": "Découverte",
+        "rows": {
+          "sample": [
+            {
+              "label": "Un podcast sur le management",
+              "detail": "parce que tu suis « IA et travail »"
+            }
+          ]
+        },
+        "order": 8
+      },
+      "reglages": {
+        "kind": "form",
+        "title": "Réglages du fil",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "proposer": {
+              "type": "string",
+              "title": "Me proposer des choses à suivre"
+            },
+            "recompense": {
+              "type": "string",
+              "title": "Mode récompense"
+            },
+            "focus": {
+              "type": "string",
+              "title": "Débloquer avec App Focus"
+            }
+          }
+        },
+        "order": 9
+      },
+      "compte": {
+        "kind": "table",
+        "title": "Compte",
+        "rows": {
+          "sample": [
+            {
+              "label": "Téléphone",
+              "detail": "connecté hier"
+            }
+          ]
+        },
+        "order": 10
+      },
+      "telephone": {
+        "kind": "form",
+        "title": "Sur ton téléphone",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "adresse": {
+              "type": "string",
+              "title": "L’adresse privée de Radar"
+            }
+          }
+        },
+        "order": 15
+      },
+      "arriere-plan": {
+        "kind": "form",
+        "title": "Au démarrage et en arrière-plan",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "services": {
+              "type": "string",
+              "title": "Ce que Radar fait seul",
+              "enum": [
+                "Démarrer avec Windows",
+                "Relever mes sources tout seul",
+                "Préparer mes rapports",
+                "Écrire les synthèses avec l’IA"
+              ]
+            }
+          }
+        },
+        "order": 19
+      }
+    },
+    "actions": [
+      {
+        "id": "preparer",
+        "label": "Préparer",
+        "verb": "preparer",
+        "order": 3
+      },
+      {
+        "id": "ajouter-une-passkey",
+        "label": "Ajouter une passkey (cet appareil)",
+        "verb": "ajouter-une-passkey",
+        "order": 11
+      },
+      {
+        "id": "exporter",
+        "label": "Exporter mes données",
+        "verb": "exporter",
+        "order": 12
+      },
+      {
+        "id": "se-deconnecter",
+        "label": "Se déconnecter",
+        "verb": "se-deconnecter",
+        "order": 13
+      },
+      {
+        "id": "supprimer-mon-compte",
+        "label": "Supprimer mon compte",
+        "verb": "supprimer-mon-compte",
+        "order": 14
+      },
+      {
+        "id": "relier-un-appareil",
+        "label": "Relier un appareil",
+        "verb": "relier-un-appareil",
+        "order": 16
+      },
+      {
+        "id": "installer-le-certificat",
+        "label": "Installer le certificat (une fois)",
+        "verb": "installer-le-certificat",
+        "order": 17
+      },
+      {
+        "id": "refermer",
+        "label": "Refermer",
+        "verb": "refermer",
+        "order": 18
+      },
+      {
+        "id": "relever-maintenant",
+        "label": "Relever maintenant",
+        "verb": "relever-maintenant",
+        "order": 20
+      },
+      {
+        "id": "exporter-vers-github",
+        "label": "Exporter vers GitHub",
+        "verb": "exporter-vers-github",
+        "order": 21
+      },
+      {
+        "id": "aller-a-fil",
+        "label": "Fil",
+        "verb": "aller-a-fil",
+        "order": 22
+      },
+      {
+        "id": "aller-a-suivis",
+        "label": "Suivis",
+        "verb": "aller-a-suivis",
+        "order": 23
+      },
+      {
+        "id": "aller-a-rapports",
+        "label": "Rapports",
+        "verb": "aller-a-rapports",
+        "order": 24
+      },
+      {
+        "id": "aller-a-gardes",
+        "label": "Gardés",
+        "verb": "aller-a-gardes",
+        "order": 25
+      }
+    ]
+  },
+  "acts": {
+    "priorite": {
+      "calls": [
+        "PATCH /api/items/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "seen=*"
+      ]
+    },
+    "avis": {
+      "calls": [
+        "PATCH /api/items/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "touché une seconde fois, l’avis est retiré",
+      "buttons": [
+        "rate=*"
+      ]
+    },
+    "preparer": {
+      "calls": [
+        "GET /api/items/:id/draft"
+      ],
+      "leads_to": "radar.preparer",
+      "buttons": [
+        "prepare=*"
+      ]
+    },
+    "ce-qui-monte": {
+      "calls": [
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "hide=*",
+        "unhide=*"
+      ]
+    },
+    "frequence": {
+      "calls": [
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "dg-freq": {
+          "dg-freq": "frequence.frequence"
+        }
+      }
+    },
+    "decouverte": {
+      "calls": [
+        "POST /api/suggestions/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "suggest=*"
+      ]
+    },
+    "reglages": {
+      "calls": [
+        "PATCH /api/settings"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "discover-on": {
+          "discover-on": "reglages.proposer"
+        },
+        "reward": {
+          "reward": "reglages.recompense"
+        },
+        "focus-bridge": {
+          "focus-bridge": "reglages.focus"
+        }
+      }
+    },
+    "compte": {
+      "calls": [
+        "GET /auth/sessions",
+        "POST /auth/sessions/close",
+        "POST /auth/logout/others",
+        "POST /auth/passkeys/remove",
+        "GET /auth/events"
+      ],
+      "leads_to": "same",
+      "kit": "/kit/account.js"
+    },
+    "ajouter-une-passkey": {
+      "calls": [
+        "POST /auth/register/options",
+        "POST /auth/register/verify"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "add-passkey",
+        "door-passkey",
+        "door-later"
+      ]
+    },
+    "exporter": {
+      "calls": [
+        "GET /api/account/export"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "export"
+      ]
+    },
+    "se-deconnecter": {
+      "calls": [
+        "POST /auth/logout"
+      ],
+      "leads_to": "radar.connexion",
+      "buttons": [
+        "logout"
+      ]
+    },
+    "supprimer-mon-compte": {
+      "calls": [
+        "DELETE /api/account"
+      ],
+      "leads_to": "radar.connexion",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "delete-account"
+      ]
+    },
+    "telephone": {
+      "calls": [
+        "POST /api/opening"
+      ],
+      "leads_to": "radar.relier-un-appareil",
+      "saves": {
+        "#door-form": {
+          "=L’adresse privée de Radar": "telephone.adresse"
+        }
+      }
+    },
+    "relier-un-appareil": {
+      "calls": [
+        "POST /api/opening/people"
+      ],
+      "leads_to": "radar.relier-un-appareil",
+      "buttons": [
+        "=Relier un appareil"
+      ]
+    },
+    "installer-le-certificat": {
+      "leads_to": "radar.relier-un-appareil",
+      "buttons": [
+        "=Installer le certificat (une fois)"
+      ]
+    },
+    "refermer": {
+      "calls": [
+        "POST /api/opening"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "=Refermer"
+      ]
+    },
+    "arriere-plan": {
+      "calls": [
+        "PUT /api/startup",
+        "PATCH /api/services/:id"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "svc-*": {
+          "svc-*": "arriere-plan.services"
+        }
+      }
+    },
+    "relever-maintenant": {
+      "calls": [
+        "POST /api/services/sources/read"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "=Relever maintenant"
+      ]
+    },
+    "exporter-vers-github": {
+      "calls": [
+        "POST /api/export/github"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "github-run"
+      ]
+    },
+    "aller-a-fil": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "v=fil"
+      ]
+    },
+    "aller-a-suivis": {
+      "leads_to": "radar.suivis",
+      "buttons": [
+        "v=suivis"
+      ]
+    },
+    "aller-a-rapports": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "v=rapports"
+      ]
+    },
+    "aller-a-gardes": {
+      "leads_to": "radar.gardes",
+      "buttons": [
+        "v=gardes"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/digest",
+    "GET /api/signals",
+    "GET /api/suggestions",
+    "GET /api/hub-digest",
+    "GET /api/services",
+    "GET /api/startup",
+    "GET /api/export/github",
+    "GET /api/opening",
+    "GET /api/phone"
+  ],
+  "states": [
+    "plein",
+    "rien d’urgent",
+    "sans digest",
+    "pas assez de recul",
+    "propositions coupées",
+    "mode local",
+    "avec une passkey",
+    "hors ligne"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Digest"
+    ]
+  }
+}

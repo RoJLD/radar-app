@@ -1,0 +1,84 @@
+{
+  "v": 0,
+  "id": "essayer",
+  "app": "radar",
+  "name": "Une chose à essayer",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Que vais-je tenter avec mon équipe ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Une chose à essayer",
+    "about": "Que vais-je tenter avec mon équipe ?",
+    "wireframe": true,
+    "panels": {
+      "essai": {
+        "kind": "form",
+        "title": "L’essai",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "quoi": {
+              "type": "string",
+              "title": "Ce que tu vas essayer avec ton équipe"
+            },
+            "quand": {
+              "type": "string",
+              "title": "Radar te demande si ça a marché le"
+            }
+          }
+        },
+        "order": 0
+      }
+    },
+    "actions": [
+      {
+        "id": "annuler",
+        "label": "Annuler",
+        "verb": "annuler",
+        "order": 1
+      }
+    ]
+  },
+  "acts": {
+    "essai": {
+      "calls": [
+        "POST /api/trials"
+      ],
+      "leads_to": "radar.rapports",
+      "saves": {
+        "#trials": {
+          "name=title": "essai.quoi",
+          "name=askOn": "essai.quand"
+        }
+      }
+    },
+    "annuler": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "close"
+      ]
+    }
+  },
+  "loads": [],
+  "states": [
+    "proposée par une IA",
+    "à écrire",
+    "refusée"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Rapports",
+      "Essayer"
+    ]
+  }
+}

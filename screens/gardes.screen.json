@@ -1,0 +1,410 @@
+{
+  "v": 0,
+  "id": "gardes",
+  "app": "radar",
+  "name": "Gardés",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Où est ce que j’ai lu, gardé ou prévu de faire ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Gardés",
+    "about": "Où est ce que j’ai lu, gardé ou prévu de faire ?",
+    "wireframe": true,
+    "panels": {
+      "question": {
+        "kind": "form",
+        "title": "Interroger ta veille",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string",
+              "title": "Ta question"
+            },
+            "ou": {
+              "type": "string",
+              "title": "Où chercher",
+              "enum": [
+                "Ce que j’ai lu ou gardé",
+                "Ce que j’ai gardé",
+                "Tout Radar"
+              ]
+            }
+          }
+        },
+        "order": 0
+      },
+      "reponses": {
+        "kind": "table",
+        "title": "Les articles qui répondent",
+        "rows": {
+          "sample": [
+            {
+              "label": "Le feedback en équipe",
+              "detail": "lu le 3 mars"
+            }
+          ]
+        },
+        "order": 1
+      },
+      "a-faire": {
+        "kind": "table",
+        "title": "À faire",
+        "rows": {
+          "sample": [
+            {
+              "label": "En parler à la réunion",
+              "detail": "Rendez-vous · 3 mars à 14:00"
+            }
+          ]
+        },
+        "order": 3
+      },
+      "projet": {
+        "kind": "form",
+        "title": "Mes projets",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nom": {
+              "type": "string",
+              "title": "Nom du projet"
+            },
+            "mots": {
+              "type": "string",
+              "title": "Mots qui le concernent, séparés par des virgules"
+            }
+          }
+        },
+        "order": 5
+      },
+      "lien": {
+        "kind": "form",
+        "title": "Coller un lien à lire plus tard",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "lien": {
+              "type": "string",
+              "title": "Lien à garder"
+            }
+          }
+        },
+        "order": 7
+      },
+      "chercher": {
+        "kind": "form",
+        "title": "À garder",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "mots": {
+              "type": "string",
+              "title": "Chercher dans ce que tu as gardé"
+            }
+          }
+        },
+        "order": 8
+      },
+      "gardes": {
+        "kind": "table",
+        "title": "Ce que tu as gardé",
+        "rows": {
+          "sample": [
+            {
+              "label": "Une étude sur le télétravail",
+              "detail": "Thème"
+            }
+          ]
+        },
+        "order": 10
+      },
+      "avis": {
+        "kind": "keys",
+        "title": "Sous une nouveauté",
+        "rows": {
+          "sample": [
+            {
+              "label": "Utile"
+            },
+            {
+              "label": "Pas pour moi"
+            },
+            {
+              "label": "Garder"
+            },
+            {
+              "label": "Pourquoi je vois ça ?",
+              "detail": "les raisons du tri"
+            }
+          ]
+        },
+        "order": 11
+      },
+      "videos": {
+        "kind": "keys",
+        "title": "Vidéos à voir, selon le temps",
+        "rows": {
+          "sample": [
+            {
+              "label": "10 min"
+            },
+            {
+              "label": "30 min"
+            },
+            {
+              "label": "1 h"
+            }
+          ]
+        },
+        "order": 13
+      }
+    },
+    "actions": [
+      {
+        "id": "rediger-une-reponse",
+        "label": "Rédiger une réponse",
+        "verb": "rediger-une-reponse",
+        "order": 2
+      },
+      {
+        "id": "modifier-une-action",
+        "label": "Modifier une action",
+        "verb": "modifier-une-action",
+        "order": 4
+      },
+      {
+        "id": "retirer-un-projet",
+        "label": "Retirer un projet",
+        "verb": "retirer-un-projet",
+        "order": 6
+      },
+      {
+        "id": "exporter-vers-excel",
+        "label": "Exporter vers Excel",
+        "verb": "exporter-vers-excel",
+        "order": 9
+      },
+      {
+        "id": "preparer",
+        "label": "Préparer",
+        "verb": "preparer",
+        "order": 12
+      },
+      {
+        "id": "aller-a-fil",
+        "label": "Fil",
+        "verb": "aller-a-fil",
+        "order": 14
+      },
+      {
+        "id": "aller-a-suivis",
+        "label": "Suivis",
+        "verb": "aller-a-suivis",
+        "order": 15
+      },
+      {
+        "id": "aller-a-digest",
+        "label": "Digest",
+        "verb": "aller-a-digest",
+        "order": 16
+      },
+      {
+        "id": "aller-a-rapports",
+        "label": "Rapports",
+        "verb": "aller-a-rapports",
+        "order": 17
+      }
+    ]
+  },
+  "acts": {
+    "question": {
+      "calls": [
+        "GET /api/recall"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "#recall"
+      ],
+      "unsaved": {
+        "name=q": "question.question",
+        "name=scope": "question.ou"
+      }
+    },
+    "reponses": {
+      "calls": [
+        "GET /api/recall"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "recall=more",
+        "recall=wide"
+      ]
+    },
+    "rediger-une-reponse": {
+      "calls": [
+        "POST /api/recall/answer"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "recall=answer"
+      ]
+    },
+    "a-faire": {
+      "calls": [
+        "PATCH /api/actions/:id",
+        "DELETE /api/actions/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "copie le texte ; demande confirmation avant de supprimer",
+      "buttons": [
+        "act=*"
+      ]
+    },
+    "modifier-une-action": {
+      "leads_to": "radar.preparer",
+      "buttons": [
+        "act=*"
+      ]
+    },
+    "projet": {
+      "calls": [
+        "POST /api/projects"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "prj=edit"
+      ],
+      "saves": {
+        "#prj-form": {
+          "name=name": "projet.nom",
+          "name=words": "projet.mots"
+        }
+      }
+    },
+    "retirer-un-projet": {
+      "calls": [
+        "DELETE /api/projects/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "prj=drop"
+      ]
+    },
+    "lien": {
+      "calls": [
+        "POST /api/links"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "#links": {
+          "name=url": "lien.lien"
+        }
+      }
+    },
+    "chercher": {
+      "leads_to": "same",
+      "on_device": "trie la liste",
+      "unsaved": {
+        "lib-q": "chercher.mots"
+      }
+    },
+    "exporter-vers-excel": {
+      "calls": [
+        "GET /api/library.xlsx"
+      ],
+      "leads_to": "same"
+    },
+    "gardes": {
+      "calls": [
+        "PATCH /api/items/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "seen=*"
+      ]
+    },
+    "avis": {
+      "calls": [
+        "PATCH /api/items/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "touché une seconde fois, l’avis est retiré",
+      "buttons": [
+        "rate=*"
+      ]
+    },
+    "preparer": {
+      "calls": [
+        "GET /api/items/:id/draft"
+      ],
+      "leads_to": "radar.preparer",
+      "buttons": [
+        "prepare=*"
+      ]
+    },
+    "videos": {
+      "leads_to": "same",
+      "on_device": "trie la liste",
+      "buttons": [
+        "video-time=*",
+        "video-more"
+      ]
+    },
+    "aller-a-fil": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "v=fil"
+      ]
+    },
+    "aller-a-suivis": {
+      "leads_to": "radar.suivis",
+      "buttons": [
+        "v=suivis"
+      ]
+    },
+    "aller-a-digest": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "v=digest"
+      ]
+    },
+    "aller-a-rapports": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "v=rapports"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/items",
+    "GET /api/actions",
+    "GET /api/projects",
+    "GET /api/brain"
+  ],
+  "states": [
+    "plein",
+    "rien de gardé",
+    "rien à faire",
+    "rien trouvé",
+    "réponse écrite par une IA",
+    "lien partagé depuis le téléphone",
+    "hors ligne"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Gardés"
+    ]
+  }
+}

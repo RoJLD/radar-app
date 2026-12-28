@@ -1,0 +1,105 @@
+{
+  "v": 0,
+  "id": "adresse",
+  "app": "radar",
+  "name": "Une adresse à donner",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Pour qui est cette adresse, et que montre-t-elle ?",
+  "status": "ok",
+  "describes": "target",
+  "note": "Elle s’ouvre aussi depuis « Mon algorithme », pour lire une recette ailleurs.",
+  "page": {
+    "v": 1,
+    "title": "Une adresse à donner",
+    "about": "Pour qui est cette adresse, et que montre-t-elle ?",
+    "wireframe": true,
+    "panels": {
+      "nom": {
+        "kind": "form",
+        "title": "Pour qui",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nom": {
+              "type": "string",
+              "title": "Pour qui, ou pour quel outil ?"
+            }
+          }
+        },
+        "order": 0
+      },
+      "adresses": {
+        "kind": "table",
+        "title": "Les adresses",
+        "rows": {
+          "sample": [
+            {
+              "label": "Pour un lecteur de flux",
+              "detail": "montrée cette fois seulement"
+            }
+          ]
+        },
+        "order": 1
+      }
+    },
+    "actions": [
+      {
+        "id": "fermer",
+        "label": "Fermer",
+        "verb": "fermer",
+        "order": 2
+      }
+    ]
+  },
+  "acts": {
+    "nom": {
+      "calls": [
+        "POST /api/accesses"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "acc-create"
+      ],
+      "saves": {
+        "#acc-form": {
+          "acc-name": "nom.nom"
+        }
+      }
+    },
+    "adresses": {
+      "leads_to": "same",
+      "on_device": "copie l’adresse",
+      "buttons": [
+        "copy=*"
+      ]
+    },
+    "fermer": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "acc-close"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/accesses"
+  ],
+  "states": [
+    "à nommer",
+    "créée, montrée une fois",
+    "ne marche que sur ce PC"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Rapports",
+      "Créer un lien de partage"
+    ]
+  }
+}
