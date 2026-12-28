@@ -1,0 +1,76 @@
+{
+  "v": 0,
+  "id": "relier-un-appareil",
+  "app": "radar",
+  "name": "Relier un appareil",
+  "for": [
+    "le propriétaire du PC"
+  ],
+  "question": "Comment ouvrir Radar sur mon téléphone ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Relier un appareil",
+    "about": "Comment ouvrir Radar sur mon téléphone ?",
+    "wireframe": true,
+    "panels": {
+      "code": {
+        "kind": "markdown",
+        "title": "Le code à viser",
+        "piece": "text",
+        "text": "Vise ce code avec l’appareil photo de ton téléphone. Le lien sert une fois et s’éteint après dix minutes.",
+        "order": 0
+      }
+    },
+    "actions": [
+      {
+        "id": "copier",
+        "label": "Copier",
+        "verb": "copier",
+        "order": 1
+      },
+      {
+        "id": "fermer",
+        "label": "Fermer",
+        "verb": "fermer",
+        "order": 2
+      }
+    ]
+  },
+  "acts": {
+    "copier": {
+      "leads_to": "same",
+      "on_device": "copie le lien",
+      "buttons": [
+        "door-copy"
+      ]
+    },
+    "fermer": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "door-close"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/opening",
+    "GET /api/phone"
+  ],
+  "states": [
+    "lien à usage unique",
+    "certificat à installer"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Digest",
+      "Relier un appareil"
+    ]
+  }
+}

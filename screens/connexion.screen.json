@@ -1,0 +1,86 @@
+{
+  "v": 0,
+  "id": "connexion",
+  "app": "radar",
+  "name": "Bienvenue sur Radar",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Comment retrouver ma veille ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Bienvenue sur Radar",
+    "about": "Comment retrouver ma veille ?",
+    "wireframe": true,
+    "panels": {
+      "nouveau-compte": {
+        "kind": "form",
+        "title": "Pas encore de compte",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "prenom": {
+              "type": "string",
+              "title": "Ton prénom ou un pseudo"
+            }
+          }
+        },
+        "order": 1
+      }
+    },
+    "actions": [
+      {
+        "id": "se-connecter",
+        "label": "Se connecter avec une passkey",
+        "verb": "se-connecter",
+        "primary": true,
+        "order": 0
+      }
+    ]
+  },
+  "acts": {
+    "se-connecter": {
+      "calls": [
+        "POST /auth/login/options",
+        "POST /auth/login/verify"
+      ],
+      "leads_to": "radar.fil",
+      "buttons": [
+        "signin"
+      ]
+    },
+    "nouveau-compte": {
+      "calls": [
+        "POST /auth/register/options",
+        "POST /auth/register/verify"
+      ],
+      "leads_to": "radar.premiers-pas",
+      "saves": {
+        "#signup": {
+          "signup-name": "nouveau-compte.prenom"
+        }
+      }
+    }
+  },
+  "loads": [
+    "GET /auth/me",
+    "GET /auth/mode"
+  ],
+  "states": [
+    "première visite",
+    "appareil sans passkey",
+    "sur invitation seulement",
+    "refusée"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "when": "avec les comptes, sans session"
+  }
+}

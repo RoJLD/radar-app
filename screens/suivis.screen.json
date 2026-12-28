@@ -1,0 +1,315 @@
+{
+  "v": 0,
+  "id": "suivis",
+  "app": "radar",
+  "name": "Suivis",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Que surveille Radar pour moi ?",
+  "status": "ok",
+  "describes": "target",
+  "note": "Le formulaire guidé ne montre que les champs de ce que l’on suit.",
+  "page": {
+    "v": 1,
+    "title": "Suivis",
+    "about": "Que surveille Radar pour moi ?",
+    "wireframe": true,
+    "panels": {
+      "ajouter": {
+        "kind": "form",
+        "title": "Suivre",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nom": {
+              "type": "string",
+              "title": "Une série, un humoriste, un thème…"
+            },
+            "categorie": {
+              "type": "string",
+              "title": "Catégorie",
+              "enum": [
+                "Œuvres",
+                "Personnes",
+                "Lieux",
+                "Thèmes"
+              ]
+            }
+          }
+        },
+        "order": 0
+      },
+      "metiers": {
+        "kind": "table",
+        "title": "Partir d’un métier, ou d’un thème tout prêt",
+        "rows": {
+          "sample": [
+            {
+              "label": "Manager",
+              "detail": "12 sources"
+            }
+          ]
+        },
+        "order": 1
+      },
+      "guide": {
+        "kind": "form",
+        "title": "Suivre une entreprise, un droit, un prix…",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "quoi": {
+              "type": "string",
+              "title": "Ce que tu veux suivre",
+              "enum": [
+                "Une entreprise que je vise",
+                "Un droit, une aide, une formation",
+                "Une question, dans le temps",
+                "Les outils d’une app",
+                "Les études et les livres sur un sujet",
+                "Ce qui se passe près de chez moi, ou dans mon métier",
+                "Le prix d’un produit",
+                "Un bien immobilier",
+                "Un abonnement à ne pas laisser filer"
+              ]
+            },
+            "nom": {
+              "type": "string",
+              "title": "Son nom"
+            },
+            "precision": {
+              "type": "string",
+              "title": "Une précision (facultatif)"
+            },
+            "sujet": {
+              "type": "string",
+              "title": "De quoi ça parle"
+            },
+            "et-aussi": {
+              "type": "string",
+              "title": "Et aussi"
+            },
+            "anglais": {
+              "type": "string",
+              "title": "Les mots en anglais"
+            },
+            "pages": {
+              "type": "string",
+              "title": "Les pages, une adresse par ligne"
+            },
+            "outils": {
+              "type": "string",
+              "title": "Le package.json, ou une liste"
+            },
+            "mots": {
+              "type": "string",
+              "title": "Ne garder que ce qui cite"
+            },
+            "prix-vise": {
+              "type": "string",
+              "title": "Me prévenir à partir de ce prix"
+            },
+            "renouvellement": {
+              "type": "string",
+              "title": "Son prochain renouvellement"
+            },
+            "tous-les": {
+              "type": "string",
+              "title": "Tous les combien de mois"
+            },
+            "preavis": {
+              "type": "string",
+              "title": "Son préavis, en jours"
+            },
+            "prix": {
+              "type": "string",
+              "title": "Son prix"
+            }
+          }
+        },
+        "order": 2
+      },
+      "suivis": {
+        "kind": "table",
+        "title": "Ce que tu suis",
+        "rows": {
+          "sample": [
+            {
+              "label": "One Piece",
+              "detail": "1 088 sur 1 090 chapitres"
+            },
+            {
+              "label": "IA et travail",
+              "detail": "8 sources"
+            }
+          ]
+        },
+        "order": 3
+      }
+    },
+    "actions": [
+      {
+        "id": "sources",
+        "label": "Sources",
+        "verb": "sources",
+        "order": 4
+      },
+      {
+        "id": "ne-plus-suivre",
+        "label": "Ne plus suivre",
+        "verb": "ne-plus-suivre",
+        "order": 5
+      },
+      {
+        "id": "aller-a-fil",
+        "label": "Fil",
+        "verb": "aller-a-fil",
+        "order": 6
+      },
+      {
+        "id": "aller-a-digest",
+        "label": "Digest",
+        "verb": "aller-a-digest",
+        "order": 7
+      },
+      {
+        "id": "aller-a-rapports",
+        "label": "Rapports",
+        "verb": "aller-a-rapports",
+        "order": 8
+      },
+      {
+        "id": "aller-a-gardes",
+        "label": "Gardés",
+        "verb": "aller-a-gardes",
+        "order": 9
+      }
+    ]
+  },
+  "acts": {
+    "ajouter": {
+      "calls": [
+        "POST /api/follows"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "status=watchlist"
+      ],
+      "saves": {
+        "#add": {
+          "add-name": "ajouter.nom",
+          "add-cat": "ajouter.categorie"
+        }
+      }
+    },
+    "metiers": {
+      "calls": [
+        "POST /api/packs/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "pack=*"
+      ]
+    },
+    "guide": {
+      "calls": [
+        "POST /api/recipes"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "#recipes": {
+          "name=recipe": "guide.quoi",
+          "name=name": "guide.nom",
+          "name=precision": "guide.precision",
+          "name=about": "guide.sujet",
+          "name=on": "guide.et-aussi",
+          "name=english": "guide.anglais",
+          "name=pages": "guide.pages",
+          "name=list": "guide.outils",
+          "name=match": "guide.mots",
+          "name=target": "guide.prix-vise",
+          "name=date": "guide.renouvellement",
+          "name=every": "guide.tous-les",
+          "name=notice": "guide.preavis",
+          "name=price": "guide.prix"
+        }
+      }
+    },
+    "suivis": {
+      "calls": [
+        "PATCH /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "plus=*",
+        "start=*"
+      ]
+    },
+    "sources": {
+      "calls": [
+        "GET /api/source-kinds"
+      ],
+      "leads_to": "radar.sources",
+      "buttons": [
+        "source=*"
+      ]
+    },
+    "ne-plus-suivre": {
+      "calls": [
+        "DELETE /api/follows/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "part après quatre secondes, le temps d’« Annuler »",
+      "buttons": [
+        "del=*"
+      ]
+    },
+    "aller-a-fil": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "v=fil"
+      ]
+    },
+    "aller-a-digest": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "v=digest"
+      ]
+    },
+    "aller-a-rapports": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "v=rapports"
+      ]
+    },
+    "aller-a-gardes": {
+      "leads_to": "radar.gardes",
+      "buttons": [
+        "v=gardes"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/follows",
+    "GET /api/packs"
+  ],
+  "states": [
+    "plein",
+    "aucun suivi",
+    "à voir plus tard",
+    "métiers à ajouter",
+    "hors ligne"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Suivis"
+    ]
+  }
+}

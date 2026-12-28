@@ -1,0 +1,113 @@
+{
+  "v": 0,
+  "id": "preparer",
+  "app": "radar",
+  "name": "Préparer une action",
+  "for": [
+    "chacun, pour sa veille"
+  ],
+  "question": "Que vais-je faire de cet article ?",
+  "status": "ok",
+  "describes": "target",
+  "note": "Un brouillon : Radar n’envoie rien. Elle se referme sur l’onglet d’où on l’a ouverte.",
+  "page": {
+    "v": 1,
+    "title": "Préparer une action",
+    "about": "Que vais-je faire de cet article ?",
+    "wireframe": true,
+    "panels": {
+      "action": {
+        "kind": "form",
+        "title": "L’action",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "quoi": {
+              "type": "string",
+              "title": "Quoi",
+              "enum": [
+                "Tâche",
+                "Rendez-vous",
+                "Message"
+              ]
+            },
+            "titre": {
+              "type": "string",
+              "title": "Titre"
+            },
+            "note": {
+              "type": "string",
+              "title": "Note"
+            },
+            "jour": {
+              "type": "string",
+              "title": "Pour le"
+            },
+            "heure": {
+              "type": "string",
+              "title": "Heure (vide : toute la journée)"
+            },
+            "projet": {
+              "type": "string",
+              "title": "Projet"
+            }
+          }
+        },
+        "order": 0
+      }
+    },
+    "actions": [
+      {
+        "id": "annuler",
+        "label": "Annuler",
+        "verb": "annuler",
+        "order": 1
+      }
+    ]
+  },
+  "acts": {
+    "action": {
+      "calls": [
+        "POST /api/actions",
+        "PATCH /api/actions/:id"
+      ],
+      "leads_to": "radar.gardes",
+      "saves": {
+        "#actions": {
+          "name=kind": "action.quoi",
+          "name=title": "action.titre",
+          "name=note": "action.note",
+          "name=day": "action.jour",
+          "name=time": "action.heure",
+          "name=projectId": "action.projet"
+        }
+      }
+    },
+    "annuler": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "close"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/items/:id/draft"
+  ],
+  "states": [
+    "tâche",
+    "rendez-vous",
+    "message",
+    "refusée"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Préparer"
+    ]
+  }
+}
