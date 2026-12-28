@@ -187,10 +187,10 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.3)
+        version: 2.1.13(hono@5.0.4)
       '@hub/web-kit':
         specifier: file:vendor/hub-web-kit
-        version: file:vendor/hub-web-kit(@hono/node-server@2.1.13(hono@5.0.3))(@simplewebauthn/server@14.2.1)(hono@5.0.3)
+        version: file:vendor/hub-web-kit(@hono/node-server@2.1.13(hono@5.0.4))(@simplewebauthn/server@14.2.1)(hono@5.0.4)
       '@peculiar/x509':
         specifier: ^2.2.0
         version: 2.2.0
@@ -201,8 +201,8 @@ importers:
         specifier: ^5.12.1
         version: 5.12.1
       hono:
-        specifier: ^5.0.3
-        version: 5.0.3
+        specifier: ^5.0.4
+        version: 5.0.4
       mqtt:
         specifier: 5.18.0
         version: 5.18.0
@@ -1122,8 +1122,8 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@5.0.3:
-    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+  hono@5.0.4:
+    resolution: {integrity: sha512-W/f29eDpgufXaNC7fciTRv5kWzK8clsJ5a6iK2qqqFA/z+t+Px7XkzV57TTwwOPLZEi2eCzYBEePyJ/vHQQ4nQ==}
     engines: {node: '>=22.12.0'}
 
   hookified@1.15.1:
@@ -1804,15 +1804,15 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hono/node-server@2.1.13(hono@5.0.3)':
+  '@hono/node-server@2.1.13(hono@5.0.4)':
     dependencies:
-      hono: 5.0.3
+      hono: 5.0.4
 
-  '@hub/web-kit@file:vendor/hub-web-kit(@hono/node-server@2.1.13(hono@5.0.3))(@simplewebauthn/server@14.2.1)(hono@5.0.3)':
+  '@hub/web-kit@file:vendor/hub-web-kit(@hono/node-server@2.1.13(hono@5.0.4))(@simplewebauthn/server@14.2.1)(hono@5.0.4)':
     dependencies:
-      hono: 5.0.3
+      hono: 5.0.4
     optionalDependencies:
-      '@hono/node-server': 2.1.13(hono@5.0.3)
+      '@hono/node-server': 2.1.13(hono@5.0.4)
       '@simplewebauthn/server': 14.2.1
 
   '@humanfs/core@0.19.2':
@@ -2518,7 +2518,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@5.0.3: {}
+  hono@5.0.4: {}
 
   hookified@1.15.1: {}
 
