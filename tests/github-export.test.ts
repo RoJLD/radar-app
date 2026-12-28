@@ -273,7 +273,7 @@ describe("the page's « Sauvegarde GitHub »", () => {
     expect(githubExportView({ repo: REPO, branch: "main", missing: ["RADAR_GITHUB_ACCOUNT"], allowed: true, account: "user-1" }).text).toContain("(ton compte : user-1)");
     expect(githubExportView({ repo: REPO, branch: "main", missing: [], allowed: false, account: "user-2" }).can).toBe(false);
     expect(githubExportView({ repo: REPO, branch: "main", missing: [], allowed: true, account: "local" })).toEqual({ text: `Vers ${REPO} (branche main), un commit par export.`, can: true });
-    expect(githubExportDone({ changed: true, commit: "abcdef0123", counts: { follows: 2, seen: 5 } })).toBe("Exporté vers GitHub : 2 suivi(s), 5 vu(s), commit abcdef0");
+    expect(githubExportDone({ changed: true, commit: "abcdef0123", counts: { follows: 2, seen: 1 } })).toBe("Exporté vers GitHub : 2 suivis, 1 vu, commit abcdef0");
     expect(githubExportDone({ changed: false })).toBe("Rien de nouveau depuis le dernier export");
   });
 });

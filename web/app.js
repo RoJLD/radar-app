@@ -56,7 +56,7 @@ function toast(msg, undo) {
 }
 
 const failure = (e) =>
-  e instanceof ApiError && e.status === 0 ? 'Hors ligne : réessaie quand la connexion revient' : e && e.message ? `Refusé : ${e.message}` : 'Une erreur est survenue';
+  e instanceof ApiError && e.status === 0 ? 'Hors ligne : réessaie quand la connexion revient' : e && e.message ? `Refusé : ${e.message}` : 'L’action n’a pas abouti. Recharge la page, puis réessaie.';
 
 function failed(e) {
   toast(failure(e));
@@ -189,7 +189,7 @@ function askAccess(target, title, help) {
   accessTarget = target;
   const local = !S.sharing.origin && ['localhost', '127.0.0.1'].includes(window.location.hostname);
   $('acc-title').textContent = title;
-  $('acc-help').textContent = help + (local ? ' Pour l’instant, l’adresse ne marche que sur ce PC : le README explique comment l’ouvrir au dehors.' : '');
+  $('acc-help').textContent = help + (local ? ' Pour l’instant, l’adresse ne marche que sur ce PC. Pour la lire ailleurs, la personne qui a installé Radar doit d’abord préparer une adresse publique.' : '');
   $('acc-urls').innerHTML = $('acc-name').value = '';
   $('acc-ask').hidden = $('acc-create').hidden = false;
   $('acc-dlg').showModal();
