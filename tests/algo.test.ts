@@ -220,6 +220,40 @@ describe("the ranking", () => {
       expect([p.saved, p.draft]).toEqual([{ on: false, a: 1, recipe: "c" }, null]);
     });
 
+    it("does not bring back a refused change taken back by hand", async () => {
+      const p = page();
+      void p.keep(set({ recipe: "b" }));
+      await p.answer(0, false);
+      expect(p.tried()).toBeNull(); // a recipe picked now is kept at once too
+      p.draft = { on: true, a: 9 }; // the refused recipe undone in the panel, a slider moved
+      void p.keep(set({ on: false }));
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 1 }, { on: false, a: 9 }]);
+    });
+
+    it("does not bring back what « Annuler » dropped while it was being saved", async () => {
+      for (const ok of [true, false]) {
+        const p = page({ on: true, a: 5 });
+        void p.all();
+        p.cancel();
+        void p.keep(set({ on: false }));
+        expect(p.draft).toEqual({ on: false, a: 1 });
+        await p.answer(0, ok);
+        await p.answer(1);
+        expect([p.saved, p.draft]).toEqual([{ on: false, a: 1 }, null]);
+      }
+    });
+
+    it("keeps the page still when a change is made, undone and made again quickly", async () => {
+      const p = page();
+      for (const on of [false, true, false]) void p.keep(set({ on }));
+      for (const n of [0, 1, 2]) {
+        expect(p.draft?.on).toBe(false);
+        await p.answer(n);
+      }
+      expect([p.saved.on, p.draft]).toEqual([false, null]);
+    });
+
     it("tells what is being tried from what waits for an answer", async () => {
       const p = page();
       void p.keep(set({ on: false }));

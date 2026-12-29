@@ -233,50 +233,50 @@ const sameAlgorithm = (a, b) => {
 };
 
 /**
- * Saves the algorithm, one save after the other, each on top of the last. `draft` is what the page shows when it is not
- * what is saved; `tried()` is the draft the person is trying, null when it only waits for an answer.
+ * Saves the algorithm, one save after the other. `draft` is what the page shows when it is not what is saved;
+ * `tried()` is the draft made of settings the person is trying, null when it only holds changes already asked for.
  * - `all()`: « Enregistrer », the draft as it is;
  * - `alone(change)`: one change kept at once (« Par urgence », a taste, a recipe), without the settings being tried,
- *   which go on being tried. The page changes first, so offline too; refused, the change stays on the page and leaves
- *   with the next one saved;
- * - `cancel()`: « Annuler », back to what is saved: the refused changes are forgotten.
+ *   which go on being tried. The page changes first, so offline too; refused, the change stays on the page, and the next
+ *   one sends what the page shows, unless settings are being tried;
+ * - `cancel()`: « Annuler », back to what is saved.
  */
 export function algorithmKeeper({ saved, draft, show, save, failed }) {
   let asked = null; // the last algorithm asked to be saved, until its answer
-  let refused = []; // the changes the page shows and the server did not take
-  let round = 0; // counts « Annuler »: a change asked before it is not sent again
+  let own = null; // the draft made of `alone` changes only, nothing being tried in it
   let turn = Promise.resolve();
-  const tried = () => (draft() && !sameAlgorithm(draft(), asked ?? saved()) ? draft() : null);
-  const send = (next, change) => {
+  const tried = () => (draft() && !sameAlgorithm(draft(), asked ?? saved()) && !sameAlgorithm(draft(), own) ? draft() : null);
+  const answered = (next) => {
+    if (asked === next) asked = null;
+    if (!asked && draft() && sameAlgorithm(draft(), saved())) return cancel();
+    show(draft());
+  };
+  const cancel = () => {
+    asked = own = null;
+    show(null);
+  };
+  const send = (next) => {
     asked = next;
-    const sent = round;
     turn = turn.then(async () => {
       try {
         await save(next);
-        refused = [];
-        if (asked === next) asked = null;
-        show(draft() && sameAlgorithm(draft(), next) ? null : draft()); // else something is being tried: it goes on
       } catch (err) {
-        if (change && sent === round) refused.push(change);
-        if (asked === next) asked = null;
         failed(err);
       }
+      answered(next);
     });
     return turn;
   };
   return {
     tried,
-    cancel() {
-      refused = [];
-      round += 1;
-      show(null);
-    },
+    cancel,
     all: () => (draft() ? send(draft()) : turn),
     alone(change) {
       const trying = tried();
-      const next = change(asked ?? refused.reduce((algo, was) => was(algo), saved()));
+      const next = change((trying ? null : draft()) ?? asked ?? saved());
+      if (!trying) own = next;
       show(trying ? change(trying) : next);
-      return send(next, change);
+      return send(next);
     },
   };
 }
