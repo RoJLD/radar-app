@@ -2,6 +2,7 @@
 // by night is told in the morning. One for all that a turn found.
 import type { PushMessage, PushReport } from "@hub/web-kit/push";
 import type { SqlDb } from "@hub/web-kit/store";
+import { ALERT_SITES_SQL } from "../core/inbox.ts";
 
 const FROM_HOUR = 8;
 const TO_HOUR = 22;
@@ -13,7 +14,7 @@ export function findsTeller({ db, notify, log, now = () => new Date() }: { db: S
     if (!notify || at.getHours() < FROM_HOUR || at.getHours() >= TO_HOUR) return;
     const rows = await db.all<{ user_id: string; title: string }>(
       `SELECT i.user_id, i.title FROM items i JOIN follows f ON f.id = i.follow_id
-        WHERE i.source IN ('leboncoin', 'dealabs') AND i.priority = 'now' AND i.seen = 0 AND f.status = 'active' AND i.created_at >= ? AND i.created_at < ?
+        WHERE i.source IN (${ALERT_SITES_SQL}) AND i.priority = 'now' AND i.seen = 0 AND f.status = 'active' AND i.created_at >= ? AND i.created_at < ?
         ORDER BY i.created_at DESC, i.rowid DESC`,
       [from, at.toISOString()],
     );

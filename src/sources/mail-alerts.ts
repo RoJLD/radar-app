@@ -1,8 +1,8 @@
-// The listings and the deals that leboncoin and Dealabs send by e-mail: the user makes the alert there, and Radar
-// reads the e-mail. It never opens their pages (leboncoin forbids robots). Nothing here is verified: a price far under
+// The listings, the deals and the prices that leboncoin, Dealabs and idealo send by e-mail: the user makes the alert there, and Radar
+// reads the e-mail. It never opens their pages (leboncoin and idealo forbid robots). Nothing here is verified: a price far under
 // the one waited for is told « à vérifier », never as a price error.
 import { parse, type HTMLElement, type Node } from "node-html-parser";
-import type { AlertMail, Inbox } from "../core/inbox.ts";
+import type { AlertMail, AlertSite, Inbox } from "../core/inbox.ts";
 import { InputError } from "../core/model.ts";
 import type { Product } from "../core/products.ts";
 import { found, plain } from "../core/relevance.ts";
@@ -105,7 +105,7 @@ async function entriesFor(site: Site, mail: AlertMail, listings: Listing[], w: W
       externalId: `${site.id}:${id.slice(0, 32)}`,
       kind: (w.most !== null && !low) || glitch(l.title) ? "alert" : "announcement",
       title: `${l.title} : ${money(l.price, "EUR")}`,
-      detail: [low && "à vérifier : prix très bas, souvent une arnaque ou un objet abîmé", w.most !== null && !low && `sous ton prix de ${money(w.most, "EUR")}`, site.note, !url && "ouvre l’e-mail pour voir l’annonce"].filter(Boolean).join(" · "),
+      detail: [low && `à vérifier : prix très bas, ${site.low}`, w.most !== null && !low && `sous ton prix de ${money(w.most, "EUR")}`, site.note, !url && "ouvre l’e-mail pour voir l’annonce"].filter(Boolean).join(" · "),
       url,
       publishedAt: mail.at,
     });
@@ -114,14 +114,19 @@ async function entriesFor(site: Site, mail: AlertMail, listings: Listing[], w: W
 }
 
 export interface Site {
-  id: "leboncoin" | "dealabs";
+  id: AlertSite;
   host: string;
   label: string;
   note: string;
+  /** What a very low price often is there. */
+  low: string;
 }
 
-export const LEBONCOIN: Site = { id: "leboncoin", host: "leboncoin.fr", label: "Leboncoin (par tes alertes e-mail)", note: "leboncoin, hors livraison" };
-export const DEALABS: Site = { id: "dealabs", host: "dealabs.com", label: "Dealabs (par tes alertes e-mail)", note: "signalé sur Dealabs, à vérifier" };
+const SHADY = "souvent une arnaque ou un objet abîmé";
+
+export const LEBONCOIN: Site = { id: "leboncoin", host: "leboncoin.fr", label: "Leboncoin (par tes alertes e-mail)", note: "leboncoin, hors livraison", low: SHADY };
+export const DEALABS: Site = { id: "dealabs", host: "dealabs.com", label: "Dealabs (par tes alertes e-mail)", note: "signalé sur Dealabs, à vérifier", low: "peut-être une erreur, ou un accessoire" };
+export const IDEALO: Site = { id: "idealo", host: "idealo.fr", label: "idealo (par tes alertes e-mail)", note: "chez un marchand d’idealo", low: "peut-être une erreur, ou un marchand douteux" };
 
 const priceSetting = (v: unknown, field: string): number | null => {
   if (v === undefined || v === null || v === "") return null;

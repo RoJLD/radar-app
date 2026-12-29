@@ -1,6 +1,7 @@
 // Where each follow is watched, and the ingestor's side of the store: the sources due, and what a check found.
 import type { Statement, SqlDb } from "@hub/web-kit/store";
 import type { UpcomingRelease } from "../core/agenda.ts";
+import { ALERT_SITES, ALERT_SITES_SQL } from "../core/inbox.ts";
 import type { DueSource, Report, Sink } from "../core/ingest.ts";
 import { InputError } from "../core/model.ts";
 import { sameName, type Product } from "../core/products.ts";
@@ -50,7 +51,7 @@ const toSource = (r: Row): FollowSource => ({
 
 export const CHECK_EVERY_MS = 3 * 3_600_000; // SPEC §5: every 3 h
 /** The alerts of a site come by e-mail and what they tell does not wait: their mailbox is read at each turn. */
-const SOONER_MS: Record<string, number> = { leboncoin: 10 * 60_000, dealabs: 10 * 60_000 };
+const SOONER_MS: Record<string, number> = Object.fromEntries(ALERT_SITES.map((s) => [s, 10 * 60_000]));
 /** What a first check leaves unseen of a follow sorted by relevance: its best recent entries, this many per source. */
 const FIRST_DAYS = 35;
 const FIRST_PER_SOURCE = 2;
@@ -139,7 +140,7 @@ export class SourceStore {
   async products(userId: string): Promise<Product[]> {
     const rows = await this.db.all<Row & { follow_name: string }>(
       `SELECT s.*, f.name AS follow_name FROM follow_sources s JOIN follows f ON f.id = s.follow_id
-        WHERE f.user_id = ? AND f.status = 'active' AND s.source IN ('leboncoin', 'dealabs', 'price') ORDER BY s.source = 'price', s.rowid`,
+        WHERE f.user_id = ? AND f.status = 'active' AND s.source IN (${ALERT_SITES_SQL}, 'price') ORDER BY s.source = 'price', s.rowid`,
       [userId],
     );
     const out: Product[] = [];

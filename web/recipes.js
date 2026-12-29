@@ -61,11 +61,11 @@ export const RECIPES = [
   },
   {
     id: 'annonces',
-    label: 'Un produit sur leboncoin et Dealabs',
+    label: 'Un produit sur leboncoin, Dealabs et idealo',
     name: 'Le produit, en quelques mots',
     target: 'Ton prix maximum',
     without: 'Sans ces mots (facultatif)',
-    hint: 'Crée d’abord l’alerte e-mail sur leboncoin (« Mes recherches », puis l’enveloppe) et sur Dealabs, avec les mêmes mots. Radar lit ces e-mails, jamais leurs pages. Un prix très bas est marqué « à vérifier » : c’est souvent une arnaque ou un objet abîmé.',
+    hint: 'Crée d’abord l’alerte e-mail sur leboncoin (« Mes recherches », puis l’enveloppe) et sur Dealabs, avec les mêmes mots, et une alerte de prix sur idealo. Un seul site suffit. Radar lit ces e-mails, jamais leurs pages. Un prix très bas est marqué « à vérifier » : sur leboncoin, c’est souvent une arnaque ou un objet abîmé.',
   },
   {
     id: 'erreurs',
@@ -124,7 +124,7 @@ const longDay = (date) => new Date(dayNumber(date) * 86400000).toLocaleDateStrin
 export function productsView(list) {
   if (!list.length) return '';
   const lines = list.map((p) => `<li>${esc(p.name)} <small>jusqu’à ${esc(p.most.toLocaleString('fr-FR'))} €</small></li>`).join('');
-  return `<details class="rel"><summary>Suivi dans Erreurs de prix (${list.length})</summary><ul>${lines}</ul><p class="tag">Radar peut les chercher dans tes alertes leboncoin et Dealabs. La liste se change dans Erreurs de prix.</p><div class="row end"><button class="btn" type="button" data-theirs>Les suivre ici aussi</button></div></details>`;
+  return `<details class="rel"><summary>Suivi dans Erreurs de prix (${list.length})</summary><ul>${lines}</ul><p class="tag">Radar peut les chercher dans tes alertes leboncoin, Dealabs et idealo. La liste se change dans Erreurs de prix.</p><div class="row end"><button class="btn" type="button" data-theirs>Les suivre ici aussi</button></div></details>`;
 }
 
 /** The dates not to miss: the soonest ones, the others behind a button; empty when there is none. */

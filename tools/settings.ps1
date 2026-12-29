@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Asks for the mailbox that sends Radar's reports, for the one that receives the alerts of leboncoin and Dealabs, and for the AI of their summaries, then starts Radar again with them.
+  Asks for the mailbox that sends Radar's reports, for the one that receives the alerts of leboncoin, Dealabs and idealo, and for the AI of their summaries, then starts Radar again with them.
 
 .DESCRIPTION
   Everything is typed here, on this PC. data\settings.xml keeps it, out of git; the password in it is encrypted by
@@ -64,7 +64,7 @@ if ($Forget) {
         $settings['RADAR_MAIL_TO'] = $(if ($to) { $to } else { $address })
         $plain = $null
     }
-    $alerts = (Read-Host "Boite qui recoit tes alertes leboncoin et Dealabs, de preference une boite qui ne sert qu'a ca (Entree : ne rien changer)").Trim()
+    $alerts = (Read-Host "Boite qui recoit tes alertes leboncoin, Dealabs et idealo, de preference une boite qui ne sert qu'a ca (Entree : ne rien changer)").Trim()
     if ($alerts) {
         if ($alerts -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw "Ce n'est pas une adresse e-mail." }
         $imap = 'imap.gmail.com'

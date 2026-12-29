@@ -15,7 +15,7 @@ import { inboxFrom } from "../src/mail/inbox.ts";
 import { findsTeller } from "../src/node/finds.ts";
 import { sharedProducts } from "../src/node/products.ts";
 import { adaptersFor } from "../src/sources/index.ts";
-import { DEALABS, LEBONCOIN, listingsOf, mailAlerts, siteLink } from "../src/sources/mail-alerts.ts";
+import { DEALABS, IDEALO, LEBONCOIN, listingsOf, mailAlerts, siteLink } from "../src/sources/mail-alerts.ts";
 import { SourceStore } from "../src/store/sources.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, memoryDb } from "./helpers.ts";
@@ -68,6 +68,14 @@ describe("a product followed by its alerts", () => {
   it("tells a price error reported on Dealabs at once, as a report", async () => {
     const m = mail("Alerte erreur de prix", card("Téléviseur Orvane 55", "39 €", 1, "https://www.dealabs.com/bons-plans/tv-"));
     expect(await told(DEALABS, inboxOf(m), "erreur de prix")).toMatchObject([{ kind: "alert", detail: "signalé sur Dealabs, à vérifier" }]);
+  });
+
+  it("reads idealo's price alerts the same way", async () => {
+    const m = mail("Alerte de prix : Casque Lunor Silence 3", card("Lunor Silence 3 noir", "dès 129,00 €", 1, "https://www.idealo.fr/prix/") + card("Lunor Silence 3 noir", "20 €", 2, "https://www.idealo.fr/prix/"));
+    expect((await told(IDEALO, inboxOf(m), "casque lunor", { most: "150" })).map((e) => [e.kind, e.detail, e.url])).toEqual([
+      ["alert", "sous ton prix de 150,00 € · chez un marchand d’idealo", "https://www.idealo.fr/prix/1"],
+      ["announcement", "à vérifier : prix très bas, peut-être une erreur, ou un marchand douteux · chez un marchand d’idealo", "https://www.idealo.fr/prix/2"],
+    ]);
   });
 
   it("says when the e-mails are no longer understood, and refuses bad settings", async () => {
@@ -176,7 +184,7 @@ describe("the products shared with Erreurs de prix", () => {
     const tell = findsTeller({ db, notify: async (_u, m) => (sent.push(`${m.title} | ${m.body}`), { sent: 1, gone: 0, failed: 0 }) as never, log: () => {}, now: () => now });
 
     expect((await post(recipeBody("annonces", { name: "Vélo cargo" }))).status).toBe(400);
-    expect((await (await post(recipeBody("annonces", { name: "Vélo cargo", target: "800", without: "enfant" }))).json()).added).toBe(2);
+    expect((await (await post(recipeBody("annonces", { name: "Vélo cargo", target: "800", without: "enfant" }))).json()).added).toBe(3);
     await shared.publish();
     const mine = JSON.parse(readFileSync(join(root, "radar", "shared", "followed-products.json"), "utf8"));
     expect(mine).toMatchObject({ kind: "hub.followed-products/v1", products: [{ name: "Vélo cargo", without: ["enfant"], least: 0, most: 800, currency: "EUR" }] });
@@ -184,7 +192,7 @@ describe("the products shared with Erreurs de prix", () => {
     // the same product on both sides: one's own wins
     expect(await (await app.request("/api/products")).json()).toEqual([{ name: "casque Lunor Silence 3", most: 150 }]);
 
-    expect((await (await post({ recipe: "produits" })).json()).added).toBe(2);
+    expect((await (await post({ recipe: "produits" })).json()).added).toBe(3);
     now = new Date(2026, 11, 29, 10, 1);
     expect((await runIngest({ sink: sources.sink(), adapters })).failed).toEqual([]);
     const items = await store.listItems(ALICE);
@@ -197,7 +205,7 @@ describe("the products shared with Erreurs de prix", () => {
     await tell();
     expect(sent).toEqual([expect.stringMatching(/^\d trouvailles pour toi \| /)]);
     // read again soon, unlike the other sources
-    expect((await sources.due(10)).length).toBe(4);
+    expect((await sources.due(10)).length).toBe(6);
 
     put("oops");
     expect(await shared.others()).toEqual([]);

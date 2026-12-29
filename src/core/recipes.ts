@@ -3,8 +3,9 @@
 // calls for projects and trainings; « question » follows what is published on one, for its reports to answer; « outils » the
 // versions and the flaws of what an app is built with; « prix », « bien » and « abonnement » what touches one's money; « agenda » the events of
 // public calendars; « savoir » the studies and the books on a subject; « annonces », « erreurs »
-// and « produits » what leboncoin and Dealabs send by e-mail. The news come from Google News' feed for the search; the pages given are watched
+// and « produits » what leboncoin, Dealabs and idealo send by e-mail. The news come from Google News' feed for the search; the pages given are watched
 // for their changes (sources/page.ts), in a follow of their own, since every change there counts whatever its words.
+import { ALERT_SITES, type AlertSite } from "./inbox.ts";
 import { InputError } from "./model.ts";
 import { packagesIn } from "../sources/package.ts";
 import { found, plain, type Relevance } from "./relevance.ts";
@@ -21,7 +22,7 @@ export interface PlannedFollow {
   name: string;
   relevance: Relevance | null;
   report: ReportSettings | null;
-  sources: { source: "rss" | "page" | "package" | "price" | "renewal" | "events" | "hal" | "arxiv" | "bnf" | "leboncoin" | "dealabs"; ref: string; settings?: Record<string, unknown> }[];
+  sources: { source: "rss" | "page" | "package" | "price" | "renewal" | "events" | "hal" | "arxiv" | "bnf" | AlertSite; ref: string; settings?: Record<string, unknown> }[];
 }
 
 type Named = Exclude<RecipeId, "question" | "outils" | "prix" | "bien" | "abonnement" | "agenda" | "savoir" | "annonces" | "erreurs" | "produits">;
@@ -103,16 +104,14 @@ function planMoney(recipe: "prix" | "bien" | "abonnement", b: Record<string, unk
   return [{ name, relevance: null, report: null, sources }];
 }
 
-const MAIL_SITES = ["leboncoin", "dealabs"] as const;
-
-/** What leboncoin and Dealabs send by e-mail (sources/mail-alerts.ts): a product under a price, or the price errors reported. */
+/** What leboncoin, Dealabs and idealo send by e-mail (sources/mail-alerts.ts): a product under a price, or the price errors reported. */
 function planAlerts(recipe: "annonces" | "erreurs" | "produits", b: Record<string, unknown>): PlannedFollow[] {
   const plan = (name: string, sources: PlannedFollow["sources"]) => [{ name, relevance: null, report: null, sources }];
   if (recipe === "erreurs") return plan("Erreurs de prix signalées", [{ source: "dealabs", ref: "erreur de prix" }]);
-  if (recipe === "produits") return plan("Mes produits d’Erreurs de prix", MAIL_SITES.map((source) => ({ source, ref: "Mes produits d’Erreurs de prix", settings: { list: true } })));
+  if (recipe === "produits") return plan("Mes produits d’Erreurs de prix", ALERT_SITES.map((source) => ({ source, ref: "Mes produits d’Erreurs de prix", settings: { list: true } })));
   const name = text(b.name, "name");
   if (!b.target) throw new InputError("target", "give your maximum price");
-  return plan(name, MAIL_SITES.map((source) => ({ source, ref: name, settings: { most: b.target, without: b.without } })));
+  return plan(name, ALERT_SITES.map((source) => ({ source, ref: name, settings: { most: b.target, without: b.without } })));
 }
 
 /** What happens near the user, or in their field: public calendars, narrowed by words. */

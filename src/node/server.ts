@@ -25,7 +25,7 @@
 //
 // On Windows, a voice of the system reads the month aloud (voice.ts); RADAR_VOICE=off for none.
 //
-// RADAR_INBOX_* (src/mail/inbox.ts) name the mailbox where the alerts of leboncoin and Dealabs arrive. HUB_DATA, the
+// RADAR_INBOX_* (src/mail/inbox.ts) name the mailbox where the alerts of leboncoin, Dealabs and idealo arrive. HUB_DATA, the
 // hub's common folder, shares the followed products with Erreurs de prix (products.ts).
 //
 // RADAR_AI (src/node/ai.ts), off by default, offers the reports' summaries by an AI.
