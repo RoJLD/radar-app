@@ -12,6 +12,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { httpSink } from "@hub/web-kit/ingest";
 import { runIngest, type DueSource, type Report, type RunResult, type Sink } from "../core/ingest.ts";
+import { inboxFrom } from "../mail/inbox.ts";
 import { adaptersFor } from "../sources/index.ts";
 import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
 import { MIGRATIONS_DIR } from "../store/migrations.ts";
@@ -70,8 +71,9 @@ async function main(): Promise<number> {
     }
     sink = httpSink<DueSource, Report>(o.api, token);
   } else sink = localSink();
+  const adapters = adaptersFor(process.env, inboxFrom(process.env));
   for (;;) {
-    const r = await runIngest({ sink, adapters: adaptersFor(process.env), limit: o.limit });
+    const r = await runIngest({ sink, adapters, limit: o.limit });
     console.log(`${new Date().toISOString()} ${summary(r)}`);
     if (!o.loopMinutes) return r.failed.length ? 1 : 0;
     await new Promise((res) => setTimeout(res, o.loopMinutes! * 60_000));

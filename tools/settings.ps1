@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Asks for the mailbox that sends Radar's reports and for the AI of their summaries, then starts Radar again with them.
+  Asks for the mailbox that sends Radar's reports, for the one that receives the alerts of leboncoin and Dealabs, and for the AI of their summaries, then starts Radar again with them.
 
 .DESCRIPTION
   Everything is typed here, on this PC. data\settings.xml keeps it, out of git; the password in it is encrypted by
@@ -62,6 +62,24 @@ if ($Forget) {
         $settings['RADAR_SMTP_USER'] = $address
         $settings['RADAR_SMTP_PASSWORD'] = ConvertTo-SecureString $plain -AsPlainText -Force
         $settings['RADAR_MAIL_TO'] = $(if ($to) { $to } else { $address })
+        $plain = $null
+    }
+    $alerts = (Read-Host "Boite qui recoit tes alertes leboncoin et Dealabs, de preference une boite qui ne sert qu'a ca (Entree : ne rien changer)").Trim()
+    if ($alerts) {
+        if ($alerts -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw "Ce n'est pas une adresse e-mail." }
+        $imap = 'imap.gmail.com'
+        if ($alerts -notmatch '@(gmail|googlemail)\.com$') {
+            $imap = (Read-Host "Serveur de lecture (IMAP) de cette boite").Trim()
+            if (-not $imap) { throw "Il faut le serveur de lecture de cette boite." }
+        }
+        $password = Read-Host "Mot de passe d'application de cette boite" -AsSecureString
+        $plain = (New-Object Net.NetworkCredential('', $password)).Password -replace '\s', ''
+        if (-not $plain) { throw "Il faut le mot de passe d'application." }
+        $folder = (Read-Host "Dossier ou libelle a lire (Entree : la boite de reception)").Trim()
+        $settings['RADAR_INBOX_HOST'] = $imap
+        $settings['RADAR_INBOX_USER'] = $alerts
+        $settings['RADAR_INBOX_PASSWORD'] = ConvertTo-SecureString $plain -AsPlainText -Force
+        if ($folder) { $settings['RADAR_INBOX_FOLDER'] = $folder } else { $settings.Remove('RADAR_INBOX_FOLDER') }
         $plain = $null
     }
     $ai = (Read-Host "Resumes par Claude, avec la commande claude de ce PC ? (o/n, Entree : ne rien changer)").Trim().ToLowerInvariant()

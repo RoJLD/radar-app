@@ -10,6 +10,7 @@ import type { BridgeStatus } from "../core/reward.ts";
 import { SourceError, type Adapter, type LinkOffer } from "../core/sources.ts";
 import type { Accounts } from "@hub/web-kit/accounts";
 import { accountsOf, type PasskeyConfig, signInBy } from "../auth/sign-in.ts";
+import type { Product } from "../core/products.ts";
 import { ADAPTERS } from "../sources/index.ts";
 import type { SqlDb } from "@hub/web-kit/store";
 import { NO_MAILER, type Mailer } from "../core/delivery.ts";
@@ -82,6 +83,8 @@ export interface RadarDeps {
   /** The voice that reads the month aloud (src/node/voice.ts); none: the page reads it itself. */
   voice?: Voice | null;
   /** What the hub's notification centre keeps for this user's digest (src/node/hub-digest.ts, Node only). */
+  /** The products another app of the user follows. */
+  products?: (userId: string) => Promise<Product[]>;
   hubDigest?: (userId: string) => HubNotice[];
   /** The projects and decisions of the user's brain on this machine (src/node/brain.ts); none elsewhere. */
   brain?: (userId: string) => BrainProject[];
@@ -112,7 +115,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, update, actions = new ActionStore(db), trials = new TrialStore(db), shareOrigin, packs = () => [], hubDigest = () => [], brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, update, actions = new ActionStore(db), trials = new TrialStore(db), shareOrigin, packs = () => [], hubDigest = () => [], products, brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -325,7 +328,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   });
 
   // --- the guided recipes and the dates not to miss (api/recipes.ts) ---
-  app.route("/", recipeRoutes({ signedIn, store, sources, adapters }));
+  app.route("/", recipeRoutes({ signedIn, store, sources, adapters, ...(products && { products }) }));
 
   // --- asking one's own watch (api/recall.ts) ---
   app.route("/", recallRoutes({ signedIn, store, ...(answer && { answer }) }));

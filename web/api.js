@@ -156,6 +156,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     patchTrial: (id, patch) => call('PATCH', `/api/trials/${encodeURIComponent(id)}`, patch),
     deleteTrial: (id) => call('DELETE', `/api/trials/${encodeURIComponent(id)}`),
     balance: () => call('GET', '/api/balance'),
+    products: () => call('GET', '/api/products'),
     deadlines: () => call('GET', '/api/deadlines'),
     removeSource: (id) => call('DELETE', `/api/sources/${encodeURIComponent(id)}`),
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
