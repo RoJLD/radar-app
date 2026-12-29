@@ -1,7 +1,7 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
-import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, aloneKeeper, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, algorithmKeeper, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
@@ -224,16 +224,7 @@ async function cutAccess(id) {
   }
 }
 
-/** Changes the algorithm on the page only; `keep` saves it at once (the profile, on or off). */
-async function setAlgorithm(next, keep = false) {
-  draft = next;
-  feedLimit = FEED_END;
-  renderFeed();
-  if (keep) await saveAlgorithm();
-}
-
-/** « Par urgence », « Mon algorithme », a taste: kept at once, alone. The settings being tried wait for « Enregistrer ». */
-const keepAlone = aloneKeeper({
+const keeper = algorithmKeeper({
   saved: () => S.settings.algorithm || DEFAULT_ALGORITHM,
   draft: () => draft,
   show: (next) => {
@@ -245,21 +236,21 @@ const keepAlone = aloneKeeper({
   },
   failed,
 });
-const switchAlgorithm = (on) => {
-  feedLimit = FEED_END;
-  return keepAlone((algo) => ({ ...algo, on }));
-};
 
-async function saveAlgorithm() {
-  if (!draft) return;
-  try {
-    S.settings = await api.patchSettings({ algorithm: draft });
-    draft = null;
-  } catch (err) {
-    failed(err);
-  }
+/** Changes the algorithm on the page only: « Enregistrer » keeps it. */
+function setAlgorithm(next) {
+  draft = next;
+  feedLimit = FEED_END;
   renderFeed();
 }
+
+/** « Par urgence », « Mon algorithme », a taste, a recipe: kept at once, alone. */
+function keepAlone(change) {
+  feedLimit = FEED_END;
+  return keeper.alone(change);
+}
+const switchAlgorithm = (on) => keepAlone((algo) => ({ ...algo, on }));
+const saveAlgorithm = () => keeper.all();
 
 const RATED = { useful: 'Noté utile', not: 'Noté « pas pour moi »', saved: 'Gardé' };
 
@@ -1316,7 +1307,11 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'lib-q') renderLibrary();
 });
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'algo-profile') setAlgorithm({ ...algorithm(), active: e.target.value }, !draft);
+  if (e.target.id === 'algo-profile') {
+    const active = e.target.value;
+    if (keeper.tried()) setAlgorithm({ ...algorithm(), active });
+    else void keepAlone((algo) => ({ ...algo, active }));
+  }
 });
 document.addEventListener('submit', (e) => {
   if (e.target.id === 'acc-form') {

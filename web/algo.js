@@ -226,30 +226,51 @@ export function rankSuggestions(suggestions, items, follows, algo) {
 
 /** The algorithm (its `profiles` are what the page calls « recettes ») with a profile's weight, a taste or a profile changed: a copy, the saved one untouched. */
 export const withWeight = (algo, key, value) => ({ ...algo, profiles: algo.profiles.map((p) => (p.name === activeProfile(algo).name ? { ...p, weights: { ...p.weights, [key]: value } } : p)) });
+/** The same algorithm, whatever the order of its keys. */
+const sameAlgorithm = (a, b) => {
+  const flat = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, flat(v[k])])) : Array.isArray(v) ? v.map(flat) : v);
+  return JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+};
+
 /**
- * Keeps one change at once (« Par urgence », a taste), without the settings being tried, which go on being tried.
- * The page changes first, so offline too; refused, the change stays there, to save or cancel. The saves go one after
- * the other, each one on top of the last: two quick changes are both kept.
+ * Saves the algorithm, one save after the other, each on top of the last. `draft` is what the page shows when it is not
+ * what is saved; `tried()` is the draft the person is trying, null when it only waits for an answer.
+ * - `all()`: « Enregistrer », the draft as it is;
+ * - `alone(change)`: one change kept at once (« Par urgence », a taste, a recipe), without the settings being tried,
+ *   which go on being tried. The page changes first, so offline too; refused, the change stays on the page and leaves
+ *   with the next one saved, unless « Annuler » dropped it.
  */
-export function aloneKeeper({ saved, draft, show, save, failed }) {
-  let keeping = null; // the last algorithm asked to be saved, until its answer
+export function algorithmKeeper({ saved, draft, show, save, failed }) {
+  let asked = null; // the last algorithm asked to be saved, until its answer
+  let refused = []; // the changes the page shows and the server did not take
   let turn = Promise.resolve();
-  return (change) => {
-    const tried = draft() === keeping ? null : draft();
-    const next = change(keeping ?? saved());
-    keeping = next;
-    show(tried ? change(tried) : next);
+  const tried = () => (draft() && !sameAlgorithm(draft(), asked ?? saved()) ? draft() : null);
+  const send = (next, change) => {
+    asked = next;
     turn = turn.then(async () => {
       try {
         await save(next);
-        if (keeping === next) keeping = null;
-        show(draft() === next ? null : draft()); // else something is being tried: it goes on
+        refused = [];
+        if (asked === next) asked = null;
+        show(draft() && sameAlgorithm(draft(), next) ? null : draft()); // else something is being tried: it goes on
       } catch (err) {
-        if (keeping === next) keeping = null;
+        if (change) refused.push(change);
+        if (asked === next) asked = null;
         failed(err);
       }
     });
     return turn;
+  };
+  return {
+    tried,
+    all: () => (draft() ? send(draft()) : turn),
+    alone(change) {
+      if (!draft()) refused = [];
+      const trying = tried();
+      const next = change(refused.reduce((algo, was) => was(algo), asked ?? saved()));
+      show(trying ? change(trying) : next);
+      return send(next, change);
+    },
   };
 }
 export function withTaste(algo, key, value) {

@@ -18,7 +18,7 @@ import { SourceStore } from "../src/store/sources.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
-import { aloneKeeper, CRITERIA, DEFAULT_ALGORITHM, minutesOf, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from "../web/algo.js";
+import { algorithmKeeper, CRITERIA, DEFAULT_ALGORITHM, minutesOf, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from "../web/algo.js";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
 import { libraryView } from "../web/logic.js";
 
@@ -111,16 +111,16 @@ describe("the ranking", () => {
 
   describe("one change kept alone", () => {
     type Algo = Record<string, unknown>;
-    const page = (draft: Algo | null = null) => {
-      const it = { saved: { on: true, a: 1 } as Algo, draft, sent: [] as Algo[], refused: 0, answers: [] as ((ok: boolean) => void)[] };
-      const keep = aloneKeeper({
-        saved: () => it.saved, draft: () => it.draft, show: (d: Algo | null) => { it.draft = d; }, failed: () => { it.refused += 1; },
-        save: (algo: Algo) => { it.sent.push(algo); return new Promise<void>((yes, no) => it.answers.push((ok) => { if (ok) it.saved = algo; (ok ? yes : no)(undefined as never); })); },
-      }) as (change: (algo: Algo) => Algo) => Promise<void>;
-      return Object.assign(it, { keep });
-    };
     const set = (more: Algo) => (algo: Algo) => ({ ...algo, ...more });
     const settle = () => new Promise((r) => setTimeout(r));
+    const page = (draft: Algo | null = null) => {
+      const it = { saved: { on: true, a: 1 } as Algo, draft, sent: [] as Algo[], refused: 0, answers: [] as ((ok: boolean) => void)[] };
+      const keeper = algorithmKeeper({
+        saved: () => it.saved, draft: () => it.draft, show: (d: Algo | null) => { it.draft = d; }, failed: () => { it.refused += 1; },
+        save: (algo: Algo) => { it.sent.push(algo); return new Promise<void>((yes, no) => it.answers.push((ok) => { if (ok) it.saved = algo; (ok ? yes : no)(undefined as never); })); },
+      }) as { alone(change: (algo: Algo) => Algo): Promise<void>; all(): Promise<void>; tried(): Algo | null };
+      return Object.assign(it, { keep: keeper.alone, all: keeper.all, tried: keeper.tried, answer: async (n: number, ok = true) => { await settle(); it.answers[n]!(ok); await settle(); } });
+    };
 
     it("leaves the settings being tried out of what is saved, and goes on trying them", async () => {
       const p = page({ on: true, a: 5 });
@@ -153,6 +153,57 @@ describe("the ranking", () => {
       p.answers[0]!(false);
       await done;
       expect([p.saved.on, p.draft, p.refused]).toEqual([true, { on: false, a: 1 }, 1]);
+    });
+
+    it("does not lose « Enregistrer » to the change pressed right after, nor the reverse", async () => {
+      const p = page({ on: true, a: 5 });
+      void p.all();
+      void p.keep(set({ on: false }));
+      await p.answer(0);
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 5 }, null]);
+      p.draft = { on: false, a: 7 };
+      void p.keep(set({ on: true }));
+      void p.all();
+      await p.answer(2);
+      expect(p.draft).toEqual({ on: true, a: 7 });
+      await p.answer(3);
+      expect([p.saved, p.draft]).toEqual([{ on: true, a: 7 }, null]);
+    });
+
+    it("sends a refused change with the next one, and tries nothing afterwards", async () => {
+      const p = page();
+      void p.keep(set({ on: false }));
+      await p.answer(0, false);
+      void p.keep(set({ alpha: -5 }));
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 1, alpha: -5 }, null]);
+    });
+
+    it("forgets a refused change the person cancelled, or took back", async () => {
+      const p = page();
+      void p.keep(set({ on: false }));
+      await p.answer(0, false);
+      p.draft = null; // « Annuler »
+      void p.keep(set({ alpha: -5 }));
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: true, a: 1, alpha: -5 }, null]);
+      void p.keep(set({ on: false }));
+      await p.answer(2, false);
+      void p.keep(set({ on: true }));
+      await p.answer(3);
+      expect([p.saved.on, p.draft]).toEqual([true, null]);
+    });
+
+    it("tells what is being tried from what waits for an answer", async () => {
+      const p = page();
+      void p.keep(set({ on: false }));
+      expect([p.draft !== null, p.tried()]).toEqual([true, null]);
+      await p.answer(0);
+      p.draft = { a: 1, on: false }; // the same, in another order
+      expect(p.tried()).toBeNull();
+      p.draft = { on: false, a: 9 };
+      expect(p.tried()).toBe(p.draft);
     });
   });
 
