@@ -1,7 +1,7 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
-import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, keptAlone, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, aloneKeeper, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
@@ -232,24 +232,23 @@ async function setAlgorithm(next, keep = false) {
   if (keep) await saveAlgorithm();
 }
 
-/**
- * « Par urgence », « Mon algorithme », a taste: kept at once, alone. The settings being tried wait for « Enregistrer ».
- * The page changes first, so offline too; refused, the change stays on the page, to save or cancel.
- */
-async function keepAlone(change) {
-  const next = keptAlone(S.settings.algorithm || DEFAULT_ALGORITHM, draft, change);
-  draft = next.tried || next.save;
+/** « Par urgence », « Mon algorithme », a taste: kept at once, alone. The settings being tried wait for « Enregistrer ». */
+const keepAlone = aloneKeeper({
+  saved: () => S.settings.algorithm || DEFAULT_ALGORITHM,
+  draft: () => draft,
+  show: (next) => {
+    draft = next;
+    renderFeed();
+  },
+  save: async (algo) => {
+    S.settings = await api.patchSettings({ algorithm: algo });
+  },
+  failed,
+});
+const switchAlgorithm = (on) => {
   feedLimit = FEED_END;
-  renderFeed();
-  try {
-    S.settings = await api.patchSettings({ algorithm: next.save });
-    if (draft === next.save) draft = null; // else something is being tried: it goes on
-  } catch (err) {
-    failed(err);
-  }
-  renderFeed();
-}
-const switchAlgorithm = (on) => keepAlone((algo) => ({ ...algo, on }));
+  return keepAlone((algo) => ({ ...algo, on }));
+};
 
 async function saveAlgorithm() {
   if (!draft) return;

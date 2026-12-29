@@ -226,8 +226,32 @@ export function rankSuggestions(suggestions, items, follows, algo) {
 
 /** The algorithm (its `profiles` are what the page calls « recettes ») with a profile's weight, a taste or a profile changed: a copy, the saved one untouched. */
 export const withWeight = (algo, key, value) => ({ ...algo, profiles: algo.profiles.map((p) => (p.name === activeProfile(algo).name ? { ...p, weights: { ...p.weights, [key]: value } } : p)) });
-/** One change kept at once (« Par urgence », a taste): what to save, without the settings being tried, which go on being tried. */
-export const keptAlone = (saved, tried, change) => ({ save: change(saved), tried: tried && change(tried) });
+/**
+ * Keeps one change at once (« Par urgence », a taste), without the settings being tried, which go on being tried.
+ * The page changes first, so offline too; refused, the change stays there, to save or cancel. The saves go one after
+ * the other, each one on top of the last: two quick changes are both kept.
+ */
+export function aloneKeeper({ saved, draft, show, save, failed }) {
+  let keeping = null; // the last algorithm asked to be saved, until its answer
+  let turn = Promise.resolve();
+  return (change) => {
+    const tried = draft() === keeping ? null : draft();
+    const next = change(keeping ?? saved());
+    keeping = next;
+    show(tried ? change(tried) : next);
+    turn = turn.then(async () => {
+      try {
+        await save(next);
+        if (keeping === next) keeping = null;
+        show(draft() === next ? null : draft()); // else something is being tried: it goes on
+      } catch (err) {
+        if (keeping === next) keeping = null;
+        failed(err);
+      }
+    });
+    return turn;
+  };
+}
 export function withTaste(algo, key, value) {
   const tastes = { ...algo.tastes };
   if (value === null) delete tastes[key];
