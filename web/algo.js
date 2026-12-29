@@ -255,7 +255,8 @@ export function algorithmKeeper({ saved, draft, show, save, failed }) {
     asked = own = null;
     show(null);
   };
-  const send = (next) => {
+  const send = (algo) => {
+    const next = { ...algo }; // its own object: the same draft can be sent twice
     asked = next;
     turn = turn.then(async () => {
       try {

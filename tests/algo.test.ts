@@ -254,6 +254,17 @@ describe("the ranking", () => {
       expect([p.saved.on, p.draft]).toEqual([false, null]);
     });
 
+    it("does not undo « Enregistrer » pressed twice, the first refused, with the change made meanwhile", async () => {
+      const p = page({ on: true, a: 5 });
+      void p.all();
+      void p.all();
+      await p.answer(0, false);
+      void p.keep(set({ on: false }));
+      await p.answer(1);
+      await p.answer(2);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 5 }, null]);
+    });
+
     it("tells what is being tried from what waits for an answer", async () => {
       const p = page();
       void p.keep(set({ on: false }));
