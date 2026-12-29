@@ -12,7 +12,7 @@ export class ApiError extends Error {
 const SNAPSHOT = 'radar:snapshot';
 
 export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage = globalThis.localStorage, base = '', timeoutMs = 5000, now = () => new Date() } = {}) {
-  async function call(method, path, body, wait = timeoutMs) {
+  async function call(method, path, body, wait = timeoutMs, keepalive = false) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), wait);
     let res;
@@ -23,6 +23,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
         headers: body === undefined ? {} : { 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: ctl.signal,
+        ...(keepalive ? { keepalive } : {}),
       });
     } catch {
       throw new ApiError(0, 'hors ligne : le serveur ne répond pas');
@@ -160,7 +161,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** Where the follow's sources say it can be watched or read: [{url, site, language, source}]. */
     followLinks: (followId) => call('GET', `/api/follows/${encodeURIComponent(followId)}/links`),
     patchFollow: (id, patch) => call('PATCH', `/api/follows/${encodeURIComponent(id)}`, patch),
-    deleteFollow: (id) => call('DELETE', `/api/follows/${encodeURIComponent(id)}`),
+    /** `leaving`: the page is closing, and the request goes on without it. */
+    deleteFollow: (id, leaving = false) => call('DELETE', `/api/follows/${encodeURIComponent(id)}`, undefined, undefined, leaving),
     /** What the user says of an item: {feedback: 'useful'|'not'|null, saved}; and all of it forgotten. */
     rate: (id, patch) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, patch),
     forgetFeedback: () => call('DELETE', '/api/feedback'),

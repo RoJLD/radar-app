@@ -161,7 +161,7 @@ describe("the API client", () => {
   });
 
   it("sends writes as JSON and throws the server's refusal with its field", async () => {
-    const seen: { method?: string; body?: string; url: string }[] = [];
+    const seen: { method?: string; body?: string; url: string; keepalive?: boolean }[] = [];
     const fetch = async (url: string, init: { method?: string; body?: string }) => {
       seen.push({ url, ...init });
       return url.includes("follows") && init.method === "POST" ? json(400, { error: "name must be a non-empty string", field: "name" }) : new Response(null, { status: 204 });
@@ -170,6 +170,9 @@ describe("the API client", () => {
     await expect(api.addFollow({ name: " " })).rejects.toMatchObject({ status: 400, field: "name" });
     expect(await api.deleteFollow("a/b")).toBeNull();
     expect(seen[1]).toMatchObject({ method: "DELETE", url: "/api/follows/a%2Fb" });
+    expect(seen[1]!.keepalive).toBeUndefined();
+    await api.deleteFollow("a", true); // the page is closing: the request must outlive it
+    expect(seen[2]!.keepalive).toBe(true);
     expect(JSON.parse(seen[0]!.body!)).toEqual({ name: " " });
   });
 

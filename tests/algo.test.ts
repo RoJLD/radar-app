@@ -18,7 +18,7 @@ import { SourceStore } from "../src/store/sources.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
-import { CRITERIA, DEFAULT_ALGORITHM, minutesOf, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from "../web/algo.js";
+import { algorithmKeeper, CRITERIA, DEFAULT_ALGORITHM, minutesOf, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from "../web/algo.js";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
 import { libraryView } from "../web/logic.js";
 
@@ -107,6 +107,174 @@ describe("the ranking", () => {
     expect(withProfile(a, "Travail")).toBe(a);
     expect(withoutProfile(mine).active).toBe("Équilibré");
     expect(withoutProfile(only({})).profiles).toHaveLength(1);
+  });
+
+  describe("one change kept alone", () => {
+    type Algo = Record<string, unknown>;
+    const set = (more: Algo) => (algo: Algo) => ({ ...algo, ...more });
+    const settle = () => new Promise((r) => setTimeout(r));
+    const page = (draft: Algo | null = null) => {
+      const it = { saved: { on: true, a: 1 } as Algo, draft, sent: [] as Algo[], refused: 0, answers: [] as ((ok: boolean) => void)[] };
+      const keeper = algorithmKeeper({
+        saved: () => it.saved, draft: () => it.draft, show: (d: Algo | null) => { it.draft = d; }, failed: () => { it.refused += 1; },
+        save: (algo: Algo) => { it.sent.push(algo); return new Promise<void>((yes, no) => it.answers.push((ok) => { if (ok) it.saved = algo; (ok ? yes : no)(undefined as never); })); },
+      }) as { alone(change: (algo: Algo) => Algo): Promise<void>; all(): Promise<void>; tried(): Algo | null; cancel(): void };
+      return Object.assign(it, { keep: keeper.alone, all: keeper.all, tried: keeper.tried, cancel: keeper.cancel, answer: async (n: number, ok = true) => { await settle(); it.answers[n]!(ok); await settle(); } });
+    };
+
+    it("leaves the settings being tried out of what is saved, and goes on trying them", async () => {
+      const p = page({ on: true, a: 5 });
+      const done = p.keep(set({ on: false }));
+      expect(p.draft).toEqual({ on: false, a: 5 });
+      await settle();
+      p.answers[0]!(true);
+      await done;
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 1 }, { on: false, a: 5 }]);
+    });
+
+    it("keeps two quick changes, one after the other, and tries nothing afterwards", async () => {
+      const p = page();
+      void p.keep(set({ alpha: -5 }));
+      const done = p.keep(set({ beta: -5 }));
+      await settle();
+      expect(p.sent).toEqual([{ on: true, a: 1, alpha: -5 }]);
+      p.answers[0]!(true);
+      await settle();
+      p.answers[1]!(true);
+      await done;
+      expect([p.saved, p.draft]).toEqual([{ on: true, a: 1, alpha: -5, beta: -5 }, null]);
+    });
+
+    it("changes the page first, and leaves the change there when it is refused", async () => {
+      const p = page();
+      const done = p.keep(set({ on: false }));
+      expect(p.draft).toEqual({ on: false, a: 1 });
+      await settle();
+      p.answers[0]!(false);
+      await done;
+      expect([p.saved.on, p.draft, p.refused]).toEqual([true, { on: false, a: 1 }, 1]);
+    });
+
+    it("does not lose « Enregistrer » to the change pressed right after, nor the reverse", async () => {
+      const p = page({ on: true, a: 5 });
+      void p.all();
+      void p.keep(set({ on: false }));
+      await p.answer(0);
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 5 }, null]);
+      p.draft = { on: false, a: 7 };
+      void p.keep(set({ on: true }));
+      void p.all();
+      await p.answer(2);
+      expect(p.draft).toEqual({ on: true, a: 7 });
+      await p.answer(3);
+      expect([p.saved, p.draft]).toEqual([{ on: true, a: 7 }, null]);
+    });
+
+    it("sends a refused change with the next one, and tries nothing afterwards", async () => {
+      const p = page();
+      void p.keep(set({ on: false }));
+      await p.answer(0, false);
+      void p.keep(set({ alpha: -5 }));
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 1, alpha: -5 }, null]);
+    });
+
+    it("forgets a refused change the person cancelled, or took back", async () => {
+      const p = page();
+      void p.keep(set({ on: false }));
+      await p.answer(0, false);
+      p.cancel();
+      void p.keep(set({ alpha: -5 }));
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: true, a: 1, alpha: -5 }, null]);
+      void p.keep(set({ on: false }));
+      await p.answer(2, false);
+      void p.keep(set({ on: true }));
+      await p.answer(3);
+      expect([p.saved.on, p.draft]).toEqual([true, null]);
+    });
+
+    it("does not send a cancelled change with settings tried afterwards, refused before or after « Annuler »", async () => {
+      for (const late of [false, true]) {
+        const p = page();
+        void p.keep(set({ recipe: "b" }));
+        if (!late) await p.answer(0, false);
+        p.cancel();
+        if (late) await p.answer(0, false);
+        p.draft = { on: true, a: 9 };
+        void p.keep(set({ on: false }));
+        await p.answer(1);
+        expect([p.saved, p.draft]).toEqual([{ on: false, a: 1 }, { on: false, a: 9 }]);
+      }
+    });
+
+    it("keeps the newer of two changes when the older is refused while the newer waits", async () => {
+      const p = page();
+      void p.keep(set({ recipe: "b" }));
+      void p.keep(set({ recipe: "c" }));
+      await p.answer(0, false);
+      void p.keep(set({ on: false }));
+      await p.answer(1);
+      await p.answer(2);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 1, recipe: "c" }, null]);
+    });
+
+    it("does not bring back a refused change taken back by hand", async () => {
+      const p = page();
+      void p.keep(set({ recipe: "b" }));
+      await p.answer(0, false);
+      expect(p.tried()).toBeNull(); // a recipe picked now is kept at once too
+      p.draft = { on: true, a: 9 }; // the refused recipe undone in the panel, a slider moved
+      void p.keep(set({ on: false }));
+      await p.answer(1);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 1 }, { on: false, a: 9 }]);
+    });
+
+    it("does not bring back what « Annuler » dropped while it was being saved", async () => {
+      for (const ok of [true, false]) {
+        const p = page({ on: true, a: 5 });
+        void p.all();
+        p.cancel();
+        void p.keep(set({ on: false }));
+        expect(p.draft).toEqual({ on: false, a: 1 });
+        await p.answer(0, ok);
+        await p.answer(1);
+        expect([p.saved, p.draft]).toEqual([{ on: false, a: 1 }, null]);
+      }
+    });
+
+    it("keeps the page still when a change is made, undone and made again quickly", async () => {
+      const p = page();
+      for (const on of [false, true, false]) void p.keep(set({ on }));
+      for (const n of [0, 1, 2]) {
+        expect(p.draft?.on).toBe(false);
+        await p.answer(n);
+      }
+      expect([p.saved.on, p.draft]).toEqual([false, null]);
+    });
+
+    it("does not undo « Enregistrer » pressed twice, the first refused, with the change made meanwhile", async () => {
+      const p = page({ on: true, a: 5 });
+      void p.all();
+      void p.all();
+      await p.answer(0, false);
+      void p.keep(set({ on: false }));
+      await p.answer(1);
+      await p.answer(2);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 5 }, null]);
+    });
+
+    it("tells what is being tried from what waits for an answer", async () => {
+      const p = page();
+      void p.keep(set({ on: false }));
+      expect([p.draft !== null, p.tried()]).toEqual([true, null]);
+      await p.answer(0);
+      p.draft = { a: 1, on: false }; // the same, in another order
+      expect(p.tried()).toBeNull();
+      p.draft = { on: false, a: 9 };
+      expect(p.tried()).toBe(p.draft);
+    });
   });
 
   it("orders the proposals by their strength and the taste for the follow they come from", () => {

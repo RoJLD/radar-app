@@ -100,6 +100,8 @@ describe("a thing to try", () => {
 
     await store.setSeen(ALICE, item.id, true);
     await store.updateItem(ALICE, item.id, { saved: true });
+    expect((await alice("PATCH", path, { askOn: inDays(7), lesson: "Trop tôt" })).json).toMatchObject({ outcome: null, lesson: "Trop tôt" });
+    expect((await alice("PATCH", path, { askOn: inDays(8) })).json).toMatchObject({ lesson: "Trop tôt" });
     await alice("PATCH", path, { outcome: "worked", lesson: "À refaire" });
     expect((await alice("GET", "/api/balance")).json).toEqual([{ start: "2027-01-31T23:00:00.000Z", seen: 1, kept: 1, done: 0, tried: 1, worked: 1 }]);
     expect((await bob("GET", "/api/balance")).json).toMatchObject([{ seen: 0, tried: 0 }]);

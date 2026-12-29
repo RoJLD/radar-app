@@ -1,7 +1,7 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
-import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, algorithmKeeper, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
@@ -116,6 +116,7 @@ function renderAlgo() {
   const w = activeProfile(a).weights;
   const tastes = tastesOf(S.items, visibleFollows(), a.tastes);
   const shownTastes = allTastes ? tastes : tastes.slice(0, TASTES_SHOWN);
+  const typed = $('algo-name')?.value || ''; // the panel is drawn again at each « Vu »
   $('algo').innerHTML =
     `<h3>Réglages de « ${esc(activeProfile(a).name)} »</h3><p class="tag">Le fil bouge pendant que tu règles. Rien n’est gardé avant « Enregistrer ».</p>` +
     CRITERIA.map(
@@ -134,6 +135,7 @@ function renderAlgo() {
           })
           .join('') + (tastes.length > shownTastes.length ? `<div class="row"><button class="btn" id="algo-tastes">Voir les ${tastes.length - shownTastes.length} autres</button></div>` : '') + '<div class="row"><button class="btn danger" id="algo-forget">Tout oublier</button></div>'
       : '<p class="tag">Rien pour l’instant.</p>');
+  $('algo-name').value = typed;
 }
 
 /** The addresses given for one recipe or one channel, each with « Couper ». */
@@ -222,24 +224,33 @@ async function cutAccess(id) {
   }
 }
 
-/** Changes the algorithm on the page only; `keep` saves it at once (the profile, on or off). */
-async function setAlgorithm(next, keep = false) {
+const keeper = algorithmKeeper({
+  saved: () => S.settings.algorithm || DEFAULT_ALGORITHM,
+  draft: () => draft,
+  show: (next) => {
+    draft = next;
+    renderFeed();
+  },
+  save: async (algo) => {
+    S.settings = await api.patchSettings({ algorithm: algo });
+  },
+  failed,
+});
+
+/** Changes the algorithm on the page only: « Enregistrer » keeps it. */
+function setAlgorithm(next) {
   draft = next;
   feedLimit = FEED_END;
   renderFeed();
-  if (keep) await saveAlgorithm();
 }
 
-async function saveAlgorithm() {
-  if (!draft) return;
-  try {
-    S.settings = await api.patchSettings({ algorithm: draft });
-    draft = null;
-  } catch (err) {
-    failed(err);
-  }
-  renderFeed();
+/** « Par urgence », « Mon algorithme », a taste, a recipe: kept at once, alone. */
+function keepAlone(change) {
+  feedLimit = FEED_END;
+  return keeper.alone(change);
 }
+const switchAlgorithm = (on) => keepAlone((algo) => ({ ...algo, on }));
+const saveAlgorithm = () => keeper.all();
 
 const RATED = { useful: 'Noté utile', not: 'Noté « pas pour moi »', saved: 'Gardé' };
 
@@ -737,6 +748,19 @@ async function startFollow(f) {
   }
 }
 
+// The page left before the toast's end: what « Ne plus suivre » still had to delete goes now.
+window.addEventListener('pagehide', () => {
+  for (const [id, t] of pendingDeletes) {
+    clearTimeout(t);
+    api.deleteFollow(id, true).catch(() => undefined);
+    S.follows = S.follows.filter((f) => f.id !== id);
+    S.items = S.items.filter((i) => i.followId !== id);
+  }
+  // The browser may keep the page and show it again (« Précédent »): nothing left there to take back.
+  if (pendingDeletes.size) $('toast').classList.remove('on');
+  pendingDeletes.clear();
+});
+
 function deleteFollow(f) {
   const t = setTimeout(async () => {
     pendingDeletes.delete(f.id);
@@ -1054,7 +1078,7 @@ document.addEventListener('click', async (e) => {
   }
   if (b.dataset.suggest) return answerSuggestion(b.dataset.suggest, b.dataset.action);
   if (b.dataset.rate) return rate(b);
-  if (b.dataset.algoOn) return setAlgorithm({ ...algorithm(), on: b.dataset.algoOn === '1' }, true);
+  if (b.dataset.algoOn) return switchAlgorithm(b.dataset.algoOn === '1');
   if (b.id === 'algo-open') {
     algoOpen = !algoOpen;
     return renderFeed();
@@ -1064,7 +1088,10 @@ document.addEventListener('click', async (e) => {
     return renderAlgo();
   }
   if (b.id === 'algo-save') return saveAlgorithm();
-  if (b.id === 'algo-cancel') return setAlgorithm(null);
+  if (b.id === 'algo-cancel') {
+    feedLimit = FEED_END;
+    return keeper.cancel();
+  }
   if (b.id === 'algo-drop') return setAlgorithm(withoutProfile(algorithm()));
   if (b.dataset.taste) return setAlgorithm(withTaste(algorithm(), b.dataset.taste, b.dataset.to === '' ? null : Number(b.dataset.to)));
   if (b.id === 'algo-forget') {
@@ -1072,7 +1099,7 @@ document.addEventListener('click', async (e) => {
     try {
       await api.forgetFeedback();
       for (const i of S.items) i.feedback = null;
-      await setAlgorithm({ ...algorithm(), tastes: {} }, true);
+      await keepAlone((algo) => ({ ...algo, tastes: {} }));
       void signals.refresh();
     } catch (err) {
       failed(err);
@@ -1283,7 +1310,11 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'lib-q') renderLibrary();
 });
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'algo-profile') setAlgorithm({ ...algorithm(), active: e.target.value }, !draft);
+  if (e.target.id === 'algo-profile') {
+    const active = e.target.value;
+    if (keeper.tried()) setAlgorithm({ ...algorithm(), active });
+    else void keepAlone((algo) => ({ ...algo, active }));
+  }
 });
 document.addEventListener('submit', (e) => {
   if (e.target.id === 'acc-form') {
@@ -1294,7 +1325,10 @@ document.addEventListener('submit', (e) => {
   if (e.target.id !== 'algo-new') return;
   e.preventDefault();
   const next = withProfile(algorithm(), $('algo-name').value);
-  if (next !== algorithm()) setAlgorithm(next);
+  if (next !== algorithm()) {
+    $('algo-name').value = '';
+    setAlgorithm(next);
+  }
   else toast('Donne un nom qui n’existe pas encore');
 });
 
@@ -1391,7 +1425,7 @@ const recipes = setupRecipes({
 
 const audio = setupAudio({ api, toast, failed });
 
-const signals = setupSignals({ api, toast, items: () => S.items, follows: visibleFollows, algorithm, setAlgorithm: (next) => setAlgorithm(next, true) });
+const signals = setupSignals({ api, toast, items: () => S.items, follows: visibleFollows, algorithm, keepAlone });
 
 const start = setupStart({
   api,

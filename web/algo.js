@@ -226,6 +226,61 @@ export function rankSuggestions(suggestions, items, follows, algo) {
 
 /** The algorithm (its `profiles` are what the page calls « recettes ») with a profile's weight, a taste or a profile changed: a copy, the saved one untouched. */
 export const withWeight = (algo, key, value) => ({ ...algo, profiles: algo.profiles.map((p) => (p.name === activeProfile(algo).name ? { ...p, weights: { ...p.weights, [key]: value } } : p)) });
+/** The same algorithm, whatever the order of its keys. */
+const sameAlgorithm = (a, b) => {
+  const flat = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, flat(v[k])])) : Array.isArray(v) ? v.map(flat) : v);
+  return JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+};
+
+/**
+ * Saves the algorithm, one save after the other. `draft` is what the page shows when it is not what is saved;
+ * `tried()` is the draft made of settings the person is trying, null when it only holds changes already asked for.
+ * - `all()`: « Enregistrer », the draft as it is;
+ * - `alone(change)`: one change kept at once (« Par urgence », a taste, a recipe), without the settings being tried,
+ *   which go on being tried. The page changes first, so offline too; refused, the change stays on the page, and the next
+ *   one sends what the page shows, unless settings are being tried;
+ * - `cancel()`: « Annuler », back to what is saved.
+ */
+export function algorithmKeeper({ saved, draft, show, save, failed }) {
+  let asked = null; // the last algorithm asked to be saved, until its answer
+  let own = null; // the draft made of `alone` changes only, nothing being tried in it
+  let turn = Promise.resolve();
+  const tried = () => (draft() && !sameAlgorithm(draft(), asked ?? saved()) && !sameAlgorithm(draft(), own) ? draft() : null);
+  const answered = (next) => {
+    if (asked === next) asked = null;
+    if (!asked && draft() && sameAlgorithm(draft(), saved())) return cancel();
+    show(draft());
+  };
+  const cancel = () => {
+    asked = own = null;
+    show(null);
+  };
+  const send = (algo) => {
+    const next = { ...algo }; // its own object: the same draft can be sent twice
+    asked = next;
+    turn = turn.then(async () => {
+      try {
+        await save(next);
+      } catch (err) {
+        failed(err);
+      }
+      answered(next);
+    });
+    return turn;
+  };
+  return {
+    tried,
+    cancel,
+    all: () => (draft() ? send(draft()) : turn),
+    alone(change) {
+      const trying = tried();
+      const next = change((trying ? null : draft()) ?? asked ?? saved());
+      if (!trying) own = next;
+      show(trying ? change(trying) : next);
+      return send(next);
+    },
+  };
+}
 export function withTaste(algo, key, value) {
   const tastes = { ...algo.tastes };
   if (value === null) delete tastes[key];
