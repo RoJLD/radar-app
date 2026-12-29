@@ -1,7 +1,7 @@
 // Radar's page: the prototype's three screens (Fil, Suivis, Digest) on the user API, offline on its last copy.
 import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
-import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, switched, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
+import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, keptAlone, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
@@ -232,18 +232,24 @@ async function setAlgorithm(next, keep = false) {
   if (keep) await saveAlgorithm();
 }
 
-/** « Par urgence » or « Mon algorithme »: kept at once, alone. The settings being tried wait for « Enregistrer ». */
-async function switchAlgorithm(on) {
-  const next = switched(S.settings.algorithm || DEFAULT_ALGORITHM, draft, on);
+/**
+ * « Par urgence », « Mon algorithme », a taste: kept at once, alone. The settings being tried wait for « Enregistrer ».
+ * The page changes first, so offline too; refused, the change stays on the page, to save or cancel.
+ */
+async function keepAlone(change) {
+  const next = keptAlone(S.settings.algorithm || DEFAULT_ALGORITHM, draft, change);
+  draft = next.tried || next.save;
+  feedLimit = FEED_END;
+  renderFeed();
   try {
     S.settings = await api.patchSettings({ algorithm: next.save });
-    draft = next.tried;
+    if (draft === next.save) draft = null; // else something is being tried: it goes on
   } catch (err) {
     failed(err);
   }
-  feedLimit = FEED_END;
   renderFeed();
 }
+const switchAlgorithm = (on) => keepAlone((algo) => ({ ...algo, on }));
 
 async function saveAlgorithm() {
   if (!draft) return;
@@ -757,7 +763,12 @@ window.addEventListener('pagehide', () => {
   for (const [id, t] of pendingDeletes) {
     clearTimeout(t);
     api.deleteFollow(id, true).catch(() => undefined);
+    S.follows = S.follows.filter((f) => f.id !== id);
+    S.items = S.items.filter((i) => i.followId !== id);
   }
+  // The browser may keep the page and show it again (« Précédent »): nothing left there to take back.
+  if (pendingDeletes.size) $('toast').classList.remove('on');
+  pendingDeletes.clear();
 });
 
 function deleteFollow(f) {
@@ -1095,7 +1106,7 @@ document.addEventListener('click', async (e) => {
     try {
       await api.forgetFeedback();
       for (const i of S.items) i.feedback = null;
-      await setAlgorithm({ ...algorithm(), tastes: {} }, true);
+      await keepAlone((algo) => ({ ...algo, tastes: {} }));
       void signals.refresh();
     } catch (err) {
       failed(err);
@@ -1417,7 +1428,7 @@ const recipes = setupRecipes({
 
 const audio = setupAudio({ api, toast, failed });
 
-const signals = setupSignals({ api, toast, items: () => S.items, follows: visibleFollows, algorithm, setAlgorithm: (next) => setAlgorithm(next, true) });
+const signals = setupSignals({ api, toast, items: () => S.items, follows: visibleFollows, algorithm, keepAlone });
 
 const start = setupStart({
   api,

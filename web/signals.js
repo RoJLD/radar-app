@@ -50,12 +50,12 @@ export function hiddenView(tastes) {
   return `<details class="story"><summary>${plural(list.length, 'mot masqué', 'mots masqués')}</summary><p class="tag">Ils ne montent plus ici, et passent après le reste dans « Mon algorithme ».</p>${list.map((t) => `<div class="access"><span>${esc(t.label)}</span><button class="btn" data-unhide="${esc(t.key)}">Remettre</button></div>`).join('')}</details>`;
 }
 
-/** `algorithm` gives the one saved, `setAlgorithm` saves another; `follows` and `items` are the page's. */
-export function setupSignals({ api, items, follows, algorithm, setAlgorithm, toast }) {
+/** `algorithm` gives the one saved, `keepAlone` saves one change to it; `follows` and `items` are the page's. */
+export function setupSignals({ api, items, follows, algorithm, keepAlone, toast }) {
   const box = document.getElementById('signals');
   const help = document.getElementById('signals-help');
   const hide = async (key, value) => {
-    await setAlgorithm(withTaste(algorithm(), key, value));
+    await keepAlone((algo) => withTaste(algo, key, value));
     await refresh();
   };
   document.addEventListener('click', async (e) => {
