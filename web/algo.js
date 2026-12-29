@@ -238,15 +238,18 @@ const sameAlgorithm = (a, b) => {
  * - `all()`: « Enregistrer », the draft as it is;
  * - `alone(change)`: one change kept at once (« Par urgence », a taste, a recipe), without the settings being tried,
  *   which go on being tried. The page changes first, so offline too; refused, the change stays on the page and leaves
- *   with the next one saved, unless « Annuler » dropped it.
+ *   with the next one saved;
+ * - `cancel()`: « Annuler », back to what is saved: the refused changes are forgotten.
  */
 export function algorithmKeeper({ saved, draft, show, save, failed }) {
   let asked = null; // the last algorithm asked to be saved, until its answer
   let refused = []; // the changes the page shows and the server did not take
+  let round = 0; // counts « Annuler »: a change asked before it is not sent again
   let turn = Promise.resolve();
   const tried = () => (draft() && !sameAlgorithm(draft(), asked ?? saved()) ? draft() : null);
   const send = (next, change) => {
     asked = next;
+    const sent = round;
     turn = turn.then(async () => {
       try {
         await save(next);
@@ -254,7 +257,7 @@ export function algorithmKeeper({ saved, draft, show, save, failed }) {
         if (asked === next) asked = null;
         show(draft() && sameAlgorithm(draft(), next) ? null : draft()); // else something is being tried: it goes on
       } catch (err) {
-        if (change) refused.push(change);
+        if (change && sent === round) refused.push(change);
         if (asked === next) asked = null;
         failed(err);
       }
@@ -263,11 +266,15 @@ export function algorithmKeeper({ saved, draft, show, save, failed }) {
   };
   return {
     tried,
+    cancel() {
+      refused = [];
+      round += 1;
+      show(null);
+    },
     all: () => (draft() ? send(draft()) : turn),
     alone(change) {
-      if (!draft()) refused = [];
       const trying = tried();
-      const next = change(refused.reduce((algo, was) => was(algo), asked ?? saved()));
+      const next = change(asked ?? refused.reduce((algo, was) => was(algo), saved()));
       show(trying ? change(trying) : next);
       return send(next, change);
     },

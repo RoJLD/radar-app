@@ -1088,7 +1088,10 @@ document.addEventListener('click', async (e) => {
     return renderAlgo();
   }
   if (b.id === 'algo-save') return saveAlgorithm();
-  if (b.id === 'algo-cancel') return setAlgorithm(null);
+  if (b.id === 'algo-cancel') {
+    feedLimit = FEED_END;
+    return keeper.cancel();
+  }
   if (b.id === 'algo-drop') return setAlgorithm(withoutProfile(algorithm()));
   if (b.dataset.taste) return setAlgorithm(withTaste(algorithm(), b.dataset.taste, b.dataset.to === '' ? null : Number(b.dataset.to)));
   if (b.id === 'algo-forget') {

@@ -118,8 +118,8 @@ describe("the ranking", () => {
       const keeper = algorithmKeeper({
         saved: () => it.saved, draft: () => it.draft, show: (d: Algo | null) => { it.draft = d; }, failed: () => { it.refused += 1; },
         save: (algo: Algo) => { it.sent.push(algo); return new Promise<void>((yes, no) => it.answers.push((ok) => { if (ok) it.saved = algo; (ok ? yes : no)(undefined as never); })); },
-      }) as { alone(change: (algo: Algo) => Algo): Promise<void>; all(): Promise<void>; tried(): Algo | null };
-      return Object.assign(it, { keep: keeper.alone, all: keeper.all, tried: keeper.tried, answer: async (n: number, ok = true) => { await settle(); it.answers[n]!(ok); await settle(); } });
+      }) as { alone(change: (algo: Algo) => Algo): Promise<void>; all(): Promise<void>; tried(): Algo | null; cancel(): void };
+      return Object.assign(it, { keep: keeper.alone, all: keeper.all, tried: keeper.tried, cancel: keeper.cancel, answer: async (n: number, ok = true) => { await settle(); it.answers[n]!(ok); await settle(); } });
     };
 
     it("leaves the settings being tried out of what is saved, and goes on trying them", async () => {
@@ -184,7 +184,7 @@ describe("the ranking", () => {
       const p = page();
       void p.keep(set({ on: false }));
       await p.answer(0, false);
-      p.draft = null; // « Annuler »
+      p.cancel();
       void p.keep(set({ alpha: -5 }));
       await p.answer(1);
       expect([p.saved, p.draft]).toEqual([{ on: true, a: 1, alpha: -5 }, null]);
@@ -193,6 +193,31 @@ describe("the ranking", () => {
       void p.keep(set({ on: true }));
       await p.answer(3);
       expect([p.saved.on, p.draft]).toEqual([true, null]);
+    });
+
+    it("does not send a cancelled change with settings tried afterwards, refused before or after « Annuler »", async () => {
+      for (const late of [false, true]) {
+        const p = page();
+        void p.keep(set({ recipe: "b" }));
+        if (!late) await p.answer(0, false);
+        p.cancel();
+        if (late) await p.answer(0, false);
+        p.draft = { on: true, a: 9 };
+        void p.keep(set({ on: false }));
+        await p.answer(1);
+        expect([p.saved, p.draft]).toEqual([{ on: false, a: 1 }, { on: false, a: 9 }]);
+      }
+    });
+
+    it("keeps the newer of two changes when the older is refused while the newer waits", async () => {
+      const p = page();
+      void p.keep(set({ recipe: "b" }));
+      void p.keep(set({ recipe: "c" }));
+      await p.answer(0, false);
+      void p.keep(set({ on: false }));
+      await p.answer(1);
+      await p.answer(2);
+      expect([p.saved, p.draft]).toEqual([{ on: false, a: 1, recipe: "c" }, null]);
     });
 
     it("tells what is being tried from what waits for an answer", async () => {
