@@ -1,5 +1,6 @@
 // « Préparer » under an article: a task, an event or a message, a draft the user finishes and carries themselves.
-// The « À faire » list and « Mes projets » are in the Gardés tab. Nothing leaves Radar without a click.
+// The « À faire » list, « Mes projets » and the week's ideas for them are in the Gardés tab. Nothing is sent without a
+// click, but what a project's ideas need, on a project where the user turned them on.
 import { esc } from './logic.js';
 
 export const KINDS = { task: 'Tâche', event: 'Rendez-vous', message: 'Message' };
@@ -32,17 +33,39 @@ export function touchLine(item, { projects = [], touches = {}, decisions = {} } 
   return names.length ? `<small class="touch">Touche : ${esc(names.join(', '))}</small>${rereadList(decisions[item.id])}` : '';
 }
 
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+/** What a project's people and words brought these last days, newest first: the items the server says touch it. */
+export function newsOf(projectId, items, touches, now = new Date(), days = 14) {
+  const since = new Date(now.getTime() - days * 86400000).toISOString();
+  const at = (i) => i.publishedAt || i.createdAt;
+  return items.filter((i) => (touches[i.id] || []).includes(projectId) && i.feedback !== 'not' && at(i) >= since).sort((a, b) => at(b).localeCompare(at(a)));
+}
+
+/** « 3 idées à trier · 2 prises sur 10 »: enough to judge whether they are worth it. */
+export function ideasLine(ideas) {
+  const answered = ideas.filter((i) => i.answer);
+  const taken = answered.filter((i) => i.answer === 'taken').length;
+  return [`${plural(ideas.length - answered.length, 'idée', 'idées')} à trier`, answered.length && `${plural(taken, 'prise', 'prises')} sur ${plural(answered.length, 'déjà triée', 'déjà triées')}`].filter(Boolean).join(' · ');
+}
+
+const NEWS_SHOWN = 10;
+
 const words = (s) => s.split(',').map((w) => w.trim()).filter(Boolean);
 
-export function setupActions({ api, toast, failed, changed }) {
+export function setupActions({ api, toast, failed, changed, follows, items }) {
   const at = document.createElement('div');
-  at.innerHTML = `<h2>À faire</h2><div id="act-list"></div>
+  at.innerHTML = `<div id="idea-list"></div><h2>À faire</h2><div id="act-list"></div>
     <details class="rel" id="prj-box"><summary>Mes projets</summary>
-      <p class="tag">Radar signale les articles dont le titre contient un de ces mots. Tout reste dans Radar.</p>
+      <p class="tag">Radar rassemble sous un projet ce que publient les personnes et les thèmes que tu y relies, et les articles dont le titre contient un de ses mots.</p>
       <div id="prj-list"></div>
       <form class="src-form" id="prj-form"><label class="field"><span>Nom du projet</span><input name="name" required maxlength="80" autocomplete="off" list="prj-names"></label><datalist id="prj-names"></datalist>
       <p class="tag" id="prj-brain" hidden>Choisis un projet de ton Brain dans la liste, et Radar montrera aussi ses décisions qui parlent des mêmes mots. Il lit ton Brain sur ce PC, sans rien y écrire.</p>
       <label class="field"><span>Mots qui le concernent, séparés par des virgules</span><input name="words" maxlength="1000" autocomplete="off"></label>
+      <fieldset class="field"><legend>Qui et quoi suivre pour ce projet</legend><div class="checks" id="prj-follows"></div></fieldset>
+      <label class="field"><span>Ce que c’est, et ce que tu veux améliorer</span><textarea name="about" rows="3" maxlength="600" placeholder="Je publie des extraits courts de longues vidéos. Je cherche de meilleures accroches."></textarea></label>
+      <div class="checks"><label><input type="checkbox" name="ideas"> Me proposer jusqu’à trois idées par semaine</label></div>
+      <p class="tag" id="prj-ai"></p>
       <div class="row end"><button class="btn primary">Enregistrer</button></div></form></details>`;
   document.getElementById('v-gardes').prepend(at);
   const dlg = document.createElement('dialog');
@@ -61,7 +84,16 @@ export function setupActions({ api, toast, failed, changed }) {
   const form = dlg.querySelector('form');
   const field = (n) => form.elements.namedItem(n);
   const list = at.querySelector('#act-list');
-  let state = { projects: [], touches: {}, actions: null };
+  let state = { projects: [], touches: {}, actions: null, ideas: [] };
+  const project = at.querySelector('#prj-form');
+  const chosen = () => [...project.querySelectorAll('[name=follows]:checked')].map((c) => c.value);
+
+  /** The people first: they are what a project follows most. */
+  function offerFollows(ticked) {
+    const all = [...follows()].sort((a, b) => (b.category === 'personne') - (a.category === 'personne') || a.name.localeCompare(b.name, 'fr'));
+    at.querySelector('#prj-follows').innerHTML = all.map((f) => `<label><input type="checkbox" name="follows" value="${esc(f.id)}"${ticked.includes(f.id) ? ' checked' : ''}> ${esc(f.name)}</label>`).join('') || '<span class="tag">Ajoute d’abord une personne ou un thème dans l’onglet Suivis.</span>';
+  }
+  at.querySelector('#prj-box').addEventListener('toggle', () => offerFollows(chosen()));
   let target = null; // {itemId}, or {id} of the action being changed
 
   const nameOf = (a) => state.projects.find((p) => p.id === a.projectId)?.name;
@@ -99,20 +131,32 @@ export function setupActions({ api, toast, failed, changed }) {
     list.innerHTML =
       (todo.map(card).join('') || `<div class="empty">${state.actions ? 'Rien à faire : le bouton « Préparer » d’un article met ici une tâche, un rendez-vous ou un message.' : 'Indisponible hors ligne.'}</div>`) +
       (done.length ? `<details class="rel"><summary>Déjà fait (${done.length})</summary>${done.map(card).join('')}</details>` : '');
+    const waiting = state.ideas.filter((i) => !i.answer);
+    at.querySelector('#idea-list').innerHTML = waiting.length
+      ? `<h2>Idées pour tes projets</h2><p class="tag">${esc(ideasLine(state.ideas))}. Écrites par une IA d’après le titre et la légende seulement : ouvre le post avant de décider.</p>${waiting
+          .map((i) => `<div class="card action"><span class="dot" style="background:var(--blue)"></span><div><b>${esc(i.title)}</b>${i.test ? `<small>À tester : ${esc(i.test)}</small>` : ''}<small>${esc(state.projects.find((p) => p.id === i.projectId)?.name || '')} · d’après ${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.article)}</a>` : esc(i.article)}</small></div><div class="row"><button class="btn" data-idea="taken" data-id="${esc(i.id)}">Je la prends</button><button class="btn" data-idea="refused" data-id="${esc(i.id)}">Non merci</button></div></div>`)
+          .join('')}`
+      : '';
+    const news = (p) => {
+      const list = newsOf(p.id, items(), state.touches);
+      const line = (i) => `<li>${/^https?:/i.test(i.url || '') ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>` : esc(i.title)}<small>${esc(follows().find((f) => f.id === i.followId)?.name || '')}</small></li>`;
+      return list.length ? `<details class="story"><summary>${plural(list.length, 'nouveauté', 'nouveautés')} en deux semaines</summary><ul>${list.slice(0, NEWS_SHOWN).map(line).join('')}</ul></details>` : '';
+    };
     at.querySelector('#prj-list').innerHTML = state.projects
-      .map((p) => `<div class="access"><span><b>${esc(p.name)}</b><br><span class="tag">${esc(p.words.join(', '))}</span></span><span class="row"><button class="btn" data-prj="edit" data-id="${esc(p.id)}">Modifier</button><button class="btn" data-prj="drop" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">Retirer</button></span></div>`)
+      .map((p) => `<div class="access"><span><b>${esc(p.name)}</b><br><span class="tag">${esc(p.words.join(', '))}${p.ideas ? ' · idées chaque semaine' : ''}</span>${news(p)}</span><span class="row"><button class="btn" data-prj="edit" data-id="${esc(p.id)}">Modifier</button><button class="btn" data-prj="drop" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">Retirer</button></span></div>`)
       .join('');
   }
 
   /** Reads all again; the feed's « Touche » lines follow. */
   async function refresh() {
     try {
-      const [p, actions, brain] = await Promise.all([api.projects(), api.actions(), api.brain()]);
+      const [p, actions, brain, ideas, ai] = await Promise.all([api.projects(), api.actions(), api.brain(), api.ideas(), api.ai()]);
+      at.querySelector('#prj-ai').textContent = ai.available ? 'Pour ces idées, Radar envoie à l’IA des résumés le titre et la légende de ce qui touche le projet, et sa description. Rien d’autre.' : 'Ces idées demandent l’IA des résumés, qui n’est pas activée sur ce Radar : lance tools\\settings.ps1 sur le PC.';
       at.querySelector('#prj-names').innerHTML = brain.map((b) => `<option value="${esc(b.id)}">${esc(b.title.slice(0, 90))}</option>`).join('');
       at.querySelector('#prj-brain').hidden = !brain.length;
-      state = { ...p, actions };
+      state = { ...p, actions, ideas };
     } catch {
-      state = { projects: [], touches: {}, actions: null }; // offline, or an older server
+      state = { projects: [], touches: {}, actions: null, ideas: [] }; // offline, or an older server
     }
     render();
     changed(state);
@@ -141,8 +185,9 @@ export function setupActions({ api, toast, failed, changed }) {
     e.preventDefault();
     const [name, said] = ['name', 'words'].map((n) => e.target.elements.namedItem(n));
     try {
-      await api.saveProject({ name: name.value, words: words(said.value) });
+      await api.saveProject({ name: name.value, words: words(said.value), follows: chosen(), about: e.target.elements.namedItem('about').value, ideas: e.target.elements.namedItem('ideas').checked });
       e.target.reset();
+      offerFollows([]);
       await refresh();
       const n = Object.values(state.touches).length;
       const m = Object.keys(state.decisions || {}).length;
@@ -155,9 +200,14 @@ export function setupActions({ api, toast, failed, changed }) {
   at.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-id]');
     if (!b) return;
-    const { id, act, prj } = b.dataset;
+    const { id, act, prj, idea } = b.dataset;
     const a = (state.actions || []).find((x) => x.id === id);
     try {
+      if (idea) {
+        await api.answerIdea(id, idea);
+        await refresh();
+        return toast(idea === 'taken' ? 'Ajoutée à « À faire »' : 'Écartée');
+      }
       if (act === 'edit') return open(a, { id });
       if (act === 'copy') {
         await navigator.clipboard.writeText(actionText(a, nameOf(a)));
@@ -168,6 +218,9 @@ export function setupActions({ api, toast, failed, changed }) {
         const f = at.querySelector('#prj-form').elements;
         f.namedItem('name').value = p.name;
         f.namedItem('words').value = p.words.join(', ');
+        f.namedItem('about').value = p.about || '';
+        f.namedItem('ideas').checked = Boolean(p.ideas);
+        offerFollows(p.follows || []);
         return f.namedItem('words').focus();
       }
       if (act === 'done' || act === 'undo') await api.patchAction(id, { done: act === 'done' });

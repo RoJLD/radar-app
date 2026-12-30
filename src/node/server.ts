@@ -57,11 +57,13 @@ import { mailerFrom } from "../mail/mail.ts";
 import { buildAndDeliver } from "./deliver.ts";
 import { pushSetup, type PushSetup } from "./push-keys.ts";
 import type { Answer } from "../core/recall.ts";
-import { aiRunnerFrom, answerer, summariser, trialWriter } from "./ai.ts";
+import { aiRunnerFrom, answerer, ideaAsker, summariser, trialWriter } from "./ai.ts";
 import { findsTeller } from "./finds.ts";
 import { sharedProducts } from "./products.ts";
 import type { Product } from "../core/products.ts";
 import { askTrials } from "./trials.ts";
+import { proposeIdeas } from "./ideas.ts";
+import { IdeaStore } from "../store/ideas.ts";
 import { TrialStore } from "../store/trials.ts";
 import { SuggestionStore } from "../store/suggestions.ts";
 import { ReportStore } from "../store/reports.ts";
@@ -271,6 +273,8 @@ export async function main(): Promise<void> {
             const built = await buildAndDeliver({ reports, mailer, mayMail: (userId) => mayMail(auth.mode, mailer, userId), notify: push.send && createPush({ db, ...push }).notify, tell: reportTeller(bus, account), ...(writer && { summarise: summariser(db, writer), suggestTrial: trialWriter(db, writer) }), log: console.log });
             await askTrials({ trials: new TrialStore(db), notify: push.send && createPush({ db, ...push }).notify, log: console.log });
             if (built) console.log(`radar: ${built} report(s) built`);
+            const ideas = writer ? await proposeIdeas({ ideas: new IdeaStore(db), ask: ideaAsker(db, writer), log: console.log }) : 0;
+            if (ideas) console.log(`radar: ${ideas} idea(s) proposed for the projects`);
           },
         });
   const changed = () => {

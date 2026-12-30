@@ -144,6 +144,8 @@ describe("what each button saves", () => {
 
   it("is, for a form, every field it shows", () => {
     // the sources' dialog is one form whose parts save apart; the question is asked, not kept
+    // and boxes that a script draws into a form that is there already
+    forms.get("#prj-form")!.add("name=follows");
     for (const [form, names] of forms) if (!["#src-form", "#recall", "#door-form"].includes(form)) {
       expect(acts.map(({ a }) => Object.keys(a.saves?.[form] ?? {}).sort()).filter((f) => f.length), form).toEqual([[...names].sort()]);
     }

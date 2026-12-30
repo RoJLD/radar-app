@@ -9,6 +9,7 @@ export const LINKS_FOLLOW = "Mes liens";
 export const LINK_SOURCE = "link";
 const MAX_URL = 2000;
 const MAX_TITLE = 280;
+const MAX_NOTE = 5000;
 const MAX_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 8_000;
 /** What a newsletter or a network adds to an address to follow who clicks. */
@@ -24,6 +25,13 @@ export function linkIn(v: unknown): string {
   if (kept.length !== [...u.searchParams].length) u.search = new URLSearchParams(kept).toString();
   u.hash = u.hash.startsWith("#:~:") ? "" : u.hash;
   return u.toString();
+}
+
+/** What the user copied of the post, its caption for instance; "" for none. */
+export function noteOf(v: unknown): string {
+  if (v === undefined || v === null) return "";
+  if (typeof v !== "string" || v.length > MAX_NOTE) throw new InputError("note", `note must be a text of at most ${MAX_NOTE} characters`);
+  return v.trim();
 }
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE);

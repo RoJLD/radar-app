@@ -10,6 +10,8 @@ interface ProjectRow {
   id: string;
   name: string;
   words: string;
+  about: string;
+  ideas: number;
 }
 interface ActionRow {
   id: string;
@@ -25,7 +27,7 @@ interface ActionRow {
   done_at: string | null;
 }
 
-const toProject = (r: ProjectRow): Project => ({ id: r.id, name: r.name, words: JSON.parse(r.words) as string[] });
+const toProject = (r: ProjectRow, follows: string[]): Project => ({ id: r.id, name: r.name, words: JSON.parse(r.words) as string[], follows, about: r.about, ideas: r.ideas === 1 });
 const toAction = (r: ActionRow): Action => ({ id: r.id, itemId: r.item_id, projectId: r.project_id, kind: r.kind, title: r.title, note: r.note, url: r.url, day: r.day, time: r.time, createdAt: r.created_at, doneAt: r.done_at });
 
 export class ActionStore {
@@ -36,16 +38,29 @@ export class ActionStore {
   ) {}
 
   async projects(userId: string): Promise<Project[]> {
-    return (await this.db.all<ProjectRow>("SELECT id, name, words FROM projects WHERE user_id = ? ORDER BY name COLLATE NOCASE", [userId])).map(toProject);
+    const links = await this.db.all<{ project_id: string; follow_id: string }>("SELECT pf.project_id, pf.follow_id FROM project_follows pf JOIN projects p ON p.id = pf.project_id WHERE p.user_id = ?", [userId]);
+    return (await this.db.all<ProjectRow>("SELECT * FROM projects WHERE user_id = ? ORDER BY name COLLATE NOCASE", [userId])).map((r) => toProject(r, links.filter((l) => l.project_id === r.id).map((l) => l.follow_id)));
   }
 
-  /** A project added, or its words replaced when the user has one of that name. */
+  /** A project added, or changed when the user has one of that name: its words, and what else is given. */
   async saveProject(userId: string, p: Omit<Project, "id">): Promise<Project> {
     await this.db.run(
       "INSERT INTO projects (id, user_id, name, words, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO UPDATE SET words = excluded.words",
       [this.newId(), userId, p.name, JSON.stringify(p.words), this.now().toISOString()],
     );
-    return toProject((await this.db.first<ProjectRow>("SELECT id, name, words FROM projects WHERE user_id = ? AND name = ?", [userId, p.name]))!);
+    const { id } = (await this.db.first<{ id: string }>("SELECT id FROM projects WHERE user_id = ? AND name = ?", [userId, p.name]))!;
+    await this.db.batch([
+      ...(p.about !== undefined ? [{ sql: "UPDATE projects SET about = ? WHERE id = ?", params: [p.about, id] }] : []),
+      ...(p.ideas !== undefined ? [{ sql: "UPDATE projects SET ideas = ? WHERE id = ?", params: [p.ideas ? 1 : 0, id] }] : []),
+      ...(p.follows
+        ? [
+            { sql: "DELETE FROM project_follows WHERE project_id = ?", params: [id] },
+            // Another user's follow, or one removed meanwhile, is passed over.
+            ...p.follows.map((f) => ({ sql: "INSERT INTO project_follows (project_id, follow_id) SELECT ?, id FROM follows WHERE user_id = ? AND id = ?", params: [id, userId, f] })),
+          ]
+        : []),
+    ]);
+    return (await this.projects(userId)).find((x) => x.id === id)!;
   }
 
   async deleteProject(userId: string, id: string): Promise<boolean> {
@@ -68,7 +83,7 @@ export class ActionStore {
     if (id && !(await this.db.first("SELECT id FROM projects WHERE user_id = ? AND id = ?", [userId, id]))) throw new InputError("projectId", "no such project");
   }
 
-  async add(userId: string, item: { id: string; url: string | null }, a: ActionFields): Promise<Action> {
+  async add(userId: string, item: { id: string | null; url: string | null }, a: ActionFields): Promise<Action> {
     await this.checkProject(userId, a.projectId);
     const id = this.newId();
     await this.db.run("INSERT INTO actions (id, user_id, item_id, project_id, kind, title, note, url, day, time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [

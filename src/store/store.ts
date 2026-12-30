@@ -129,6 +129,8 @@ export interface NewItem {
   url?: string | null;
   publishedAt?: string | null;
   minutes?: number | null;
+  /** What its author says of it. */
+  summary?: string;
   priority: Item["priority"];
 }
 
@@ -265,8 +267,8 @@ export class Store {
     const id = this.newId();
     const { changes } = await this.db.run(
       `INSERT OR IGNORE INTO items
-         (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, published_at, minutes, priority, seen, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+         (id, user_id, follow_id, source, external_id, content_hash, title, detail, summary, url, published_at, minutes, priority, seen, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       [
         id,
         userId,
@@ -276,6 +278,7 @@ export class Store {
         n.contentHash ?? null,
         n.title,
         n.detail ?? "",
+        n.summary ?? "",
         n.url ?? null,
         n.publishedAt ?? null,
         n.minutes ?? null,

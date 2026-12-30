@@ -13,6 +13,12 @@ export interface Project {
   name: string;
   /** The starts of words that say an article touches it; those of SHORT letters or fewer match whole words only. */
   words: string[];
+  /** The follows whose every item touches it: the people and the themes it learns from. */
+  follows?: string[];
+  /** What it is and what the user wants of it, for the AI that proposes ideas (core/ideas.ts). */
+  about?: string;
+  /** Whether the AI proposes ideas for it, once a week. */
+  ideas?: boolean;
 }
 
 export interface ActionFields {
@@ -36,6 +42,8 @@ export interface Action extends ActionFields {
 
 const SHORT = 4;
 const MAX_WORDS = 30;
+const MAX_FOLLOWS = 200;
+const MAX_ABOUT = 600;
 const MAX_TITLE = 300;
 const MAX_NOTE = 2000;
 const EXTRACT = 400;
@@ -49,8 +57,12 @@ export const wordsIn = (title: string, project: Project): string[] => project.wo
 /** The projects a title touches. */
 export const touched = (title: string, projects: readonly Project[]): Project[] => projects.filter((p) => wordsIn(title, p).length > 0);
 
+/** The projects an item touches: by a word of its title, or because they follow who published it. */
+export const touching = (item: { title: string; followId?: string }, projects: readonly Project[]): Project[] =>
+  projects.filter((p) => (item.followId !== undefined && p.follows?.includes(item.followId)) || wordsIn(item.title, p).length > 0);
+
 /** What Radar proposes from an item: its first limit still to come, its extract, the project it touches. */
-export function draftOf(item: { title: string; summary: string }, projects: readonly Project[], now: Date): ActionFields {
+export function draftOf(item: { title: string; summary: string; followId?: string }, projects: readonly Project[], now: Date): ActionFields {
   const day = deadlinesIn([item.title, ...item.summary.split(/(?<=[.!?])\s+|\n/)], now)[0]?.date ?? null;
   const extract = item.summary.trim();
   return {
@@ -59,7 +71,7 @@ export function draftOf(item: { title: string; summary: string }, projects: read
     note: extract.length > EXTRACT ? `${extract.slice(0, EXTRACT - 1)}…` : extract,
     day,
     time: null,
-    projectId: touched(item.title, projects)[0]?.id ?? null,
+    projectId: touching(item, projects)[0]?.id ?? null,
   };
 }
 
@@ -75,7 +87,18 @@ export function parseProject(body: Record<string, unknown>): Omit<Project, "id">
   const words = body.words ?? [];
   if (!Array.isArray(words) || words.length > MAX_WORDS) throw new InputError("words", `words must be a list of at most ${MAX_WORDS}`);
   const list = [...new Set(words.map((w) => text(w, "words", 80)).filter(Boolean))];
-  return { name, words: list.length ? list : [name] };
+  const project: Omit<Project, "id"> = { name, words: list.length ? list : [name] };
+  // Left out, these keep what they were.
+  if (body.follows !== undefined) {
+    if (!Array.isArray(body.follows) || body.follows.length > MAX_FOLLOWS || !body.follows.every((f) => typeof f === "string")) throw new InputError("follows", `follows must be a list of at most ${MAX_FOLLOWS} follows' ids`);
+    project.follows = [...new Set(body.follows as string[])];
+  }
+  if (body.about !== undefined) project.about = text(body.about, "about", MAX_ABOUT);
+  if (body.ideas !== undefined) {
+    if (typeof body.ideas !== "boolean") throw new InputError("ideas", "ideas must be a boolean");
+    project.ideas = body.ideas;
+  }
+  return project;
 }
 
 export function parseAction(body: Record<string, unknown>): ActionFields {

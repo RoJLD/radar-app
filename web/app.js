@@ -1444,6 +1444,8 @@ const start = setupStart({
 });
 
 const actions = setupActions({
+  follows: visibleFollows,
+  items: () => S.items,
   api,
   toast,
   failed,
@@ -1466,6 +1468,7 @@ const trials = setupTrials({
 });
 
 setupLinks({
+  follows: visibleFollows,
   api,
   toast,
   failed,

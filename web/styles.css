@@ -174,7 +174,7 @@ dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dial
 .channel{background:var(--card);border-radius:16px;padding:16px 20px;margin-bottom:12px}.channel h4{margin:0 0 4px;font-size:16px}
 #acc-urls{display:grid;gap:10px}#acc-urls .row input{min-width:0;font-size:14px}#acc-urls .field{min-width:0}
 .src-form .field[hidden]{display:none}
-.link-add{margin-bottom:8px}.link-add input{flex:1 1 220px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.link-add{margin-bottom:8px}.link-add details{flex:1 1 100%}#prj-form fieldset{border:0;padding:0;margin:0;min-width:0}.link-add input{flex:1 1 220px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
 .story{margin-top:4px;font-size:14px}.story summary{cursor:pointer;font-weight:600}.story ul{margin:6px 0 0;padding-left:18px}.story li+li{margin-top:6px}
 .rel .field[hidden]{display:none}
 #door-qr svg{display:block;width:min(240px,100%);margin:0 auto;background:#fff;border-radius:8px}
