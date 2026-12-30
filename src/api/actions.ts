@@ -1,7 +1,7 @@
 // The actions prepared from an item and the user's projects (core/actions.ts). A draft proposed is not kept; one
 // the user saves is. No route here sends anything anywhere.
 import { Hono, type Context } from "hono";
-import { draftOf, icsOf, parseAction, parseProject, touched, wordsIn } from "../core/actions.ts";
+import { draftOf, icsOf, parseAction, parseProject, touching, wordsIn } from "../core/actions.ts";
 import { rereader, type BrainProject, type ToReread } from "../core/brain.ts";
 import { InputError } from "../core/model.ts";
 import type { ActionStore } from "../store/actions.ts";
@@ -32,7 +32,7 @@ export function actionRoutes({ signedIn, store, actions, brain, now = () => new 
     if (projects.length) {
       const reread = rereader(brain(userId));
       for (const i of await store.listItems(userId)) {
-        const on = touched(i.title, projects);
+        const on = touching(i, projects);
         if (!on.length) continue;
         touches[i.id] = on.map((p) => p.id);
         const list = on.flatMap((p) => reread(p.name, wordsIn(i.title, p)));

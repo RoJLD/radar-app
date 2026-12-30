@@ -125,6 +125,17 @@ describe("Radar alone", () => {
       else expect(await run("open", "--no-window")).toBe(0);
     };
 
+    // The end is written before the update opens Radar again: until its process is over, it still watches that server,
+    // and would erase the record of the next one if it saw this one stopped.
+    const over = async (id: string) => {
+      const { last } = await until((s) => s.last?.id === id && s.last.state !== "running");
+      const { pid } = JSON.parse(readFileSync(join(root, "data", "update-asked.json"), "utf8")) as { pid: number };
+      for (const end = Date.now() + 60_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+        try { process.kill(pid, 0); } catch { return last; }
+      }
+      throw new Error(`the update's process ${pid} does not end`);
+    };
+
     const before = head();
     appendFileSync(join(dev, "tools", "serve.mjs"), "process.exit(1);\n");
     const bad = publish("A version that does not start");
@@ -137,7 +148,7 @@ describe("Radar alone", () => {
       return said;
     };
     const first = await click(bad);
-    expect((await until((s) => s.last?.id === first.id && s.last.state !== "running")).last).toMatchObject({ state: "back", code: "start" });
+    expect(await over(first.id)).toMatchObject({ state: "back", code: "start" });
     expect([head(), await follows()]).toEqual([before, ["Dune"]]);
 
     git(dev, "revert", "--no-commit", "HEAD");
@@ -145,7 +156,7 @@ describe("Radar alone", () => {
     await reopen();
     await until((s) => s.offer?.to === good);
     const second = await click(good);
-    expect((await until((s) => s.last?.id === second.id && s.last.state !== "running")).last).toMatchObject({ state: "done" });
+    expect(await over(second.id)).toMatchObject({ state: "done" });
     expect([head(), await follows()]).toEqual([good, ["Dune"]]);
   }, 300_000);
 });

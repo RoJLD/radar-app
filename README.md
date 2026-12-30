@@ -157,6 +157,14 @@ A report proposes one thing to try with your team when one of its articles says 
 
 On that day Radar asks above the feed whether it worked (« Pas encore » asks again a week later, and keeps what you had noted), and by a notification when they are on, never before 9. Under the reports, « Ton bilan » counts by month what you marked seen, kept and applied (the actions done and the trials answered). It counts your own gestures only: Radar still does not record clicks or reading time.
 
+### People, for a project
+
+A project can follow people and themes: in « Mes projets », tick them, and all they publish is gathered under it. A person is a follow like another, with one source or more: a YouTube channel (it needs your key, which `.\tools\settings.ps1` asks for), an RSS feed, a PeerTube channel.
+
+Radar does not read TikTok, Instagram or X by itself. Paste the address of a post in the Gardés tab, open « C'est le post de quelqu'un que je suis », pick the person, and paste the caption: Radar files it under them.
+
+With the AI of the summaries on, « Me proposer jusqu'à trois idées par semaine » sends it, once a week, the project's name and description, and the titles and captions of what touched the project in the last seven days. It proposes at most three changes, each with a small test and its post. « Je la prends » adds one to « À faire ». Radar counts how many you took. The AI does not watch the videos: open the post before you decide.
+
 ### With your own log of decisions
 
 Set `RADAR_BRAIN` to a folder on the machine that runs Radar (on Windows, `.\tools\settings.ps1 -Brain <folder>` keeps it), and an article that touches a project also shows up to three decisions of that project to read again: those that hold the same word, those that say it in their title first. A decision that a later « REVERSAL: <its title> » takes back is left out. Radar says that both speak of the word, not that the decision is wrong.

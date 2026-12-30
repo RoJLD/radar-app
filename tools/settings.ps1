@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Asks for the mailbox that sends Radar's reports, for the one that receives the alerts of leboncoin, Dealabs and idealo, and for the AI of their summaries, then starts Radar again with them.
+  Asks for the mailbox that sends Radar's reports, for the one that receives the alerts of leboncoin, Dealabs and idealo, for the key that reads YouTube, and for the AI of their summaries, then starts Radar again with them.
 
 .DESCRIPTION
-  Everything is typed here, on this PC. data\settings.xml keeps it, out of git; the password in it is encrypted by
+  Everything is typed here, on this PC. data\settings.xml keeps it, out of git; the passwords and the key in it are encrypted by
   Windows for this user on this PC alone. The server reads it when it starts (src\node\kept-settings.ts). An empty answer changes
   nothing.
 
@@ -82,6 +82,8 @@ if ($Forget) {
         if ($folder) { $settings['RADAR_INBOX_FOLDER'] = $folder } else { $settings.Remove('RADAR_INBOX_FOLDER') }
         $plain = $null
     }
+    $youtube = Read-Host "Cle de l'API YouTube, pour suivre des chaines (Entree : ne rien changer)" -AsSecureString
+    if ($youtube.Length) { $settings['RADAR_YOUTUBE_KEY'] = $youtube }
     $ai = (Read-Host "Resumes par Claude, avec la commande claude de ce PC ? (o/n, Entree : ne rien changer)").Trim().ToLowerInvariant()
     if ($ai -like 'o*') { $settings['RADAR_AI'] = 'claude' }
     elseif ($ai -like 'n*') { $settings.Remove('RADAR_AI') }

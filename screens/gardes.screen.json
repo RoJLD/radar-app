@@ -77,6 +77,18 @@
             "mots": {
               "type": "string",
               "title": "Mots qui le concernent, séparés par des virgules"
+            },
+            "suivis": {
+              "type": "string",
+              "title": "Qui et quoi suivre pour ce projet"
+            },
+            "description": {
+              "type": "string",
+              "title": "Ce que c’est, et ce que tu veux améliorer"
+            },
+            "idees": {
+              "type": "boolean",
+              "title": "Me proposer jusqu’à trois idées par semaine"
             }
           }
         },
@@ -91,6 +103,14 @@
             "lien": {
               "type": "string",
               "title": "Lien à garder"
+            },
+            "de-qui": {
+              "type": "string",
+              "title": "De qui"
+            },
+            "texte": {
+              "type": "string",
+              "title": "Sa légende ou son texte, à coller"
             }
           }
         },
@@ -162,6 +182,19 @@
           ]
         },
         "order": 13
+      },
+      "idees": {
+        "kind": "table",
+        "title": "Idées pour tes projets",
+        "rows": {
+          "sample": [
+            {
+              "label": "Ouvrir chaque extrait par la question",
+              "detail": "À tester : cinq extraits avec, cinq sans"
+            }
+          ]
+        },
+        "order": 18
       }
     },
     "actions": [
@@ -282,7 +315,10 @@
       "saves": {
         "#prj-form": {
           "name=name": "projet.nom",
-          "name=words": "projet.mots"
+          "name=words": "projet.mots",
+          "name=follows": "projet.suivis",
+          "name=about": "projet.description",
+          "name=ideas": "projet.idees"
         }
       }
     },
@@ -303,7 +339,9 @@
       "leads_to": "same",
       "saves": {
         "#links": {
-          "name=url": "lien.lien"
+          "name=url": "lien.lien",
+          "name=followId": "lien.de-qui",
+          "name=note": "lien.texte"
         }
       }
     },
@@ -379,18 +417,31 @@
       "buttons": [
         "v=rapports"
       ]
+    },
+    "idees": {
+      "calls": [
+        "POST /api/ideas/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "idea=taken",
+        "idea=refused"
+      ]
     }
   },
   "loads": [
     "GET /api/items",
     "GET /api/actions",
     "GET /api/projects",
-    "GET /api/brain"
+    "GET /api/brain",
+    "GET /api/ideas",
+    "GET /api/ai"
   ],
   "states": [
     "plein",
     "rien de gardé",
     "rien à faire",
+    "idées à trier",
     "rien trouvé",
     "réponse écrite par une IA",
     "lien partagé depuis le téléphone",

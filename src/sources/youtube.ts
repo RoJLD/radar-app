@@ -31,7 +31,7 @@ interface ChannelItem {
   contentDetails?: { relatedPlaylists?: { uploads?: string } };
 }
 interface PlaylistItem {
-  snippet?: { title?: string; publishedAt?: string; channelTitle?: string; resourceId?: { videoId?: string } };
+  snippet?: { title?: string; description?: string; publishedAt?: string; channelTitle?: string; resourceId?: { videoId?: string } };
   contentDetails?: { videoId?: string; videoPublishedAt?: string };
 }
 interface VideoItem {
@@ -142,6 +142,7 @@ export function videosOf(items: PlaylistItem[], channelTitle: string): Entry[] {
       kind: "video" as const,
       title: title.slice(0, 300),
       detail: (it.snippet?.channelTitle || channelTitle || "").slice(0, 300) || undefined,
+      ...(it.snippet?.description?.trim() && { summary: it.snippet.description.trim().slice(0, 5000) }),
       url: `https://www.youtube.com/watch?v=${id}`,
       publishedAt: it.contentDetails?.videoPublishedAt ?? it.snippet?.publishedAt ?? null,
     }];

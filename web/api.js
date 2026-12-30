@@ -128,7 +128,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The ready-made themes: [{id, name, description, sources, followId}], and one added: {follow, added}. */
     packs: () => call('GET', '/api/packs'),
     addPack: (id) => call('POST', `/api/packs/${encodeURIComponent(id)}`, {}),
-    /** A link sent to oneself, {url, title}: {item, added}. */
+    /** A link sent to oneself, {url, title, note, followId}: {item, added}. */
     addLink: (body) => call('POST', '/api/links', body),
     /** A guided recipe, {recipe, name, precision, pages} -> {follows, added}; the limits read on the watched pages. */
     addRecipe: (body) => call('POST', '/api/recipes', body),
@@ -145,6 +145,9 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     brain: () => call('GET', '/api/brain').catch(() => []),
     saveProject: (body) => call('POST', '/api/projects', body),
     deleteProject: (id) => call('DELETE', `/api/projects/${encodeURIComponent(id)}`),
+    /** The ideas proposed for the projects, newest first: [{id, projectId, title, test, article, url, answer}]; answer: taken or refused. */
+    ideas: () => call('GET', '/api/ideas'),
+    answerIdea: (id, answer) => call('POST', `/api/ideas/${encodeURIComponent(id)}`, { answer }),
     draft: (itemId) => call('GET', `/api/items/${encodeURIComponent(itemId)}/draft`),
     actions: () => call('GET', '/api/actions'),
     addAction: (body) => call('POST', '/api/actions', body),
