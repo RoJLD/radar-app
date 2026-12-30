@@ -138,7 +138,7 @@ function renderAlgo() {
   $('algo-name').value = typed;
 }
 
-/** The addresses given for one recipe or one channel, each with « Couper ». */
+/** The addresses given for one recipe, one channel or one project, each with « Couper ». */
 function accessList(of) {
   return ((S.sharing && S.sharing.accesses) || [])
     .filter(of)
@@ -170,6 +170,7 @@ async function loadSharing() {
   } catch {
     S.channels = S.sharing = null; // offline, or an older server
   }
+  actions.draw();
 }
 
 async function setVisibility(b) {
@@ -1179,6 +1180,7 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.cut) return cutAccess(b.dataset.cut);
   if (b.dataset.openRecipe) return askAccess({ recipe: b.dataset.openRecipe }, `Un flux de « ${b.dataset.openRecipe} »`, 'Tes nouveautés non vues, dans l’ordre de cette recette. Ce flux est privé : garde son adresse pour toi.');
   if (b.dataset.openChannel) return askAccess({ channelId: b.dataset.openChannel }, 'Un lien de partage', 'Il montre les rapports partagés de cette chaîne, ceux d’aujourd’hui et les prochains que tu partageras. Donne un lien par groupe, pour pouvoir en couper un seul.');
+  if (b.dataset.openProject) return askAccess({ projectId: b.dataset.openProject }, `Les nouvelles de « ${b.dataset.name} »`, 'Une autre app, comme la Console, montrera les nouvelles de ce projet, et rien d’autre de Radar. Donne une clé par app, pour pouvoir en couper une seule.');
   if (b.id === 'acc-close') return $('acc-dlg').close();
   if (b.dataset.copy) {
     try {
@@ -1446,6 +1448,8 @@ const start = setupStart({
 const actions = setupActions({
   follows: visibleFollows,
   items: () => S.items,
+  accesses: (projectId) => accessList((x) => x.projectId === projectId),
+  canOpen: () => Boolean(S.sharing),
   api,
   toast,
   failed,

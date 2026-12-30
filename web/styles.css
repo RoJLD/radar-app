@@ -170,7 +170,7 @@ dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dial
 .recipe .src-form{padding:0;background:none}
 .due .dot{background:var(--amber)}
 .due .left{font-size:14px;font-weight:600;white-space:nowrap}
-.access{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.access{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:15px}.access .row{display:flex;flex-wrap:wrap;gap:8px}
 .channel{background:var(--card);border-radius:16px;padding:16px 20px;margin-bottom:12px}.channel h4{margin:0 0 4px;font-size:16px}
 #acc-urls{display:grid;gap:10px}#acc-urls .row input{min-width:0;font-size:14px}#acc-urls .field{min-width:0}
 .src-form .field[hidden]{display:none}

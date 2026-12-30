@@ -53,7 +53,7 @@ const NEWS_SHOWN = 10;
 
 const words = (s) => s.split(',').map((w) => w.trim()).filter(Boolean);
 
-export function setupActions({ api, toast, failed, changed, follows, items }) {
+export function setupActions({ api, toast, failed, changed, follows, items, accesses, canOpen }) {
   const at = document.createElement('div');
   at.innerHTML = `<div id="idea-list"></div><h2>À faire</h2><div id="act-list"></div>
     <details class="rel" id="prj-box"><summary>Mes projets</summary>
@@ -143,7 +143,7 @@ export function setupActions({ api, toast, failed, changed, follows, items }) {
       return list.length ? `<details class="story"><summary>${plural(list.length, 'nouveauté', 'nouveautés')} en deux semaines</summary><ul>${list.slice(0, NEWS_SHOWN).map(line).join('')}</ul></details>` : '';
     };
     at.querySelector('#prj-list').innerHTML = state.projects
-      .map((p) => `<div class="access"><span><b>${esc(p.name)}</b><br><span class="tag">${esc(p.words.join(', '))}${p.ideas ? ' · idées chaque semaine' : ''}</span>${news(p)}</span><span class="row"><button class="btn" data-prj="edit" data-id="${esc(p.id)}">Modifier</button><button class="btn" data-prj="drop" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">Retirer</button></span></div>`)
+      .map((p) => `<div class="access"><span><b>${esc(p.name)}</b><br><span class="tag">${esc(p.words.join(', '))}${p.ideas ? ' · idées chaque semaine' : ''}</span>${news(p)}</span><span class="row"><button class="btn" data-open-project="${esc(p.id)}" data-name="${esc(p.name)}"${canOpen() ? '' : ' disabled'}>Montrer ailleurs</button><button class="btn" data-prj="edit" data-id="${esc(p.id)}">Modifier</button><button class="btn" data-prj="drop" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">Retirer</button></span></div>${accesses(p.id)}`)
       .join('');
   }
 
@@ -236,6 +236,8 @@ export function setupActions({ api, toast, failed, changed, follows, items }) {
 
   return {
     refresh,
+    /** Draws again what is known, when the addresses given changed. */
+    draw: render,
     /** « Préparer » on an article. */
     async prepare(itemId) {
       try {

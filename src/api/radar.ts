@@ -177,7 +177,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   if (update && auth.mode === "local") app.route("/", update);
 
   // The readers elsewhere, by their address alone.
-  app.route("/", fluxRoutes({ store, sharing, ...(shareOrigin && { origin: shareOrigin }) }));
+  app.route("/", fluxRoutes({ store, sharing, actions, ...(shareOrigin && { origin: shareOrigin }) }));
 
   // --- the account: everything of the user's, as JSON; and its erasure ---
   app.get("/api/account/export", async (c) => {
@@ -400,7 +400,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
 
   app.get("/api/accesses", async (c) => c.json({ origin: shareOrigin ?? null, accesses: await sharing.accesses(await signedIn(c)) }));
 
-  // {name, recipe} or {name, channelId}: the token comes in this answer only.
+  // {name, recipe}, {name, channelId} or {name, projectId}: the token comes in this answer only.
   app.post("/api/accesses", async (c) => {
     const userId = await signedIn(c);
     const b = await jsonBody(c);
@@ -409,6 +409,10 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
     if (typeof b.channelId === "string") {
       const opened = await sharing.open(userId, name, { channelId: b.channelId });
       return opened ? c.json(opened, 201) : c.json({ error: "no such channel" }, 404);
+    }
+    if (typeof b.projectId === "string") {
+      const opened = await sharing.open(userId, name, { projectId: b.projectId });
+      return opened ? c.json(opened, 201) : c.json({ error: "no such project" }, 404);
     }
     const { profiles } = (await store.getSettings(userId)).algorithm ?? DEFAULT_ALGORITHM;
     if (!profiles.some((p) => p.name === b.recipe)) throw new InputError("recipe", "recipe must name a saved recipe");

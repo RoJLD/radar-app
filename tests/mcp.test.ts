@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { TOOLS, answerLine, withReader, type Read } from "../src/node/mcp.ts";
 import { LOCAL_USER } from "../src/node/verbs.ts";
 import { MIGRATIONS_DIR } from "../src/store/migrations.ts";
+import { ActionStore } from "../src/store/actions.ts";
 import { ReportStore } from "../src/store/reports.ts";
 import { Store } from "../src/store/store.ts";
 
@@ -79,8 +80,19 @@ describe("the tools", () => {
     const { tool } = await world();
     expect(await tool("radar_search")).toEqual({ error: expect.stringContaining("q must be") });
     expect(await tool("radar_recent", { days: 0 })).toEqual({ error: "days must be an integer from 1 to 90" });
+    expect(await tool("radar_recent", { project: "Other" })).toEqual({ error: expect.stringContaining("no such project") });
     expect(await tool("radar_recent", { theme: "Other" })).toEqual({ error: expect.stringContaining("no such theme") });
     expect(await tool("radar_themes", { drop: true })).toEqual({ error: "unknown argument: drop" });
+  });
+
+  it("gives a project's news, by its people and its words", async () => {
+    const { sqlite, tool } = await world();
+    const actions = new ActionStore(sqliteDb(sqlite), () => NOW);
+    await actions.saveProject(LOCAL_USER, { name: "Teams", words: ["feedback"], about: "Better meetings" });
+    await actions.saveProject(LOCAL_USER, { name: "Garden", words: ["tomato"] });
+    expect(await tool("radar_projects")).toEqual([{ name: "Garden", about: "", words: ["tomato"], follows: [] }, { name: "Teams", about: "Better meetings", words: ["feedback"], follows: [] }]);
+    expect(await tool("radar_recent", { project: "Teams" })).toMatchObject({ total: 1, items: [{ url: "https://x.example/1" }] });
+    expect(await tool("radar_recent", { project: "Garden" })).toMatchObject({ total: 0 });
   });
 
   it("cannot write, and say when there is no store", async () => {

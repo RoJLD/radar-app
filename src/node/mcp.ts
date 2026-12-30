@@ -12,8 +12,10 @@ import { DatabaseSync } from "node:sqlite";
 import { createInterface } from "node:readline";
 import { InputError } from "../core/model.ts";
 import { SCOPES, parseQuestion, recall, type RecallItem } from "../core/recall.ts";
+import { touching } from "../core/actions.ts";
 import { publisherOf } from "../core/report.ts";
 import { reportText, reportTitle } from "../core/report-html.ts";
+import { ActionStore } from "../store/actions.ts";
 import { ReportStore } from "../store/reports.ts";
 import { Store } from "../store/store.ts";
 import { LOCAL_USER, whereFrom } from "./verbs.ts";
@@ -28,6 +30,7 @@ const META = "io.modelcontextprotocol/";
 export interface Reader {
   store: Store;
   reports: ReportStore;
+  actions: ActionStore;
   userId: string;
 }
 /** Runs one call's reading on the store, opened for it. */
@@ -58,6 +61,14 @@ async function themeOf(r: Reader, args: Args) {
   return follow;
 }
 
+/** The project a call names; null when it names none. */
+async function projectOf(r: Reader, args: Args) {
+  if (args.project === undefined) return null;
+  const project = (await r.actions.projects(r.userId)).find((p) => p.name === args.project);
+  if (!project) throw new InputError("project", "no such project: radar_projects lists them");
+  return project;
+}
+
 const web = (url: string | null) => (url && /^https?:\/\//i.test(url) ? url : null);
 const dateOf = (i: RecallItem) => i.publishedAt ?? i.createdAt;
 
@@ -78,12 +89,12 @@ export const TOOLS: Record<string, Tool> = {
   },
   radar_recent: {
     title: "What is new",
-    description: "What the user's sources published in the last days, newest first, whether they read it or not.",
-    properties: { days: { type: "integer", minimum: 1, maximum: 90, description: "How far back (7 by default)" }, theme: THEME, limit: limitOf(100, 30) },
+    description: "What the user's sources published in the last days, newest first, whether they read it or not. With a project: what touches that project alone.",
+    properties: { days: { type: "integer", minimum: 1, maximum: 90, description: "How far back (7 by default)" }, theme: THEME, project: { type: "string", maxLength: 80, description: "The name of a project, exactly as radar_projects gives it" }, limit: limitOf(100, 30) },
     async run(r, args, now) {
-      const [since, limit, theme] = [new Date(now.getTime() - whole(args, "days", 7, 90) * 86_400_000).toISOString(), whole(args, "limit", 30, 100), await themeOf(r, args)];
+      const [since, limit, theme, project] = [new Date(now.getTime() - whole(args, "days", 7, 90) * 86_400_000).toISOString(), whole(args, "limit", 30, 100), await themeOf(r, args), await projectOf(r, args)];
       const items = (await r.store.everything(r.userId))
-        .filter((i) => dateOf(i) >= since && dateOf(i) <= now.toISOString() && i.feedback !== "not" && (!theme || i.followId === theme.id))
+        .filter((i) => dateOf(i) >= since && dateOf(i) <= now.toISOString() && i.feedback !== "not" && (!theme || i.followId === theme.id) && (!project || touching(i, [project]).length > 0))
         .sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
       return {
         since,
@@ -100,6 +111,15 @@ export const TOOLS: Record<string, Tool> = {
       const [limit, theme] = [whole(args, "limit", 3, 12), await themeOf(r, args)];
       const list = (await r.reports.list(r.userId)).filter((x) => !theme || x.followId === theme.id);
       return { total: list.length, reports: list.slice(0, limit).map((x) => ({ title: reportTitle(x), start: x.start, end: x.end, finished: x.final, text: reportText(x) })) };
+    },
+  },
+  radar_projects: {
+    title: "The projects",
+    description: "The projects the user watches for, by name: what each is about, and the people and themes it follows. Ask radar_recent for a project's news.",
+    properties: {},
+    async run({ store, actions, userId }) {
+      const names = new Map((await store.listFollows(userId)).map((f) => [f.id, f.name]));
+      return (await actions.projects(userId)).map((p) => ({ name: p.name, about: p.about, words: p.words, follows: (p.follows ?? []).flatMap((id) => names.get(id) ?? []) }));
     },
   },
   radar_themes: {
@@ -201,7 +221,7 @@ export async function withReader<T>(dbPath: string, work: (r: Reader) => Promise
     sqlite.exec("PRAGMA busy_timeout = 5000");
     const db = sqliteDb(sqlite);
     if (!(await db.first("SELECT id FROM users WHERE id = ?", [LOCAL_USER]))) throw new Error("this Radar has no local user: its agents' access needs the local mode");
-    return await work({ store: new Store(db), reports: new ReportStore(db), userId: LOCAL_USER });
+    return await work({ store: new Store(db), reports: new ReportStore(db), actions: new ActionStore(db), userId: LOCAL_USER });
   } finally {
     sqlite.close();
   }
