@@ -33,7 +33,8 @@
 // The hub's bus: off without HUB_BUS_URL. On it, the reward mode's bridge with App Focus (SPEC §5.5) and the releases
 // to come published for Envies' agenda, hub/radar/etat/agenda (SPEC §5.6): the local user's, or in passkey mode the
 // account RADAR_AGENDA_ACCOUNT names (a user id).
-// On it too, each report ready whose follow asks for a notification (hub/radar/rapport_pret), for the hub's notification
+// On it too, each report ready whose follow asks for a notification (hub/radar/rapport_pret) and what the e-mail
+// alerts brought (hub/radar/trouvaille), for the hub's notification
 // centre. What that centre keeps for the digest is shown in Radar's (RADAR_HUB_DIGEST, hub-digest.ts).
 //   $env:HUB_BUS_URL = 'mqtt://127.0.0.1:1883'; $env:HUB_BUS_PASSWORD_RADAR = …   # as the identity « radar »
 import { privateData } from "@hub/web-kit/alone/private";
@@ -58,7 +59,7 @@ import { buildAndDeliver } from "./deliver.ts";
 import { pushSetup, type PushSetup } from "./push-keys.ts";
 import type { Answer } from "../core/recall.ts";
 import { aiRunnerFrom, answerer, ideaAsker, summariser, trialWriter } from "./ai.ts";
-import { findsTeller } from "./finds.ts";
+import { findsPublisher, findsTeller } from "./finds.ts";
 import { sharedProducts } from "./products.ts";
 import type { Product } from "../core/products.ts";
 import { askTrials } from "./trials.ts";
@@ -252,6 +253,7 @@ export async function main(): Promise<void> {
     startPrivateDoor({ dir: httpsDir, place, port, listen }, () => console.log(`radar: https for ${place.name} on 127.0.0.1:${listen}, certificate until ${place.expiresAt.slice(0, 10)}`));
   }
   const tellFinds = findsTeller({ db, notify: push.send && createPush({ db, ...push }).notify, log: console.log });
+  const publishFinds = findsPublisher({ db, bus, account, log: console.log });
   const suggestions = new SuggestionStore(db, store, sources);
   const routine: Routine | null =
     process.env.RADAR_ROUTINE === "off"
@@ -264,6 +266,7 @@ export async function main(): Promise<void> {
               const r = await runIngest({ sink: sources.sink(), adapters });
               if (r.added) agenda.poke();
               await tellFinds();
+              await publishFinds();
               for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
               const proposed = await suggestions.lookDue(fetch, console.log);
               if (proposed) console.log(`radar: ${proposed} thing(s) to follow proposed`);
