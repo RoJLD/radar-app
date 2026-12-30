@@ -12,7 +12,8 @@ import { InputError } from "../src/core/model.ts";
 import { readProducts, type Product } from "../src/core/products.ts";
 import { planRecipe } from "../src/core/recipes.ts";
 import { inboxFrom } from "../src/mail/inbox.ts";
-import { findsTeller } from "../src/node/finds.ts";
+import type { KitBus } from "../src/bus/hub.ts";
+import { findsPublisher, findsTeller } from "../src/node/finds.ts";
 import { sharedProducts } from "../src/node/products.ts";
 import { adaptersFor } from "../src/sources/index.ts";
 import { DEALABS, IDEALO, LEBONCOIN, listingsOf, mailAlerts, siteLink } from "../src/sources/mail-alerts.ts";
@@ -183,6 +184,10 @@ describe("the products shared with Erreurs de prix", () => {
     const sent: string[] = [];
     const tell = findsTeller({ db, notify: async (_u, m) => (sent.push(`${m.title} | ${m.body}`), { sent: 1, gone: 0, failed: 0 }) as never, log: () => {}, now: () => now });
 
+    const bus = { enabled: true, connected: false, published: [] as unknown[] };
+    const kit = { ...bus, get connected() { return bus.connected; }, publish: async (e: string, d: unknown) => (bus.published.push([e, d]), true) } as unknown as KitBus;
+    const publish = findsPublisher({ db, bus: kit, account: { userId: ALICE }, log: () => {}, now: () => now });
+
     expect((await post(recipeBody("annonces", { name: "Vélo cargo" }))).status).toBe(400);
     expect((await (await post(recipeBody("annonces", { name: "Vélo cargo", target: "800", without: "enfant" }))).json()).added).toBe(3);
     await shared.publish();
@@ -200,6 +205,16 @@ describe("the products shared with Erreurs de prix", () => {
     now = new Date(2026, 11, 29, 23);
     await tell();
     expect(sent).toEqual([]); // not at night
+    // the hub hears of it at once, or when its broker is back; never what was found
+    await publish();
+    expect(bus.published).toEqual([]);
+    bus.connected = true;
+    await publish();
+    await publish();
+    const event = (product: string) => ["trouvaille", { id: expect.any(String), product, count: expect.any(Number), level: "check" }];
+    expect(bus.published).toHaveLength(2);
+    expect(bus.published).toEqual(expect.arrayContaining([event("Vélo cargo"), event("Mes produits d’Erreurs de prix")]));
+    expect(JSON.stringify(bus.published)).not.toMatch(/€|https/);
     now = new Date(2026, 11, 30, 8, 5);
     await tell();
     await tell();
