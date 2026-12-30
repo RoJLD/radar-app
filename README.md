@@ -219,7 +219,9 @@ Optional; everything else works without it. `.\tools\settings.ps1` asks for it t
 
 ### Reading Radar elsewhere
 
-Each « recette » can be read as an RSS or JSON feed, from the panel « Régler ». Each theme that has a report has a channel in the Rapports tab: its finished reports arrive there private, and the channel's link shows only those you share. Every address holds its own secret, opens one recipe or one channel for reading, and can be cut. Radar shows it once and keeps only its hash.
+Each « recette » can be read as an RSS or JSON feed, from the panel « Régler ». Each theme that has a report has a channel in the Rapports tab: its finished reports arrive there private, and the channel's link shows only those you share. Every address holds its own secret, opens one recipe, one channel or one project for reading, and can be cut. Radar shows it once and keeps only its hash.
+
+A project's news go to the app that works on it: « Montrer ailleurs », on the project in the Gardés tab, gives a key. Paste it in the project's page of the Console, or in any tool that reads the API below. It opens that project's news, read or not, newest first, without those marked « Pas pour moi ».
 
 Our tools can use the reading API with the same token:
 
@@ -238,7 +240,7 @@ Radar listens on this machine only. To share outside, set both variables and poi
 
 ### For your own agents
 
-Claude Code and other tools that speak MCP can read Radar on the computer that holds it: search what you read, kept or received, see what is new, and read the reports. From Radar's folder, in PowerShell:
+Claude Code and other tools that speak MCP can read Radar on the computer that holds it: search what you read, kept or received, see what is new, for one project too, and read the reports. From Radar's folder, in PowerShell:
 
 ```powershell
 claude mcp add --scope user radar -- node "$PWD\node_modules\tsx\dist\cli.mjs" "$PWD\src\node\mcp.ts"

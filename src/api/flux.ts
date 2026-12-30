@@ -1,11 +1,13 @@
-// What a reader elsewhere may ask, with an address the user gave them and nothing else: a recipe's feed or a channel,
-// as JSON Feed, RSS, a page, or the reading API for our tools. Reads only. No account, no cookie: the token is the
-// right, limited to its one recipe or channel. A wrong or a cut one answers 404, as an unknown path does.
+// What a reader elsewhere may ask, with an address the user gave them and nothing else: a recipe's feed, a
+// channel or a project's news, as JSON Feed, RSS, a page, or the reading API for our tools. Reads only. No account, no cookie: the token is the
+// right, limited to the one thing it opens. A wrong or a cut one answers 404, as an unknown path does.
 import { Hono, type Context } from "hono";
 import { InputError } from "../core/model.ts";
 import { jsonFeed, publicationOfItem, publicationOfReport, rssFeed, sharedReport, type Feed, type Publication } from "../core/publication.ts";
 import { DEFAULT_ALGORITHM, rank } from "../core/ranking.ts";
 import { REPORT_CSP, channelHtml, reportHtml } from "../core/report-html.ts";
+import { touching } from "../core/actions.ts";
+import type { ActionStore } from "../store/actions.ts";
 import type { SharingStore } from "../store/sharing.ts";
 import type { Store } from "../store/store.ts";
 
@@ -15,17 +17,18 @@ const MAX_LENGTH = 200;
 
 /** A publication and when it reached its reader: when Radar found it, or when the user shared it. */
 type Entry = { publication: Publication; at: string };
-type Opened = { name: string; kind: "recipe" | "channel"; entries: Entry[] };
+type Opened = { name: string; kind: "recipe" | "channel" | "project"; entries: Entry[] };
 
 export interface FluxDeps {
   store: Store;
   sharing: SharingStore;
+  actions: ActionStore;
   /** The origin the readers use, when it is not the request's (RADAR_SHARE_ORIGIN). */
   origin?: string;
   now?: () => Date;
 }
 
-export function fluxRoutes({ store, sharing, origin, now = () => new Date() }: FluxDeps): Hono {
+export function fluxRoutes({ store, sharing, actions, origin, now = () => new Date() }: FluxDeps): Hono {
   const app = new Hono();
   const baseOf = (c: Context, token: string) => `${origin ?? new URL(c.req.url).origin}${FLUX}/${token}`;
 
@@ -37,7 +40,7 @@ export function fluxRoutes({ store, sharing, origin, now = () => new Date() }: F
     c.header("X-Robots-Tag", "noindex, nofollow");
   });
 
-  /** What the token opens; null when it opens nothing, or its recipe or channel is gone. */
+  /** What the token opens; null when it opens nothing, or that is gone. */
   async function open(token: string, base?: string): Promise<Opened | null> {
     const access = await sharing.resolve(token);
     if (!access) return null;
@@ -51,6 +54,24 @@ export function fluxRoutes({ store, sharing, origin, now = () => new Date() }: F
           entries: channel.publications.map((p) => ({ at: p.sharedAt, publication: publicationOfReport(p.report, { id: p.id, channel: target.channelId, visibility: p.visibility, ...(base && { url: `${base}/${p.id}` }) }) })),
         }
       );
+    }
+    if ("projectId" in target) {
+      const project = (await actions.projects(userId)).find((p) => p.id === target.projectId);
+      if (!project) return null;
+      const byId = new Map((await store.listFollows(userId)).map((f) => [f.id, f]));
+      const dateOf = (i: { publishedAt: string | null; createdAt: string }) => i.publishedAt ?? i.createdAt;
+      return {
+        name: project.name,
+        kind: "project",
+        // Read or not: another app shows what came, newest first. What the user refused stays out.
+        entries: (await store.listItemsWithSummary(userId))
+          .filter((i) => i.feedback !== "not" && touching(i, [project]).length > 0)
+          .sort((a, b) => dateOf(b).localeCompare(dateOf(a)))
+          .flatMap((i) => {
+            const publication = publicationOfItem(i, byId.get(i.followId)!);
+            return publication ? [{ publication, at: i.createdAt }] : [];
+          }),
+      };
     }
     const algorithm = (await store.getSettings(userId)).algorithm ?? DEFAULT_ALGORITHM;
     if (!algorithm.profiles.some((p) => p.name === target.recipe)) return null;
@@ -85,7 +106,7 @@ export function fluxRoutes({ store, sharing, origin, now = () => new Date() }: F
 
   const feedOf = (o: Opened, base: string, file: string): Feed => ({
     title: o.name,
-    description: o.kind === "channel" ? `Les rapports partagés de « ${o.name} ».` : "Les nouveautés de Radar, dans l’ordre de cette recette.",
+    description: o.kind === "channel" ? `Les rapports partagés de « ${o.name} ».` : o.kind === "project" ? `Ce que Radar a trouvé pour « ${o.name} ».` : "Les nouveautés de Radar, dans l’ordre de cette recette.",
     ...(o.kind === "channel" && { page: base }),
     self: `${base}/${file}`,
     publications: o.entries.slice(0, FEED_LENGTH).map((e) => e.publication),

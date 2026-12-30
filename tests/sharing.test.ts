@@ -1,14 +1,18 @@
 // What leaves Radar for its readers elsewhere: the publication's form, the feeds of a recipe and of a channel, the
 // addresses that open them, and the door of their own. No network; invented follows.
-import { sqliteDb } from "@hub/web-kit/store/sqlite";
+import { openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { shareDoor } from "../src/api/flux.ts";
 import { createRadar } from "../src/api/radar.ts";
 import { jsonFeed, publicationOfItem, rssFeed, type Publication } from "../src/core/publication.ts";
 import type { Item } from "../src/core/model.ts";
 import { shareFrom } from "../src/node/server.ts";
+import { ActionStore } from "../src/store/actions.ts";
 import { ReportStore } from "../src/store/reports.ts";
 import { SharingStore } from "../src/store/sharing.ts";
+import { MIGRATIONS_DIR } from "../src/store/migrations.ts";
 import { SourceStore } from "../src/store/sources.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
@@ -35,7 +39,7 @@ async function world() {
     await reports.buildDue();
     return ((await (await as(app)("POST", "/api/channels")).json()) as { id: string; name: string; publications: { id: string; visibility: string; reportId: string }[] }[])[0]!;
   };
-  const door = shareDoor({ store, sharing, origin: "https://share.example", now });
+  const door = shareDoor({ store, sharing, actions: new ActionStore(db, now), origin: "https://share.example", now });
   return { db, store, sharing, reports, follow, add, call: as(app), bob: as(bob), open, finish, door, at: (iso: string) => (t = Date.parse(iso)) };
 }
 const read = async (r: Response | Promise<Response>) => (await (await r).json()) as { title: string; feed_url: string; total: number; publications: Publication[]; items: Record<string, unknown>[] };
@@ -150,6 +154,38 @@ describe("a channel", () => {
   });
 });
 
+describe("a project read elsewhere", () => {
+  it("is what touches it, read or not, newest first, and nothing else of Radar", async () => {
+    const w = await world();
+    const other = await w.store.createFollow(ALICE, { name: "Camille", category: "personne", kind: null, progress: null });
+    const project = (await (await w.call("POST", "/api/projects", { name: "Clipping", words: ["hook"], follows: [other.id] })).json()) as { id: string };
+    await w.add("elsewhere");
+    await w.add("a hook", { publishedAt: "2026-12-07T00:00:00.000Z" });
+    const post = await w.add("post", { followId: other.id, summary: "What it says" });
+    const no = await w.add("refused", { followId: other.id });
+    await w.store.updateItem(ALICE, post.id, { seen: true });
+    await w.store.updateItem(ALICE, no.id, { feedback: "not" });
+    const { token, access } = await w.open({ projectId: project.id });
+    expect(access).toMatchObject({ projectId: project.id, recipe: null, channelId: null });
+    const news = () => w.door.request("/api/flux/publications", { headers: { authorization: `Bearer ${token}` } });
+    expect(await read(news())).toMatchObject({ name: "Clipping", kind: "project", total: 2, publications: [{ title: "Title post", summary: "What it says" }, { title: "Title a hook" }] });
+    expect((await read(w.door.request(`/api/flux/${token}/feed.json`))).items).toHaveLength(2);
+    expect((await w.door.request(`/api/flux/${token}`)).status).toBe(404); // no page: it is not a channel
+    expect((await w.bob("POST", "/api/accesses", { name: "x", projectId: project.id })).status).toBe(404);
+    await w.call("DELETE", `/api/projects/${project.id}`);
+    expect((await news()).status).toBe(401);
+  });
+
+  it("leaves the addresses given before as they were", () => {
+    const db = openSqlite(":memory:");
+    for (const f of readdirSync(MIGRATIONS_DIR).sort().filter((f) => f < "0021")) db.exec(readFileSync(join(MIGRATIONS_DIR, f), "utf8"));
+    db.exec("INSERT INTO users (id, display_name, created_at) VALUES ('u', 'U', 'x'); INSERT INTO accesses (id, user_id, name, recipe, token_hash, created_at) VALUES ('a', 'u', 'Reader', 'Travail', 'h', 'x')");
+    db.exec(readFileSync(join(MIGRATIONS_DIR, "0021_project_access.sql"), "utf8"));
+    expect(db.prepare("SELECT * FROM accesses").all()).toEqual([{ id: "a", user_id: "u", name: "Reader", recipe: "Travail", channel_id: null, project_id: null, token_hash: "h", created_at: "x", last_used_at: null }]);
+    expect(() => db.exec("UPDATE accesses SET channel_id = 'c'")).toThrow(/CHECK/);
+  });
+});
+
 describe("an address", () => {
   it("is shown once, kept as a hash, used, and cut by its user only", async () => {
     const w = await world();
@@ -157,7 +193,7 @@ describe("an address", () => {
     expect(token).toMatch(/^[\w-]{43}$/);
     expect(JSON.stringify(await w.db.all("SELECT * FROM accesses"))).not.toContain(token);
     const list = async () => (await (await w.call("GET", "/api/accesses")).json()) as object;
-    expect(await list()).toEqual({ origin: null, accesses: [{ id: access.id, name: "My reader", recipe: "Travail", channelId: null, createdAt: "2026-12-10T10:00:00.000Z", lastUsedAt: null }] });
+    expect(await list()).toEqual({ origin: null, accesses: [{ id: access.id, name: "My reader", recipe: "Travail", channelId: null, projectId: null, createdAt: "2026-12-10T10:00:00.000Z", lastUsedAt: null }] });
     expect(JSON.stringify(await (await w.call("GET", "/api/account/export")).json())).not.toContain(token);
     expect((await w.door.request(`/api/flux/${token}/feed.json`)).status).toBe(200);
     expect(await list()).toMatchObject({ accesses: [{ lastUsedAt: "2026-12-10T10:00:00.000Z" }] });
@@ -180,6 +216,7 @@ describe("an address", () => {
     expect(accessLine({ name: "Team", lastUsedAt: null })).toBe("Team · jamais lu");
     expect(accessUrls("https://r.example", { access: { channelId: "c" }, token: "t" }).map((u: { url: string }) => u.url)).toEqual(["https://r.example/api/flux/t", "https://r.example/api/flux/t/feed.xml", "https://r.example/api/flux/t/feed.json", "t"]);
     expect(accessUrls("https://r.example", { access: { channelId: null }, token: "t" })).toHaveLength(3);
+    expect(accessUrls("https://r.example", { access: { projectId: "p" }, token: "t" })[0].url).toBe("t"); // the key first: the Console asks for it
   });
 });
 

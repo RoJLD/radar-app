@@ -251,6 +251,18 @@
         "label": "Rapports",
         "verb": "aller-a-rapports",
         "order": 17
+      },
+      {
+        "id": "montrer-ailleurs",
+        "label": "Montrer ailleurs",
+        "verb": "montrer-ailleurs",
+        "order": 19
+      },
+      {
+        "id": "couper-une-cle",
+        "label": "Couper une clé",
+        "verb": "couper-une-cle",
+        "order": 20
       }
     ]
   },
@@ -427,6 +439,22 @@
         "idea=taken",
         "idea=refused"
       ]
+    },
+    "montrer-ailleurs": {
+      "leads_to": "radar.adresse",
+      "buttons": [
+        "open-project=*"
+      ]
+    },
+    "couper-une-cle": {
+      "calls": [
+        "DELETE /api/accesses/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "cut=*"
+      ]
     }
   },
   "loads": [
@@ -435,7 +463,8 @@
     "GET /api/projects",
     "GET /api/brain",
     "GET /api/ideas",
-    "GET /api/ai"
+    "GET /api/ai",
+    "GET /api/accesses"
   ],
   "states": [
     "plein",

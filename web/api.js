@@ -173,9 +173,9 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The channels: [{id, name, publications: [{id, visibility, reportId}]}]; a publication shared ('link') or not ('private'). */
     channels: () => call('POST', '/api/channels', {}).catch(() => call('GET', '/api/channels')), // up to date; as they are on a read-only host
     setVisibility: (id, visibility) => call('PATCH', `/api/publications/${encodeURIComponent(id)}`, { visibility }),
-    /** The addresses that read a recipe's feed or a channel: {origin, accesses: [{id, name, recipe, channelId, lastUsedAt}]}. */
+    /** The addresses that read a recipe's feed, a channel or a project: {origin, accesses: [{id, name, recipe, channelId, projectId, lastUsedAt}]}. */
     accesses: () => call('GET', '/api/accesses'),
-    /** target: {recipe} or {channelId}. The token is in this answer only: {access, token}. */
+    /** target: {recipe}, {channelId} or {projectId}. The token is in this answer only: {access, token}. */
     openAccess: (name, target) => call('POST', '/api/accesses', { name, ...target }),
     cutAccess: (id) => call('DELETE', `/api/accesses/${encodeURIComponent(id)}`),
     /** What the user read or kept that answers a question: {words, period, scope, total, sources, missing, elsewhere, undated, ai}. */

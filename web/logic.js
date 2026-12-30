@@ -152,7 +152,8 @@ export const accessLine = (a) => `${a.name} · ${a.lastUsedAt ? `lu le ${new Dat
 /** What a new address opens, as the page shows it once: [{label, url}]. */
 export function accessUrls(origin, { access, token }) {
   const base = `${origin}/api/flux/${token}`;
-  return [...(access.channelId ? [{ label: 'La page à partager', url: base }] : []), { label: 'Flux RSS', url: `${base}/feed.xml` }, { label: 'Flux JSON', url: `${base}/feed.json` }, { label: 'Jeton pour l’API', url: token }];
+  const key = { label: access.projectId ? 'Clé, à coller dans la fiche du projet' : 'Jeton pour l’API', url: token };
+  return [...(access.projectId ? [key] : []), ...(access.channelId ? [{ label: 'La page à partager', url: base }] : []), { label: 'Flux RSS', url: `${base}/feed.xml` }, { label: 'Flux JSON', url: `${base}/feed.json` }, ...(access.projectId ? [] : [key])];
 }
 
 export const reported = (follows) => following(follows).filter((f) => f.report).map((f) => ({ id: f.id, name: f.name, when: EVERY[f.report.every] }));
