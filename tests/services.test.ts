@@ -104,13 +104,19 @@ it("shows a row for each thing that can be changed here", () => {
   expect(ids(null, null)).toEqual([]);
 });
 
-describe.skipIf(process.platform !== "win32")("the start with Windows (tools/startup.ps1)", () => {
+// This test makes a real scheduled task of the user. Killed halfway, it cannot remove it: so it runs on the CI's Windows,
+// thrown away after, and on one's own PC only when asked (RADAR_TEST_STARTUP=1), where it first clears a former one.
+const maySchedule = process.platform === "win32" && Boolean(process.env.CI || process.env.RADAR_TEST_STARTUP);
+describe.skipIf(!maySchedule)("the start with Windows (tools/startup.ps1)", () => {
   const NAME = "Radar-test";
   const task = ["-TaskPath", "\\Radar-test\\", "-TaskName", NAME];
   const powershell = (command: string) => spawnSync("powershell.exe", ["-NoProfile", "-Command", command], { encoding: "utf8" }).stdout.trim();
 
+  const remove = () => powershell(`Unregister-ScheduledTask -TaskPath '\\Radar-test\\' -TaskName ${NAME} -Confirm:$false -ErrorAction SilentlyContinue`);
+
   it("is made once, then enabled and disabled, and another folder's is left alone", async () => {
     const startup = startupOf({ root: ROOT, port: 8797, task })!;
+    remove();
     try {
       expect(await startup.read()).toBe("absent");
       expect(await startup.set(false)).toBe("absent");
@@ -122,7 +128,7 @@ describe.skipIf(process.platform !== "win32")("the start with Windows (tools/sta
       expect(await startup.read()).toBe("other");
       await expect(startup.set(false)).rejects.toThrow("another Radar");
     } finally {
-      powershell(`Unregister-ScheduledTask -TaskPath '\\Radar-test\\' -TaskName ${NAME} -Confirm:$false`);
+      remove();
     }
   }, 120_000);
 });
