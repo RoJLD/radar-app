@@ -60,6 +60,19 @@ export const RECIPES = [
     hint: 'Radar te prévient quand le prix baisse. Il lit le prix que le marchand écrit pour les moteurs de recherche ; certains marchands refusent la lecture automatique, et Radar te le dira.',
   },
   {
+    id: 'annonces',
+    label: 'Un produit sur leboncoin, Dealabs et idealo',
+    name: 'Le produit, en quelques mots',
+    target: 'Ton prix maximum',
+    without: 'Sans ces mots (facultatif)',
+    hint: 'Crée d’abord l’alerte e-mail sur leboncoin (« Mes recherches », puis l’enveloppe) et sur Dealabs, avec les mêmes mots, et une alerte de prix sur idealo. Un seul site suffit. Radar lit ces e-mails, jamais leurs pages. Un prix très bas est marqué « à vérifier » : sur leboncoin, c’est souvent une arnaque ou un objet abîmé.',
+  },
+  {
+    id: 'erreurs',
+    label: 'Les erreurs de prix signalées sur Dealabs',
+    hint: 'Crée d’abord sur Dealabs une alerte e-mail avec le mot-clé « erreur de prix ». Radar la lit dans les dix minutes qui suivent l’e-mail. Ce sont des signalements : vérifie avant d’acheter.',
+  },
+  {
     id: 'bien',
     label: 'Un bien immobilier',
     name: 'Ce que tu cherches',
@@ -78,16 +91,18 @@ export const RECIPES = [
   },
 ];
 const SHOWN = 3;
-const FIELDS = ['name', 'precision', 'about', 'on', 'pages', 'list', 'target', 'date', 'every', 'notice', 'price', 'match', 'english'];
+const FIELDS = ['name', 'precision', 'about', 'on', 'pages', 'list', 'target', 'date', 'every', 'notice', 'price', 'match', 'english', 'without'];
 
 const lines = (s) => s.split('\n').map((p) => p.trim()).filter(Boolean);
 
 /** The form's values as the API takes them. */
-export const recipeBody = (recipe, { name, precision = '', pages = '', about = '', on = '', list = '', target = '', date = '', every = '', notice = '', price = '', match = '', english = '' }) => {
+export const recipeBody = (recipe, { name = '', precision = '', pages = '', about = '', on = '', list = '', target = '', date = '', every = '', notice = '', price = '', match = '', english = '', without = '' }) => {
   const base = { recipe, name: name.trim() };
   if (recipe === 'outils') return { ...base, list };
   if (recipe === 'question') return { ...base, about: about.trim(), on: on.trim() };
   if (recipe === 'prix') return { ...base, pages: lines(pages), target: target.trim() };
+  if (recipe === 'annonces') return { ...base, target: target.trim(), without: without.trim() };
+  if (recipe === 'erreurs' || recipe === 'produits') return { recipe };
   if (recipe === 'savoir') return { ...base, about: about.trim(), on: on.trim(), english: english.trim() };
   if (recipe === 'agenda') return { ...base, pages: lines(pages), match: match.trim() };
   if (recipe === 'bien') return { ...base, pages: lines(pages) };
@@ -104,6 +119,13 @@ export function daysLeft(date, now = new Date()) {
 }
 
 const longDay = (date) => new Date(dayNumber(date) * 86400000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** What the app Erreurs de prix follows and Radar does not: shown, changed over there; empty when there is none. */
+export function productsView(list) {
+  if (!list.length) return '';
+  const lines = list.map((p) => `<li>${esc(p.name)} <small>jusqu’à ${esc(p.most.toLocaleString('fr-FR'))} €</small></li>`).join('');
+  return `<details class="rel"><summary>Suivi dans Erreurs de prix (${list.length})</summary><ul>${lines}</ul><p class="tag">Radar peut les chercher dans tes alertes leboncoin, Dealabs et idealo. La liste se change dans Erreurs de prix.</p><div class="row end"><button class="btn" type="button" data-theirs>Les suivre ici aussi</button></div></details>`;
+}
 
 /** The dates not to miss: the soonest ones, the others behind a button; empty when there is none. */
 export function deadlinesView(list, now = new Date(), all = false) {
@@ -132,6 +154,7 @@ export function setupRecipes({ api, toast, failed, added }) {
       <label class="field"><span data-for="list"></span><textarea name="list" rows="5" spellcheck="false"></textarea></label>
       <label class="field"><span data-for="match"></span><input name="match" maxlength="200" autocomplete="off" placeholder="jazz, exposition, vide-grenier"></label>
       <label class="field"><span data-for="target"></span><input name="target" inputmode="decimal" maxlength="20" autocomplete="off"></label>
+      <label class="field"><span data-for="without"></span><input name="without" maxlength="200" autocomplete="off" placeholder="housse, pour pièces"></label>
       <label class="field"><span data-for="date"></span><input name="date" type="date"></label>
       <label class="field"><span data-for="every"></span><input name="every" type="number" min="1" max="120" placeholder="12"></label>
       <label class="field"><span data-for="notice"></span><input name="notice" type="number" min="0" max="365" placeholder="0"></label>
@@ -139,6 +162,8 @@ export function setupRecipes({ api, toast, failed, added }) {
       <div class="row end"><button class="btn primary">Suivre</button></div>
     </form>`;
   document.getElementById('packs').after(box);
+  const theirs = document.createElement('div');
+  box.after(theirs);
   const due = document.createElement('div');
   document.getElementById('feed').before(due);
   const form = box.querySelector('form');
@@ -152,6 +177,8 @@ export function setupRecipes({ api, toast, failed, added }) {
       s.parentElement.hidden = !r[s.dataset.for];
     }
     field('pages').required = ['prix', 'bien', 'agenda'].includes(r.id);
+    field('name').required = Boolean(r.name);
+    field('target').required = r.id === 'annonces';
     for (const n of ['about', 'on', 'list', 'date']) field(n).required = Boolean(r[n]) && !(n === 'on' && r.id === 'savoir');
   };
   field('recipe').addEventListener('change', describe);
@@ -166,6 +193,21 @@ export function setupRecipes({ api, toast, failed, added }) {
       for (const n of FIELDS) field(n).value = '';
       added(r.follows);
       toast(r.added ? `${r.follows[0].name} : suivi, lu au prochain passage du radar` : `${r.follows[0].name} : déjà suivi`);
+    } catch (err) {
+      failed(err);
+    } finally {
+      b.disabled = false;
+    }
+  });
+
+  theirs.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-theirs]');
+    if (!b) return;
+    b.disabled = true;
+    try {
+      const r = await api.addRecipe({ recipe: 'produits' });
+      added(r.follows);
+      toast(r.added ? 'Suivis ici aussi, lus au prochain passage du radar' : 'Déjà suivis ici');
     } catch (err) {
       failed(err);
     } finally {
@@ -195,6 +237,7 @@ export function setupRecipes({ api, toast, failed, added }) {
         list = []; // offline, or an older server
       }
       due.innerHTML = deadlinesView(list);
+      theirs.innerHTML = productsView(await api.products().catch(() => []));
     },
   };
 }

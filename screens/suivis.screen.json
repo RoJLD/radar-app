@@ -70,6 +70,8 @@
                 "Les études et les livres sur un sujet",
                 "Ce qui se passe près de chez moi, ou dans mon métier",
                 "Le prix d’un produit",
+                "Un produit sur leboncoin, Dealabs et idealo",
+                "Les erreurs de prix signalées sur Dealabs",
                 "Un bien immobilier",
                 "Un abonnement à ne pas laisser filer"
               ]
@@ -125,6 +127,10 @@
             "prix": {
               "type": "string",
               "title": "Son prix"
+            },
+            "sans-mots": {
+              "type": "string",
+              "title": "Sans ces mots"
             }
           }
         },
@@ -146,6 +152,19 @@
           ]
         },
         "order": 3
+      },
+      "ailleurs": {
+        "kind": "table",
+        "title": "Suivi dans Erreurs de prix",
+        "rows": {
+          "sample": [
+            {
+              "label": "casque Lunor",
+              "detail": "jusqu’à 150 €"
+            }
+          ]
+        },
+        "order": 20
       }
     },
     "actions": [
@@ -232,7 +251,8 @@
           "name=date": "guide.renouvellement",
           "name=every": "guide.tous-les",
           "name=notice": "guide.preavis",
-          "name=price": "guide.prix"
+          "name=price": "guide.prix",
+          "name=without": "guide.sans-mots"
         }
       }
     },
@@ -288,11 +308,21 @@
       "buttons": [
         "v=gardes"
       ]
+    },
+    "ailleurs": {
+      "calls": [
+        "POST /api/recipes"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "theirs"
+      ]
     }
   },
   "loads": [
     "GET /api/follows",
-    "GET /api/packs"
+    "GET /api/packs",
+    "GET /api/products"
   ],
   "states": [
     "plein",

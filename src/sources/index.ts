@@ -1,9 +1,13 @@
 // The source adapters Radar knows, by id (follow_sources.source), in the order the page offers them: the sources of
 // one kind first, the generic feed last. YouTube needs the owner's key (RADAR_YOUTUBE_KEY): without it, it is not offered
 // and a YouTube source already attached fails its checks (« no adapter for source youtube »). The hub's logbook is
-// offered only where Radar runs with the hub (HUB_BUS_URL, or HUB_JOURNAL_URL for the bridge's address).
+// offered only where Radar runs with the hub (HUB_BUS_URL, or HUB_JOURNAL_URL for the bridge's address). leboncoin,
+// Dealabs and idealo are offered where the host gives the mailbox of their alerts (Node).
+import type { Inbox } from "../core/inbox.ts";
+import type { Product } from "../core/products.ts";
 import type { Adapter } from "../core/sources.ts";
 import { anilist } from "./anilist.ts";
+import { DEALABS, IDEALO, LEBONCOIN, mailAlerts } from "./mail-alerts.ts";
 import { mangaupdates } from "./mangaupdates.ts";
 import { events } from "./events.ts";
 import { hubJournal } from "./hub-journal.ts";
@@ -25,10 +29,10 @@ export interface SourcesEnv {
   HUB_JOURNAL_URL?: string;
 }
 
-export function adaptersFor(env: SourcesEnv): Record<string, Adapter> {
+export function adaptersFor(env: SourcesEnv, inbox?: Inbox, others?: () => Promise<Product[]>): Record<string, Adapter> {
   const key = env.RADAR_YOUTUBE_KEY?.trim();
   const hub = env.HUB_JOURNAL_URL?.trim() || env.HUB_BUS_URL?.trim();
-  const list = [anilist, mangaupdates, ...(key ? [youtube(key)] : []), peertube, venue, events, hal, arxiv, bnf, packages, price, renewal, ...(hub ? [hubJournal(env.HUB_JOURNAL_URL)] : []), page, rss];
+  const list = [anilist, mangaupdates, ...(key ? [youtube(key)] : []), peertube, venue, events, hal, arxiv, bnf, packages, price, ...(inbox ? [LEBONCOIN, DEALABS, IDEALO].map((site) => mailAlerts(site, inbox, others)) : []), renewal, ...(hub ? [hubJournal(env.HUB_JOURNAL_URL)] : []), page, rss];
   return Object.fromEntries(list.map((a) => [a.id, a]));
 }
 

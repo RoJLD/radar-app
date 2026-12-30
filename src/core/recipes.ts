@@ -2,14 +2,16 @@
 // company's news (job offers are left to the app that applies to them); « droits » follows a subject's laws, grants,
 // calls for projects and trainings; « question » follows what is published on one, for its reports to answer; « outils » the
 // versions and the flaws of what an app is built with; « prix », « bien » and « abonnement » what touches one's money; « agenda » the events of
-// public calendars; « savoir » the studies and the books on a subject. The news come from Google News' feed for the search; the pages given are watched
+// public calendars; « savoir » the studies and the books on a subject; « annonces », « erreurs »
+// and « produits » what leboncoin, Dealabs and idealo send by e-mail. The news come from Google News' feed for the search; the pages given are watched
 // for their changes (sources/page.ts), in a follow of their own, since every change there counts whatever its words.
+import { ALERT_SITES, type AlertSite } from "./inbox.ts";
 import { InputError } from "./model.ts";
 import { packagesIn } from "../sources/package.ts";
 import { found, plain, type Relevance } from "./relevance.ts";
 import type { ReportSettings } from "./report.ts";
 
-export const RECIPES = ["entreprise", "droits", "question", "outils", "prix", "bien", "abonnement", "agenda", "savoir"] as const;
+export const RECIPES = ["entreprise", "droits", "question", "outils", "prix", "bien", "abonnement", "agenda", "savoir", "annonces", "erreurs", "produits"] as const;
 export type RecipeId = (typeof RECIPES)[number];
 export const MAX_PAGES = 5;
 const MAX_NAME = 80;
@@ -20,10 +22,10 @@ export interface PlannedFollow {
   name: string;
   relevance: Relevance | null;
   report: ReportSettings | null;
-  sources: { source: "rss" | "page" | "package" | "price" | "renewal" | "events" | "hal" | "arxiv" | "bnf"; ref: string; settings?: Record<string, unknown> }[];
+  sources: { source: "rss" | "page" | "package" | "price" | "renewal" | "events" | "hal" | "arxiv" | "bnf" | AlertSite; ref: string; settings?: Record<string, unknown> }[];
 }
 
-type Named = Exclude<RecipeId, "question" | "outils" | "prix" | "bien" | "abonnement" | "agenda" | "savoir">;
+type Named = Exclude<RecipeId, "question" | "outils" | "prix" | "bien" | "abonnement" | "agenda" | "savoir" | "annonces" | "erreurs" | "produits">;
 const TOPICS: Record<Named, string[]> = {
   entreprise: [
     "recrut", "embauch", "emploi", "nomm", "nomination", "dirige", "directeur", "directrice", "direction", "pdg", "stratégi", "résultat", "croissance", "chiffre d'affaires",
@@ -102,6 +104,16 @@ function planMoney(recipe: "prix" | "bien" | "abonnement", b: Record<string, unk
   return [{ name, relevance: null, report: null, sources }];
 }
 
+/** What leboncoin, Dealabs and idealo send by e-mail (sources/mail-alerts.ts): a product under a price, or the price errors reported. */
+function planAlerts(recipe: "annonces" | "erreurs" | "produits", b: Record<string, unknown>): PlannedFollow[] {
+  const plan = (name: string, sources: PlannedFollow["sources"]) => [{ name, relevance: null, report: null, sources }];
+  if (recipe === "erreurs") return plan("Erreurs de prix signalées", [{ source: "dealabs", ref: "erreur de prix" }]);
+  if (recipe === "produits") return plan("Mes produits d’Erreurs de prix", ALERT_SITES.map((source) => ({ source, ref: "Mes produits d’Erreurs de prix", settings: { list: true } })));
+  const name = text(b.name, "name");
+  if (!b.target) throw new InputError("target", "give your maximum price");
+  return plan(name, ALERT_SITES.map((source) => ({ source, ref: name, settings: { most: b.target, without: b.without } })));
+}
+
 /** What happens near the user, or in their field: public calendars, narrowed by words. */
 function planAgenda(b: Record<string, unknown>): PlannedFollow[] {
   const refs = pagesOf(b);
@@ -134,6 +146,7 @@ export function planRecipe(b: Record<string, unknown>): PlannedFollow[] {
   if (recipe === "savoir") return planKnowledge(b);
   if (recipe === "agenda") return planAgenda(b);
   if (recipe === "prix" || recipe === "bien" || recipe === "abonnement") return planMoney(recipe, b);
+  if (recipe === "annonces" || recipe === "erreurs" || recipe === "produits") return planAlerts(recipe, b);
   const name = text(b.name, "name");
   // A word that tells it from its namesakes (« Orange » and « télécom »), asked of the search.
   const precision = text(b.precision, "precision", true);

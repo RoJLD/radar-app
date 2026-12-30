@@ -5,6 +5,7 @@ import { InputError, type Follow } from "../core/model.ts";
 import { planRecipe } from "../core/recipes.ts";
 import { figuresLine } from "../core/debates.ts";
 import { storiesOf } from "../core/stories.ts";
+import type { Product } from "../core/products.ts";
 import type { Adapter } from "../core/sources.ts";
 import { dayOf } from "../core/deadlines.ts";
 import { DEADLINE_ID } from "../sources/page.ts";
@@ -20,9 +21,11 @@ export interface RecipeDeps {
   sources: SourceStore;
   adapters: Record<string, Adapter>;
   now?: () => Date;
+  /** The products another app of the user follows, which this one does not. */
+  products?: (userId: string) => Promise<Product[]>;
 }
 
-export function recipeRoutes({ signedIn, store, sources, adapters, now = () => new Date() }: RecipeDeps): Hono {
+export function recipeRoutes({ signedIn, store, sources, adapters, products = async () => [], now = () => new Date() }: RecipeDeps): Hono {
   const app = new Hono();
 
   // Added again, a recipe completes its follows: only the missing sources are added, the user's keywords stay.
@@ -46,9 +49,9 @@ export function recipeRoutes({ signedIn, store, sources, adapters, now = () => n
       const follow =
         known.find((f) => f.category === "theme" && f.name === p.name) ??
         (await store.createFollow(userId, { name: p.name, category: "theme", kind: null, progress: null, relevance: p.relevance, report: p.report }));
-      const have = new Set((await sources.list(userId, follow.id)).map((s) => s.ref));
+      const have = new Set((await sources.list(userId, follow.id)).map((s) => `${s.source} ${s.ref}`));
       for (const s of p.sources) {
-        if (have.has(s.ref)) continue;
+        if (have.has(`${s.source} ${s.ref}`)) continue;
         await sources.add(userId, follow.id, s);
         added++;
       }
@@ -63,6 +66,8 @@ export function recipeRoutes({ signedIn, store, sources, adapters, now = () => n
     const items = (await store.listItems(await signedIn(c))).filter((i) => (i.publishedAt ?? i.createdAt) >= since);
     return c.json(storiesOf(items).map((s) => ({ ids: s.items.map((i) => i.id), publishers: s.publishers, disputed: s.disputed, figures: s.figures.map(figuresLine) })));
   });
+
+  app.get("/api/products", async (c) => c.json((await products(await signedIn(c))).map(({ name, most }) => ({ name, most }))));
 
   app.get("/api/deadlines", async (c) => {
     const userId = await signedIn(c);

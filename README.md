@@ -93,6 +93,26 @@ A question is followed with the words that name its two sides. Its monthly repor
 
 « Le prix d’un produit » reads the price a shop writes on its page for the search engines (schema.org) and says when it goes down, or when it reaches yours. « Un bien immobilier » watches the pages you give. « Un abonnement » keeps its renewal date and its notice, and puts the last day to cancel among the dates not to miss. Radar reads robots.txt first, and a site that refuses is not read.
 
+### leboncoin, Dealabs and idealo, by their e-mail alerts
+
+leboncoin and idealo forbid robots, so Radar never opens their pages. You save a search there and turn on its e-mail (« Mes recherches », then the envelope), or make a keyword alert on Dealabs, or a price alert on idealo; Radar reads those e-mails.
+
+1. Best make a mailbox for these alerts alone: its password opens nothing of yours. In your usual mailbox, a filter on the senders forwards them to it ([Gmail's steps](https://support.google.com/mail/answer/10957)).
+2. On Windows, `.\tools\settings.ps1` asks for that mailbox and its password for applications. Elsewhere, set the variables below.
+3. In the Suivis tab, choose « Un produit sur leboncoin, Dealabs et idealo » with the words of your alert and your maximum price, or « Les erreurs de prix signalées sur Dealabs ».
+
+| Variable | Value |
+|---|---|
+| `RADAR_INBOX_HOST` | the IMAP server of that mailbox, such as `imap.gmail.com` |
+| `RADAR_INBOX_PORT` | `993` (default) |
+| `RADAR_INBOX_USER` | its address |
+| `RADAR_INBOX_PASSWORD` | its password for applications |
+| `RADAR_INBOX_FOLDER` | the one folder read, or the Gmail label (default `INBOX`) |
+
+Every ten minutes Radar asks for the e-mails of the last 7 days from these three senders, and downloads only those. It opens the folder read-only: nothing is marked read, moved or deleted. A listing at your price comes first in the feed, with a notification between 8:00 and 22:00 when they are on. One far below (under 40 % of your maximum, or under the price you set in the follow's sources) is marked « à vérifier »: on leboncoin it is often a scam or a broken object. Radar checks neither the seller nor the deal.
+
+With the hub's common folder (`HUB_DATA`), Radar and the app Erreurs de prix see each other's products that have a maximum price. Radar writes `radar/shared/followed-products.json` there, reads `erreurs-de-prix/shared/followed-products.json`, and changes only its own.
+
 ### One fact, several publishers
 
 Articles whose titles tell the same fact within five days are one card in the feed, with the other publishers under it, and the reports list the facts told the most. The grouping compares the titles' rare words. It says how many publishers tell a fact, not that it is true: they often repeat one another.

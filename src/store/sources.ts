@@ -1,8 +1,10 @@
 // Where each follow is watched, and the ingestor's side of the store: the sources due, and what a check found.
 import type { Statement, SqlDb } from "@hub/web-kit/store";
 import type { UpcomingRelease } from "../core/agenda.ts";
+import { ALERT_SITES, ALERT_SITES_SQL } from "../core/inbox.ts";
 import type { DueSource, Report, Sink } from "../core/ingest.ts";
 import { InputError } from "../core/model.ts";
+import { sameName, type Product } from "../core/products.ts";
 import { afterReleased, highest, stepOf } from "../core/progress.ts";
 import { isRepeat, plain, relevancePriority, scoreOf, type Relevance } from "../core/relevance.ts";
 
@@ -48,6 +50,8 @@ const toSource = (r: Row): FollowSource => ({
 });
 
 export const CHECK_EVERY_MS = 3 * 3_600_000; // SPEC §5: every 3 h
+/** The alerts of a site come by e-mail and what they tell does not wait: their mailbox is read at each turn. */
+const SOONER_MS: Record<string, number> = Object.fromEntries(ALERT_SITES.map((s) => [s, 10 * 60_000]));
 /** What a first check leaves unseen of a follow sorted by relevance: its best recent entries, this many per source. */
 const FIRST_DAYS = 35;
 const FIRST_PER_SOURCE = 2;
@@ -132,6 +136,24 @@ export class SourceStore {
     }));
   }
 
+  /** The products the user follows with a maximum price, one per name: what Radar shares with their other apps. */
+  async products(userId: string): Promise<Product[]> {
+    const rows = await this.db.all<Row & { follow_name: string }>(
+      `SELECT s.*, f.name AS follow_name FROM follow_sources s JOIN follows f ON f.id = s.follow_id
+        WHERE f.user_id = ? AND f.status = 'active' AND s.source IN (${ALERT_SITES_SQL}, 'price') ORDER BY s.source = 'price', s.rowid`,
+      [userId],
+    );
+    const out: Product[] = [];
+    for (const r of rows) {
+      const s = JSON.parse(r.settings) as Record<string, string | undefined>;
+      const most = Number(r.source === "price" ? s.target : s.most);
+      const name = r.source === "price" ? r.follow_name : r.ref;
+      if (!(most > 0) || out.some((p) => sameName(p.name, name))) continue;
+      out.push({ id: r.id, name, without: s.without ? s.without.split(", ") : [], least: Number(s.least ?? 0), most, currency: "EUR", new_only: false });
+    }
+    return out;
+  }
+
   async remove(userId: string, sourceId: string): Promise<boolean> {
     const { changes } = await this.db.run(
       "DELETE FROM follow_sources WHERE id = ? AND follow_id IN (SELECT id FROM follows WHERE user_id = ?)",
@@ -204,7 +226,7 @@ export class SourceStore {
     const errors = r.error ? src.error_count + 1 : 0;
     writes.push({
       sql: `UPDATE follow_sources SET cursor = ?, last_checked_at = ?, next_due_at = ?, last_error = ?, error_count = ?, name = COALESCE(?, name), last_entry_at = ? WHERE id = ?`,
-      params: [r.error ? src.cursor : r.cursor, this.iso(), this.iso(r.error ? backoffMs(errors) : this.everyMs), r.error ? r.error.slice(0, 300) : null, errors, r.name ?? null, newest || null, src.id],
+      params: [r.error ? src.cursor : r.cursor, this.iso(), this.iso(r.error ? backoffMs(errors) : Math.min(this.everyMs, SOONER_MS[src.source] ?? this.everyMs)), r.error ? r.error.slice(0, 300) : null, errors, r.name ?? null, newest || null, src.id],
     });
     const changes = await this.db.batch(writes);
     return { added: kept.filter((e, i) => changes[i]! > 0 && unseen.has(e.externalId)).length };
