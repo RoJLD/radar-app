@@ -1,0 +1,29 @@
+/* The panels that dress a character (characters-look.js, avatar-panel.js), in the colours of the app's look.css. */
+.ch { display: grid; grid-template-columns: minmax(150px, 240px) minmax(0, 1fr); gap: 16px; color: var(--ui-ink); }
+.ch-canvas { width: 100%; height: 340px; border-radius: 12px; background: var(--ui-panel); touch-action: pan-y; }
+.ch-looks { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-looks button { min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-rule); border-radius: 9px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ch-looks button[aria-pressed="true"] { background: var(--ui-accent); color: var(--ui-on-accent); border-color: var(--ui-accent); }
+.ch-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.ch-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 20px; align-items: start; }
+.ch-field { display: grid; gap: 2px; align-content: start; border: 0; margin: 0; padding: 0; min-width: 0; }
+.ch-field select, .ch-field input[type="range"] { width: 100%; min-height: 44px; font: inherit; }
+.ch-field output { color: var(--ui-mute); }
+.ch-paint div { display: flex; flex-wrap: wrap; gap: 4px; }
+.ch-paint button, .ch-paint input { width: 44px; height: 44px; padding: 0; border: 5px solid var(--ui-panel); border-radius: 50%; background: var(--ch-c); cursor: pointer; }
+.ch-paint button[aria-pressed="true"] { border-color: var(--ui-accent); }
+.ch-worn label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+@media (max-width: 560px) { .ch { grid-template-columns: minmax(0, 1fr); } .ch-canvas { height: 280px; } }
+.av { display: grid; gap: 12px; }
+.av h3, .av p { margin: 0; }
+.av .av-outfits { list-style: none; margin: 0; padding: 0; }
+.av-outfits li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
+.av button, .av-keep input { min-height: 44px; font: inherit; }
+.av-wear { text-align: left; overflow-wrap: anywhere; }
+.av-wear[aria-pressed="true"] { border-color: var(--ui-accent); box-shadow: 0 0 0 1px var(--ui-accent); font-weight: 600; }
+.av-keep { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.av-keep label { display: grid; gap: 4px; flex: 1 1 200px; }
+.av-dress > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.av-said:empty { display: none; }
+.ch-more > summary::before, .av-dress > summary::before { content: "▸"; content: "▸" / ""; margin-inline-end: 8px; }
+.ch-more[open] > summary::before, .av-dress[open] > summary::before { content: "▾"; content: "▾" / ""; }

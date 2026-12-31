@@ -211,6 +211,54 @@ export function putFolderBack(cfg: AloneConfig, copy: string | null): void {
   }
 }
 
+const BESIDE = /^beside-\d{4}-\d{2}-\d{2}T\d{9}Z(\.part)?$/;
+
+/**
+ * Copies the folders kept beside the store, before an update; null when the app names none. Only the last one is kept:
+ * photos weigh much more than a store, and the day's copy leaves them out. The app must be stopped.
+ */
+export function copyBeside(cfg: AloneConfig, now = new Date()): string | null {
+  if (!cfg.beside.length) return null;
+  const to = join(cfg.copies, `beside-${now.toISOString().replace(/[:.]/g, "")}`), part = `${to}.part`;
+  openCopies(cfg);
+  try {
+    mkdirSync(part, { recursive: true });
+    for (const name of cfg.beside) {
+      const from = join(cfg.root, "data", name), into = join(part, name);
+      if (!existsSync(from)) continue;
+      const files = filesIn(from);
+      for (const rel of files.keys()) {
+        mkdirSync(dirname(join(into, rel)), { recursive: true });
+        copyFileSync(join(from, rel), join(into, rel));
+      }
+      if (files.size && !same(files, filesIn(into))) throw new Error(`the copy of data/${name} is not whole`);
+    }
+  } catch (e) {
+    rmSync(part, { recursive: true, force: true });
+    throw new Error(`the files beside the data could not be copied: ${(e as Error).message}`, { cause: e });
+  }
+  renameSync(part, to);
+  for (const n of readdirSync(cfg.copies)) if (BESIDE.test(n) && join(cfg.copies, n) !== to) rmSync(join(cfg.copies, n), { recursive: true, force: true });
+  closeCopies(cfg);
+  return to;
+}
+
+/** Puts back what an update changed or erased beside the store. A file it added stays: the kit erases nobody's photo. */
+export function putBesideBack(cfg: AloneConfig, copy: string | null): void {
+  if (!copy) return;
+  if (!existsSync(copy)) throw new Error(`the copy ${copy} is gone: the files are left as they are`);
+  for (const name of readdirSync(copy)) {
+    const into = join(cfg.root, "data", name), now = existsSync(into) ? filesIn(into) : new Map<string, string>();
+    for (const [rel, hash] of filesIn(join(copy, name))) {
+      if (now.get(rel) === hash) continue;
+      const file = join(into, rel);
+      mkdirSync(dirname(file), { recursive: true });
+      copyFileSync(join(copy, name, rel), `${file}.tmp`);
+      renameSync(`${file}.tmp`, file);
+    }
+  }
+}
+
 /** One copy a day, the ones older than KEEP_DAYS removed, never the newest. Answers the copy made, or null. */
 export function dailyCopy(cfg: AloneConfig, now = new Date()): string | null {
   const day = now.toISOString().slice(0, 10);

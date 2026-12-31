@@ -1,5 +1,4 @@
-// Lieux dressed: the furniture, as numbers (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's library
-// (web/objets-core.js): each object is simple shapes computed for the size it is given. Pure: no screen, no storage, no
+// Lieux dressed: the furniture, as numbers (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's library: each object is simple shapes computed for the size it is given. Pure: no screen, no storage, no
 // file. An app with shapes of its own gives them to createThings (lieux-things.js). Served as it is at /kit.
 //
 // A LOOK is how an item is drawn, never where it stands or how big it is:
@@ -103,7 +102,7 @@ export const OBJECTS = [
   { id: "valise", famille: "accessoires", w: 0.6, d: 0.2, h: 0.45, solid: false, prop: true, teintes: { cuir: ["#a1362c", 0, 0.6], metal: ["#c79942", 0.9, 0.35] }, parts: (w, d, h) => [B("cuir", 0, h * 0.45, 0, w, h * 0.9, d), ...[-1, 1].map((i) => B("cuir", i * 0.07, h * 0.94, 0, 0.02, h * 0.1, 0.03)), B("cuir", 0, h * 0.985, 0, 0.16, h * 0.03, 0.03), ...[-1, 1].map((i) => B("metal", i * w * 0.3, h * 0.78, d / 2, 0.05, 0.04, 0.012)), B("metal", 0, h * 0.6, 0, w + 0.004, 0.01, d + 0.004)] },
   { id: "portant", famille: "accessoires", w: 1.4, d: 0.5, h: 1.6, teintes: { metal: [METAL, 0.8, 0.35] }, parts: (w, d, h) => [C("metal", -w / 2 + 0.02, h / 2, 0, 0.03, h, 0.03), C("metal", w / 2 - 0.02, h / 2, 0, 0.03, h, 0.03), B("metal", 0, h - 0.015, 0, w, 0.03, 0.03), B("metal", 0, 0.08, 0, w, 0.025, 0.025), ...[-1, 1].map((i) => B("metal", i * (w / 2 - 0.02), 0.03, 0, 0.03, 0.03, d))] },
   { id: "miroir", famille: "accessoires", w: 0.6, d: 0.4, h: 1.6, teintes: { cadre: ["#b58b3c", 0.6, 0.4], glace: ["#cfe0e6", 0.6, 0.08] }, parts: (w, d, h) => [B("cadre", 0, h / 2, 0, w, h, 0.03), B("glace", 0, h / 2, 0.012, w * 0.86, h * 0.92, 0.012), ...[-1, 1].map((i) => B("cadre", i * w * 0.4, 0.02, 0, 0.04, 0.04, d))] },
-  // What the ready shows are dressed with, and any other set (Theatre, SPEC §33).
+  // What the ready shows are dressed with, and any other set.
   { id: "bibliotheque", famille: "meubles", w: 1.2, d: 0.35, h: 2, teintes: { bois: [SOMBRE, 0, 0.65], fond: ["#33231a", 0, 0.9], livres: ["#b3402e", 0, 0.8], livres_bleus: ["#2f5d73", 0, 0.8], livres_dores: ["#d6b25e", 0, 0.75], livres_verts: ["#7d8a5a", 0, 0.8] }, parts: (w, d, h) => shelves(w, d, h, 0.4, (x, y, up, n, i, j) => {
     const c = ["livres", "livres_bleus", "livres_dores", "livres_verts"][Math.floor(odd(i + 3, Math.floor(j / 3) + 1) * 4)] ?? "livres", tall = up * (0.62 + 0.28 * odd(i, j));
     return odd(j, i + 9) < 0.1 ? [] : [B(c, x, y + tall / 2, d * 0.02, n * (0.72 + 0.24 * odd(j, i)), tall, d * 0.68)];

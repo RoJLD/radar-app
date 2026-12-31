@@ -3,6 +3,7 @@
 // origin, and this module imports none. Drawn on demand, never in a loop. An invisible ceiling over each walled room still
 // casts its shadow, so the sun comes in through the openings only. Served as it is at /kit.
 import { LIGHTS } from "./lieux-dress.js";
+import { createQuality } from "./lieux-quality.js";
 import { createLighting, createStage } from "./lieux-stage.js";
 import { buildModel } from "./lieux.js";
 
@@ -137,7 +138,8 @@ export function disposeScene(group) {
  * @typedef {{ sun?: Sun | null, dark?: boolean, extra?: (group: any, model: ReturnType<typeof buildModel>) => void,
  *   dress?: import("./lieux-dress.js").Dress, light?: import("./lieux-dress.js").Light }} How
  * @typedef {{ build: (place: import("./lieux.js").Place, how: How, group: any) => ReturnType<typeof buildModel>,
- *   move: (items: import("./lieux.js").Item[]) => void, at: (ray: any) => string | null, highlight: (id: string | null) => void, door: (id: string, angle: number) => boolean, facing: (eye: { x: number, z: number }) => void, dispose: () => void }} Drawing
+ *   move: (items: import("./lieux.js").Item[]) => void, at: (ray: any) => string | null, highlight: (id: string | null) => void, door: (id: string, angle: number) => boolean, facing: (eye: { x: number, z: number }) => void, dispose: () => void,
+ *   sun: any, even: any }} Drawing `sun`, `even`: its two lights
  */
 
 /** Plain colours: buildScene, and its light. @param {any} THREE @param {any} scene @param {Colors} colors @returns {Drawing} */
@@ -152,6 +154,7 @@ function plainWith(THREE, scene, colors) {
   let all = null;
   const glow = (/** @type {string | null} */ id) => { for (const m of all?.children ?? []) if (m.userData.part === "item") m.material.emissive.set(m.userData.itemId === id ? 0x73501f : 0); };
   return {
+    sun: sunLight, even: hemi,
     highlight: glow,
     at: (ray) => ray.intersectObject(all, true).find((/** @type {any} */ h) => h.object.userData.part !== "ceiling")?.object.userData.itemId ?? null,
     build(place, { sun = null, dark = false }, group) {
@@ -198,6 +201,7 @@ function dressedWith(THREE, scene, options = {}) {
   scene.add(set.group, lighting.group);
   let shade = false;
   return {
+    sun: lighting.sun, even: lighting.hemi,
     build(place, { sun = null, dark = false, dress = {}, light }) {
       const model = set.build(place, dress);
       set.items(place.items);
@@ -228,12 +232,13 @@ function dressedWith(THREE, scene, options = {}) {
  * @param {any} THREE the app's three.js module
  * @param {HTMLElement} stage
  * @param {Colors & { label?: string, renderer?: any, onRender?: (orbit: Orbit) => void,
- *   dressed?: boolean | Parameters<typeof createStage>[1] }} [options] `label`: the canvas's
+ *   dressed?: boolean | Parameters<typeof createStage>[1], quality?: import("./lieux-quality.js").Quality, effects?: import("./lieux-quality.js").Effects | null }} [options] `label`: the canvas's
  *   name for a screen reader; `renderer`: a renderer of the app's own; `onRender`: told each time the view is drawn (a
  *   compass that turns with it); `dressed`: floors, walls, doors, windows and furniture drawn as such (lieux-stage.js,
- *   whose options it takes) instead of plain colours; `floorColor` and `itemColor` are then not read
+ *   whose options it takes) instead of plain colours; `floorColor` and `itemColor` are then not read; `quality`: how fine
+ *   the image is, "leger" when not said, and `effects`: what "beau" needs (lieux-quality.js)
  */
-export function createView(THREE, stage, { label = "Vue 3D", renderer: given, onRender, dressed = false, ...colors } = {}) {
+export function createView(THREE, stage, { label = "Vue 3D", renderer: given, onRender, dressed = false, quality: asked = "leger", effects = null, ...colors } = {}) {
   const canvas = given?.domElement ?? document.createElement("canvas");
   canvas.classList.add("view3d");
   canvas.setAttribute("aria-label", label);
@@ -253,17 +258,23 @@ export function createView(THREE, stage, { label = "Vue 3D", renderer: given, on
   let last = null;
   const drawn = dressed ? dressedWith(THREE, scene, { ready: () => render(), ...(dressed === true ? {} : dressed) }) : plainWith(THREE, scene, colors);
 
+  const quality = createQuality(THREE, { renderer, scene, camera, sun: drawn.sun, even: drawn.even, effects });
+  /** The image at rest, refined once a frame until there is nothing to gain; then nothing runs. */
+  let resting = 0;
+  const rest = () => { cancelAnimationFrame(resting); resting = requestAnimationFrame(() => { if (quality.refine()) rest(); }); };
+
   function render() {
     const w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h || !orbit) return;
-    renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
+    renderer.setPixelRatio(Math.min(quality.level.pixels, globalThis.devicePixelRatio || 1));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     camera.position.set(...cameraPosition(orbit));
     camera.lookAt(orbit.cx, 0, orbit.cz);
     drawn.facing(camera.position);
-    renderer.render(scene, camera);
+    quality.draw();
+    if (quality.level.corners) rest();
     onRender?.(orbit);
   }
 
@@ -279,6 +290,8 @@ export function createView(THREE, stage, { label = "Vue 3D", renderer: given, on
     const model = drawn.build(place, how, group);
     how.extra?.(group, model);
     scene.add(group);
+    quality.light();
+    quality.matter();
     orbit = { ...(orbit ?? initialOrbit(model)), cx: model.center.x, cz: model.center.z };
     render();
     return model;
@@ -291,6 +304,7 @@ export function createView(THREE, stage, { label = "Vue 3D", renderer: given, on
     if (!last) return;
     last = { ...last, place: { ...last.place, items } };
     drawn.move(items);
+    quality.matter();
     render();
   }
   /** The item at a point of the page (a pointer's clientX and clientY), or null. @param {number} x @param {number} y @returns {string | null} */
@@ -303,9 +317,13 @@ export function createView(THREE, stage, { label = "Vue 3D", renderer: given, on
     return drawn.at(ray);
   }
   /** Puts an item forward, null: none. @param {string | null} id */
-  function highlight(id) { drawn.highlight(id); render(); }
+  function highlight(id) { drawn.highlight(id); quality.matter(); render(); }
   /** Opens a door, 0 closed, 90 square to its wall, until the next `update`; false when no such door is drawn, as in a plain view. @param {string} id @param {number} angle */
   function door(id, angle) { const is = drawn.door(id, angle); if (is) render(); return is; }
+
+  /** How fine the image is: a level sets it (a RangeError when there is no such level), nothing asks. @param {import("./lieux-quality.js").Quality} [next] */
+  function fine(next) { if (next !== undefined) { quality.set(next); render(); } return quality.name; }
+  if (asked !== "leger") quality.set(asked);
 
   // One pointer turns, two pinch.
   /** @type {Map<number, { x: number, y: number }>} */
@@ -345,9 +363,11 @@ export function createView(THREE, stage, { label = "Vue 3D", renderer: given, on
   resize.observe(stage);
 
   return {
-    canvas, update, move, itemAt, highlight, door, render, zoom,
+    canvas, update, move, itemAt, highlight, door, render, zoom, quality: fine,
     dispose() {
       resize.disconnect();
+      if (quality.level.corners) cancelAnimationFrame(resting);
+      quality.dispose();
       if (group) disposeScene(group);
       drawn.dispose();
       group = null;

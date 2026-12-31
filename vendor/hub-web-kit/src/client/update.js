@@ -32,7 +32,7 @@ export const UPDATE_TEXT = {
 
 const LATER_MS = 24 * 60 * 60_000;
 const STYLE = {
-  band: "box-sizing:border-box;margin:0 0 var(--ui-space-4,16px);padding:var(--ui-space-4,16px);border:1px solid var(--ui-accent,currentColor);border-radius:var(--ui-radius,8px);background:var(--ui-panel,Canvas);color:var(--ui-ink,CanvasText);overflow-wrap:anywhere",
+  band: "box-sizing:border-box;margin:var(--ui-space-4,16px) 0;padding:var(--ui-space-4,16px);border:1px solid var(--ui-accent,currentColor);border-radius:var(--ui-radius,8px);background:var(--ui-panel,Canvas);color:var(--ui-ink,CanvasText);overflow-wrap:anywhere",
   first: "margin:0 0 var(--ui-space-2,8px);font-weight:600",
   text: "margin:0 0 var(--ui-space-3,12px)",
   keys: "margin:0",
@@ -71,6 +71,8 @@ export async function mountUpdate(options = {}) {
 
   const band = h("section", { "aria-label": t("label"), style: STYLE.band, hidden: true });
   const wait = h("dialog", { "aria-label": t("wait"), style: "max-width:28rem", on: { cancel: (/** @type {Event} */ e) => e.preventDefault() } });
+  // A body with no padding of its own would put the band against the window's edges.
+  if (host === document.body && !parseFloat(getComputedStyle(host).paddingLeft)) band.style.marginInline = "var(--ui-space-4,16px)";
   host.prepend(band);
   document.body.append(wait);
   let shown = "", waiting = false, stopped = false;

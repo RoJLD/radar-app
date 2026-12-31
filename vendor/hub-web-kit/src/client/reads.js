@@ -22,11 +22,13 @@
 
 /**
  * Where the answers live: the last one of each path, and the session they belong to. `clear` empties it and changes its
- * session, both or neither; `put` keeps nothing once the store has left the session it is given.
+ * session, both or neither; `put` keeps nothing once the store has left the session it is given. `change` rewrites what is
+ * kept of a path, in one go for every tab, under the same rule; left out, it is a get then a put.
  * @typedef {{
  *   session(): Promise<number>,
  *   get(path: string): Promise<KeptRead | undefined>,
  *   put(read: KeptRead, session: number): Promise<void>,
+ *   change?(path: string, patch: (data: any) => unknown, session: number): Promise<void>,
  *   remove(path: string): Promise<void>,
  *   clear(): Promise<void>,
  * }} ReadStore
@@ -70,6 +72,10 @@ export function memoryReads() {
     get: async (path) => reads.get(path),
     put: async (read, session) => {
       if (session === current) reads.set(read.path, read);
+    },
+    change: async (path, patch, session) => {
+      const read = reads.get(path);
+      if (read && session === current) reads.set(path, { ...read, data: patch(read.data) });
     },
     remove: async (path) => {
       reads.delete(path);
@@ -161,6 +167,11 @@ export function indexedDbReads(name, { indexedDB = globalThis.indexedDB } = {}) 
     put: (read, session) => within("readwrite", async (rows) => {
       if ((await sessionOf(rows)) === session) rows.put(read);
     }),
+    change: (path, patch, session) => within("readwrite", async (rows) => {
+      if ((await sessionOf(rows)) !== session) return;
+      const read = await done(rows.get(path));
+      if (read) rows.put({ ...read, data: patch(read.data) });
+    }),
     remove: (path) => within("readwrite", async (rows) => {
       rows.delete(path);
     }),
@@ -204,7 +215,7 @@ export function createReads({ store = memoryReads(), fetch = globalThis.fetch.bi
   // The clears begun, and the latest one done: while they differ (one runs, or failed), nothing kept is given.
   let clears = 0;
   let cleared = 0;
-  /** Each path being read: its requests that run, and the server's word on the latest one it answered. @type {Map<string, { running: number, turn: number, said: Said | null }>} */
+  /** Each path being read: its requests that run, the server's word on the latest one it answered, and the last one asked before a change(). @type {Map<string, { running: number, turn: number, said: Said | null, changed: number }>} */
   const paths = new Map();
 
   /**
@@ -291,7 +302,7 @@ export function createReads({ store = memoryReads(), fetch = globalThis.fetch.bi
         if (mine !== people) throw new ReadError(0, "clear() was called before the answer");
       };
       const turn = (asked += 1);
-      const calls = paths.get(path) ?? { running: 0, turn: 0, said: null };
+      const calls = paths.get(path) ?? { running: 0, turn: 0, said: null, changed: 0 };
       paths.set(path, calls);
       calls.running += 1;
       try {
@@ -303,7 +314,8 @@ export function createReads({ store = memoryReads(), fetch = globalThis.fetch.bi
         else if ("read" in said || said.refused) {
           calls.turn = turn;
           calls.said = said;
-          await record(path, said, session).catch(() => undefined);
+          // (an answer asked before a change may not hold it: what is kept does)
+          if (!("read" in said) || turn > calls.changed) await record(path, said, session).catch(() => undefined);
           samePerson();
         }
         if ("read" in said) return said.read;
@@ -314,6 +326,33 @@ export function createReads({ store = memoryReads(), fetch = globalThis.fetch.bi
         calls.running -= 1;
         if (!calls.running) paths.delete(path);
       }
+    },
+
+    /**
+     * The session of what is kept now, for `change`; null when the browser's store does not say.
+     * @returns {Promise<number | null>}
+     */
+    session: () => soon(store.session()).catch(() => null),
+
+    /**
+     * Puts in the kept answer what the page has just written on the server, so that a server that stops before the next
+     * read does not bring back what was there before. Nothing when no answer is kept, or when `session`, read as the write
+     * began, is over: a write never lands in the next person's data. A store that fails loses it in silence.
+     * @param {string} path @param {(data: any) => unknown} patch gives the new data, without changing the one it is given
+     * @param {number | null} session
+     * @returns {Promise<void>}
+     */
+    async change(path, patch, session) {
+      ownPath(path);
+      const calls = paths.get(path);
+      if (calls) calls.changed = asked;
+      if (session === null) return;
+      const work = async () => {
+        if (store.change) return store.change(path, patch, session);
+        const read = await store.get(path);
+        if (read) await store.put({ ...read, data: patch(read.data) }, session);
+      };
+      await soon(work()).catch(() => undefined);
     },
 
     /**

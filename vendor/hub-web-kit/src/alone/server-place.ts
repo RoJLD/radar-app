@@ -3,6 +3,7 @@
 // stays on the server's own 127.0.0.1, behind the web server its owner already runs (or Caddy, with the file given).
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { HUB_FOLDER } from "../hub/folder.ts";
 import { Refused, type AloneConfig } from "./config.ts";
 
 /** What the app needs to run there. Node alone: no pnpm, no git, no dependency to install. */
@@ -11,6 +12,7 @@ const NEEDED = [join("dist", "server.js"), "kit.json", "package.json", join("too
 
 /** Lays the folder; answers its path. `seed`: the store made ready for the address, or null for the code alone. */
 export function layServer(cfg: AloneConfig, origin: string, seed: string | null): string {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(basename(cfg.store))) throw new Refused(`the store's name, ${basename(cfg.store)}, must hold letters, digits, dots and dashes alone`);
   for (const n of NEEDED) if (!existsSync(join(cfg.root, n))) throw new Refused(`${n} is missing: install the app here first (install.ps1 -Alone -Apply)`);
   const folder = join(cfg.root, "data", "place", `${cfg.app}-server`);
   rmSync(folder, { recursive: true, force: true });
@@ -44,10 +46,10 @@ After=network.target
 
 [Service]
 User=app-${cfg.app}
-WorkingDirectory=/opt/hub/${cfg.app}
-Environment=${COPIES}/var/lib/hub/${cfg.app}/backups
-ExecStart=@NODE@ /opt/hub/${cfg.app}/dist/server.js --port ${cfg.port}
-ReadWritePaths=/var/lib/hub/${cfg.app}
+WorkingDirectory=/opt/${HUB_FOLDER}/${cfg.app}
+Environment=${COPIES}/var/lib/${HUB_FOLDER}/${cfg.app}/backups
+ExecStart=@NODE@ /opt/${HUB_FOLDER}/${cfg.app}/dist/server.js --port ${cfg.port}
+ReadWritePaths=/var/lib/${HUB_FOLDER}/${cfg.app}
 Restart=always
 RestartSec=2
 ${SANDBOX}
@@ -62,10 +64,10 @@ Description=${cfg.app}: the day's copy of its data
 [Service]
 Type=oneshot
 User=app-${cfg.app}
-WorkingDirectory=/opt/hub/${cfg.app}
-Environment=${COPIES}/var/lib/hub/${cfg.app}/backups
-ExecStart=@NODE@ /opt/hub/${cfg.app}/tools/app.mjs copy --daily
-ReadWritePaths=/var/lib/hub/${cfg.app}
+WorkingDirectory=/opt/${HUB_FOLDER}/${cfg.app}
+Environment=${COPIES}/var/lib/${HUB_FOLDER}/${cfg.app}/backups
+ExecStart=@NODE@ /opt/${HUB_FOLDER}/${cfg.app}/tools/app.mjs copy --daily
+ReadWritePaths=/var/lib/${HUB_FOLDER}/${cfg.app}
 ${SANDBOX}
 `;
 
@@ -81,7 +83,14 @@ Persistent=yes
 WantedBy=timers.target
 `;
 
-/** The commands on the server. Every name in it was checked: the app's by kit.json's rule, the host by publicOrigin. */
+/** A value for sh, whatever it holds. */
+const sh = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+
+/**
+ * The commands on the server. Every name in it was checked (the app's by kit.json's rule, the host by publicOrigin), and is
+ * quoted all the same: root runs this. What it writes in the data's folder, it writes as the app's account, which owns it:
+ * a link laid there would otherwise lead root elsewhere.
+ */
 const installer = (cfg: AloneConfig, origin: string) => `#!/bin/sh
 # ${cfg.app} on this server (ADR-2026-12-26-kit-place). A plan by default; --apply does it. Safe to run again: data
 # already here is never replaced by an installation.
@@ -92,15 +101,18 @@ const installer = (cfg: AloneConfig, origin: string) => `#!/bin/sh
 #   sudo sh install.sh copy                          a copy of the data now, and where it is
 #   sudo sh install.sh restore <copy> [--apply]      a copy put back, what is there kept aside
 set -eu
-APP=${cfg.app}
-ORIGIN=${origin}
+APP=${sh(cfg.app)}
+ORIGIN=${sh(origin)}
+STORE=${sh(basename(cfg.store))}
 WHO="app-$APP"
-CODE=/opt/hub/$APP
-DATA=/var/lib/hub/$APP
+CODE=/opt/${HUB_FOLDER}/$APP
+DATA=/var/lib/${HUB_FOLDER}/$APP
 PORT=${cfg.port}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 refuse() { echo "refused: $*" >&2; exit 2; }
+as_app() { runuser -u "$WHO" -- "$@"; }
+lay() { as_app sh -c 'umask 077; rm -f "$1"; cat > "$1"' lay "$2" < "$1"; }
 app() { (cd "$CODE" && runuser -u "$WHO" -- env "HUB_APP_COPIES=$DATA/backups" "$NODE" --no-warnings tools/app.mjs "$@"); }
 answers() {
   i=0
@@ -129,8 +141,8 @@ case "\${1:-}" in
     [ -f "\${2:-}" ] || refuse "say which copy: restore <file> [--apply]"
     # The app's own account reads it, wherever it was laid.
     TAKEN=$DATA/restore.db
-    trap 'rm -f "$TAKEN"' EXIT
-    install -o "$WHO" -g "$WHO" -m 600 "$2" "$TAKEN"
+    trap 'as_app rm -f "$TAKEN"' EXIT
+    lay "$2" "$TAKEN"
     if [ "\${3:-}" != --apply ]; then app restore "$TAKEN"; exit; fi
     # Nobody here yet: a server installed again after a loss. The copy brings its owner back, at the address of this server.
     FRESH=no; app access | grep -q '(you)' || FRESH=yes
@@ -144,8 +156,16 @@ case "\${1:-}" in
   *) refuse "unknown: $1 ([--apply] | open <your name> | key | copy | restore <copy> [--apply])" ;;
 esac
 
-SEED=no; [ -f "$HERE/app.db" ] && [ ! -f "$DATA/${basename(cfg.store)}" ] && SEED=yes
-echo "$APP, for ${origin}, on 127.0.0.1:$PORT:"
+# The service sees neither snap's Node nor one in a person's folder: said now, not by a service that never starts.
+case "$NODE:$(readlink -f "$NODE")" in
+  /snap/*|*/snap/bin/*|*:/snap/*|*/bin/snap) FROM="snap's" ;;
+  /home/*|/root/*|*:/home/*|*:/root/*) FROM="in a person's folder" ;;
+  *) FROM= ;;
+esac
+[ -z "$FROM" ] || refuse "this Node is $FROM ($NODE), and the service could not start it. Install Node.js 24 for the whole server (https://nodejs.org/en/download), then name it: sudo env NODE=/usr/bin/node sh install.sh"
+
+SEED=no; [ -f "$HERE/app.db" ] && [ ! -f "$DATA/$STORE" ] && SEED=yes
+echo "$APP, for $ORIGIN, on 127.0.0.1:$PORT:"
 echo "  the account $WHO, which can only run it"
 echo "  the code in $CODE, the data in $DATA (0700)"
 if [ $SEED = yes ]; then echo "  the data carried here"; elif [ -d "$DATA" ]; then echo "  the data already here, left as it is"; else echo "  no data: it starts empty"; fi
@@ -155,7 +175,7 @@ if [ "\${1:-}" != --apply ]; then echo "a plan only: sudo sh install.sh --apply 
 [ "$(id -u)" = 0 ] || refuse "run it with sudo"
 
 id "$WHO" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin "$WHO"
-install -d -m 755 /opt/hub /var/lib/hub
+install -d -m 755 /opt/${HUB_FOLDER} /var/lib/${HUB_FOLDER}
 install -d -o "$WHO" -g "$WHO" -m 700 "$DATA"
 BEFORE=
 if [ -d "$CODE" ]; then
@@ -166,7 +186,7 @@ fi
 cp -R "$HERE/app" "$CODE"
 chown -R root:root "$CODE"; chmod -R u=rwX,go=rX "$CODE"
 ln -s "$DATA" "$CODE/data"
-[ $SEED = no ] || install -o "$WHO" -g "$WHO" -m 600 "$HERE/app.db" "$DATA/${basename(cfg.store)}"
+[ $SEED = no ] || lay "$HERE/app.db" "$DATA/$STORE"
 for u in "$APP.service" "$APP-copy.service" "$APP-copy.timer"; do sed "s#@NODE@#$NODE#" "$HERE/$u" > "/etc/systemd/system/$u"; done
 systemctl daemon-reload
 systemctl enable --quiet "$APP" "$APP-copy.timer"
@@ -182,8 +202,7 @@ systemctl stop "$APP"
 if [ -d "$CODE.former" ]; then
   rm -rf "$CODE"; mv "$CODE.former" "$CODE"
   if [ -n "$BEFORE" ]; then
-    rm -f "$DATA/${basename(cfg.store)}-wal" "$DATA/${basename(cfg.store)}-shm"
-    install -o "$WHO" -g "$WHO" -m 600 "$BEFORE" "$DATA/${basename(cfg.store)}"
+    as_app sh -c 'umask 077; rm -f "$2-wal" "$2-shm"; cp "$1" "$2"' back "$BEFORE" "$DATA/$STORE"
   fi
   systemctl start "$APP"
   echo "error: this version did not start (journalctl -u $APP); the former one and its data are back" >&2

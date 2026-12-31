@@ -512,9 +512,12 @@ export function passkeyAuth(accounts: Accounts, cfg: PasskeyConfig): PasskeyAuth
     const options = await lib.generateRegistrationOptions({
       rpName: cfg.name,
       rpID,
-      userName: name,
+      // Apps on one machine share its name (https://<name>:<port>), and a device keeps one passkey for a name and a
+      // user's handle: with the same handle, « local », a second app's passkey would erase the first's. So the handle
+      // is of the app too, and so is the name the device lists it under.
+      userName: `${name} (${cfg.name})`,
       userDisplayName: name,
-      userID: new TextEncoder().encode(userId),
+      userID: new TextEncoder().encode(await sha256(`${cfg.cookie}:${userId}`)),
       attestationType: "none",
       // The passkey is the only proof asked, so the device checks its person; the verification below requires it too.
       authenticatorSelection: { residentKey: "required", userVerification: "required" },

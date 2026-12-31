@@ -65,6 +65,9 @@ export interface OpeningStoreOptions {
   now?: () => Date;
 }
 
+/** A host name as the DNS and a certificate take it. A URL allows more: `$(id).example.org` is one, and a script would run it. */
+const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
 /** An https address of another machine or a proxy, with nothing after it; this computer's own names are refused. */
 export function publicOrigin(raw: unknown): string {
   const bad = () => new OpeningRefused("origin", "the address people come to is https://<name>, with nothing after it");
@@ -78,7 +81,7 @@ export function publicOrigin(raw: unknown): string {
   const host = url.hostname;
   // A passkey belongs to a name: neither an address in numbers nor this computer's own.
   if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash || url.username || url.password) throw bad();
-  if (!host.includes(".") || /^[\d.]+$/.test(host) || host.startsWith("[") || host.endsWith(".localhost")) throw bad();
+  if (!HOST.test(host) || /^[\d.]+$/.test(host) || host.endsWith(".localhost")) throw bad();
   return url.origin;
 }
 
