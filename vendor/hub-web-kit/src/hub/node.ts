@@ -14,6 +14,7 @@ import { isAbsolute, join } from "node:path";
 import { Hono } from "hono";
 import { execFile, type Exec } from "../ai/node.ts";
 import { devRequestAllowed } from "../dev/node.ts";
+import { dataDir } from "./data.ts";
 
 /** The route's path. */
 export const KEEP_PATH = "/api/hub/keep";
@@ -82,7 +83,7 @@ export function hubRoutes(options: HubOptions): Hono {
     if (!MACHINE.test(machine)) return { available: false, why: "no machine name" };
     try {
       // The file may start with a byte order mark (Windows PowerShell 5.1 writes one).
-      const file = record(JSON.parse(readFileSync(join(root, "machines", `${machine}.json`), "utf8").replace(/^﻿/, "")));
+      const file = record(JSON.parse(readFileSync(join(dataDir(root), "machines", `${machine}.json`), "utf8").replace(/^﻿/, "")));
       const apps = record(file.apps);
       if (!Object.hasOwn(apps, id)) return { available: false, why: `${id} is not configured on ${machine}` };
       const on = record(apps[id]).warm === true;

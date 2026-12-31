@@ -5,21 +5,12 @@ here and copied into each web app, since 0.2.0 the server side of the AI entry (
 offline outbox (ADR-028), since 0.4.0 the devkit's backlog route (ADR-032), since 0.5.0 Web Push (ADR-038), since 0.6.0 the sign-in routes' rate limit (ADR-043), since 0.7.0 the ingest contract (ADR-046), since 0.8.0 the artifact faces' fixture and masking (ADR-059), since 0.9.0 the outbox's state for the kit's status chip (ADR-084), since 0.10.0 the app's switch to stay on (ADR-2026-12-16-keep-on-switch), since 0.11.0 the switch between hubs (ADR-2026-12-20-hubs-way-back), since 0.12.0 the page's last reads (ADR-2026-12-23-page-first-reads), since 0.13.0 whose writes the outbox holds (ADR-2026-12-24-outbox-owner), since 0.14.0 Lieux, the places the apps share (ADR-2026-12-25-lieux-place-format), since 0.15.0 the sign-in by passkey and the access to a space (ADR-2026-12-25-kit-access-piece), since 0.16.0 an app that lives without the hub (ADR-2026-12-25-kit-alone), since 0.20.0 the refusal of a write another site's page sent (ADR-2026-12-25-kit-writes-same-site), since 0.25.0 a request's largest size and HTTPS only (ADR-2026-12-25-kit-small-guards), and since 0.24.0 the setting that opens an app to others while it runs (ADR-2026-12-25-kit-opening-setting), and since 0.26.0 the other ways to tell someone and the choice of an AI provider (ADR-2026-12-25-kit-alerts-and-ai-choice). TypeScript sources, compiled by the app's own tools (tsx, vitest, tsc, wrangler),
 and the page's modules in plain JavaScript (`src/client`).
 
-**Do not edit a copy.** An app's `vendor/hub-web-kit/` is written by `hub.ps1 kit-update` from hub `kit/web`,
-read-only, with its stamp `hub-web-kit.stamp.json`. A change goes into hub `kit/web` (tests, a version bump),
-then `kit-update` takes it to the apps. `hub.ps1 status` shows a copy edited by hand.
+> **Outside the hub.** This reference was written beside the hub, a private launcher that installs and updates its
+> owner's apps. Where it says `hub.ps1`, the hub or the brain, read « optional, and not published »: the modules work
+> without them. `ADR-…` names a design note that is not published either.
 
-## Taking it in an app
-
-```powershell
-# in hub
-.\hub.ps1 kit-update <app>          # the plan
-.\hub.ps1 kit-update <app> -Apply   # writes vendor\hub-web-kit and its stamp, nothing else
-```
-
-Then in the app: `"@hub/web-kit": "file:vendor/hub-web-kit"` in `dependencies` (once), `pnpm install`, and commit
-`vendor/hub-web-kit` with the code that uses it. `hono` (and `@hono/node-server` for the Node server) are peer
-dependencies: the app's own.
+**Do not edit a copy.** An app's `vendor/hub-web-kit/` is written by `create.mjs`, with its stamp
+`hub-web-kit.stamp.json`. A change goes into `kit/web`, then `node create.mjs --update <app folder>` brings it.
 
 ### What an update can ask of the app
 
@@ -36,6 +27,27 @@ dependencies: the app's own.
 - **From before 0.29.2: one line of the app's `install.ps1`**, `Get-PushSecretFile`'s `$name`, as in the template: with no
   name in `push.json` it looked for `hub-app-vapid`, the same for every app, so the second app of a computer got no
   notification key. A key already made stays where it is, and the phones stay subscribed.
+- **From before 0.53.1: one line in each of the app's `tests/push.test.ts` and `tests/alerts.test.ts`**, as in the
+  template. They compared the app's migration with the kit's text letter for letter, and a comment of that text has
+  changed. They now compare the statements alone. Do not edit the migration: one that went out never changes. An app that
+  also has `tests/records.test.ts` or `tests/files.test.ts` changes the same line there, where it compares a migration with
+  `RECORDS_MIGRATION` or `FILES_MIGRATION`.
+- **From before 0.56.3, for an app with a `tests/pages.test.ts`: its `vitest.config.ts`** takes the template's two `projects` in
+  the place of its own `include` (both together run the tests twice), so that
+  the pages are tried once the other tests are over. Together they slowed each other past their limits on a busy Windows machine,
+  and a test that writes in `data/` stopped the pages' one. Try the pages' parts one after the other too, not at once.
+- **From before 0.55.2, if you want it: one line in the `scripts` of the app's `package.json`**,
+  `"texts": "node vendor/hub-web-kit/src/slop/slop.mjs"`, as in the template. `pnpm texts` then checks the app's texts.
+- **From before 0.62.0, for an app with a `tests/pages.test.ts`: `phone: true` in its `probeApp`**, as in the template, once
+  its pages fit a phone. Until then the test passes and its output says, page by page, what does not: a text squeezed, a
+  block past the edge, a control too small for a finger.
+- **From before 0.67.0, for a hub, if you want it: its own copy of the server goes.** Take `src/app.ts`,
+  `src/node/server.ts`, `tools/demo.ts`, `tests/app.test.ts`, `tests/hub.test.ts` and `tests/pages.test.ts` as in
+  `kit/template-hub`, put back `search: true` and your own routes, and remove `src/node/serve.ts`. Nothing changes for one that keeps it.
+- **From before 0.70.0, for an app with a page: `pnpm texts` fails while the page wears the kit's own blue and grey.** Add
+  `"look": "node vendor/hub-web-kit/src/look/look.mjs"` to the `scripts` of its `package.json`, then
+  `pnpm look --colour "#b4532a"` with a colour of its subject, `pnpm icons`, and a higher `VERSION` in `web/sw.js`. An app
+  whose `web/look.css` sets its own `--ui-accent` has nothing to do. To have the CI ask too, add the template's step `pnpm texts`.
 
 ## What it holds
 
@@ -44,8 +56,8 @@ dependencies: the app's own.
 | `@hub/web-kit/store` | `SqlDb` (`all`, `first`, `run`, `batch`), `Statement`, `d1Db(d1)`: one store over D1 and SQLite; `batch` applies its writes all or none. No Node import (Workers) |
 | `@hub/web-kit/store/sqlite` | `openSqlite(path)` (foreign keys, WAL), `migrate(db, dir)` (the app's `migrations/*.sql` in name order, each in a transaction, recorded in `_migrations`; since 0.36.2 a store a newer version of the app has migrated is refused, `NewerStoreError`, no data changed; the same files as `wrangler d1 migrations apply`), `sqliteDb(db)` |
 | `@hub/web-kit/server` | the page's guards on any host: `DEFAULT_CSP`, `cspWith({ "img-src": ["blob:"] })`, `setSecurityHeaders`, `setHsts` (0.25.0), `API_PREFIXES`, `originFrom(raw, name)` (an origin, nothing after it), `hostOf(origin)` |
-| `@hub/web-kit/server/node` | `buildServer({ routes, port, webRoot, mounts, allowedHosts, admit, csp, apiPrefixes, spaFallback, authLimit, bodyMax })` (since 0.6.0 `/auth/*` rate limited by default; since 0.24.0 `admit(request)` decides the hosts, for an app opened while it runs), `startServer({ fetch, port })` (127.0.0.1 only), `portFrom(argv, env, { envVar, fallback, name })`, `hostAllowed` |
-| `@hub/web-kit/server/limit` | the rate limit (0.6.0, ADR-043): `rateLimit({ windowMs, max, methods, key, maxKeys, now })`, `clientAddress(c)` (loopback-aware), `isLoopback`, `peerAddress`; also exported by `./server/node`. No Node import (Workers) |
+| `@hub/web-kit/server/node` | `buildServer({ routes, port, webRoot, mounts, allowedHosts, admit, csp, apiPrefixes, spaFallback, authLimit, bodyMax })` (since 0.6.0 `/auth/*` rate limited by default; since 0.24.0 `admit(request)` decides the hosts, for an app opened while it runs), `startServer({ fetch, port })` (127.0.0.1 only; since 0.57.0 with an https door beside it when the computer holds a certificate for its private network), `portFrom(argv, env, { envVar, fallback, name })`, `hostAllowed` |
+| `@hub/web-kit/server/limit` | the rate limit (0.6.0, ADR-043): `rateLimit({ windowMs, max, methods, key, maxKeys, now })`, `clientAddress(c)` (loopback-aware), `clientBlock(address)` (since 0.66.0, an IPv6 address's /64), `isLoopback`, `peerAddress`; also exported by `./server/node`. No Node import (Workers) |
 | `@hub/web-kit/server/writes` | a write comes from the app's own page (0.20.0, ADR-2026-12-25-kit-writes-same-site): `writeAllowed(request)`, `FOREIGN_WRITE`; `buildServer` and `workerEntry` ask it before every route, nothing to turn on; also exported by `./server/node`. No Node import (Workers) |
 | `@hub/web-kit/server/body` | the largest body of a request (0.25.0, ADR-2026-12-25-kit-small-guards): `BODY_MAX` (32 MiB), `TOO_LARGE`, `withinBody(request, max)`; `buildServer` and `workerEntry` ask it before every route and answer 413 past it, `bodyMax` changes it. No Node import (Workers) |
 | `@hub/web-kit/server/worker` | `workerEntry({ originVar, binding, create, scheduled })`: the Cloudflare Workers module over D1 |
@@ -61,9 +73,15 @@ dependencies: the app's own.
 | `@hub/web-kit/ai` | the AI entry's server (ADR-027): `createAi({ runner, cap, guard, userOf })` (`fetch(request)` for `/api/ai/sample`, `sample`, `json`), `apiRunner({ apiKey, models })`, `memoryCap(n)`, `storeCap(db, n)`, `checkShape`, `parseJsonReply`, `AiError`; since 0.26.0 the choice of a provider: `createAiChoice`, `memoryVault`, `PROVIDERS`, `settingRunner`, `receiver`. No Node import (Workers) |
 | `@hub/web-kit/ai/node` | `cliRunner({ readOnlyTools, cwd, models })` (`claude -p`), `brainUsageGuard()` (`brain usage guard`), `execFile`; since 0.26.0 `aiVault(appId)`, where the choice of a provider is kept |
 | `@hub/web-kit/dev/node` | the devkit's backlog route (0.4.0, ADR-032): `devRoutes({ project, items, root, docs, command, timeoutMs, cacheMs })` answers `GET /api/hub/dev`; `devRequestAllowed(request)`, `itemsOf`, `waitingOf`, `docsOf`, `DEV_PATH`. Node only (it spawns the brain) |
-| `@hub/web-kit/hub/node` | the app's switch « Laisser allumée » (0.10.0, ADR-2026-12-16-keep-on-switch): `hubRoutes({ app, env, timeoutMs })` answers `GET` and `POST /api/hub/keep`; `hubRequestAllowed(request, write)`, `KEEP_PATH`. Node only (it runs `hub.ps1 keep`) |
+| `@hub/web-kit/hub/node` | the app's switch « Laisser allumée » (0.10.0, ADR-2026-12-16-keep-on-switch): `hubRoutes({ app, env, timeoutMs })` answers `GET` and `POST /api/hub/keep`; `hubRequestAllowed(request, write)`, `KEEP_PATH`. The machine file is read where the hub's `data-dir.local` says (0.69.2). Node only (it runs `hub.ps1 keep`) |
 | `@hub/web-kit/hub/switch` | the switch between hubs (0.11.0, ADR-2026-12-20-hubs-way-back): `switchRoutes({ env, timeoutMs, probeMs })` answers `GET /api/hub/hubs` (and `?state=1`) and `POST /api/hub/open`; `HUB_PLACE`, `HUBS_PATH`, `OPEN_PATH`. Node only (it runs `hub.ps1 hubs` and `open`) |
-| `@hub/web-kit/client/hubs` | the page's way back (0.11.0), served under `/kit/hubs.js`: `openHub(place)` answers `""`, or why Hub d'apps did not open |
+| `@hub/web-kit/hub/card` | a hub's card (0.43.1, ADR-2026-12-26-hub-card): `cardRoutes({ id, label, module, version, kitVersion, search, now })` answers `GET /api/hub/card`, the document hub-card-1; `cardWords(doc)`, what a menu says of it |
+| `@hub/web-kit/hub/reads` | what a hub shows of other programs (0.43.1, ADR-2026-12-26-hub-reads): `createHubReads({ reads, dir, now, log })`, `hubReadRoutes(reads)` answers `GET /api/reads/<name>` and `POST /api/reads/<name>/again`; `jsonCommand(command, args)`, `hubCommand(args)`, `brainCommand(args, { app })` (0.67.0), `ReadFailure`; `isRow`, `textOf`, `numberOf`, `listOf`, `rowsOf` to cut an answer down. Node only |
+| `@hub/web-kit/hub/serve` | a hub's own server (0.67.0, below): `startHub(about, reads, { envVar, fallback })`, `hubServer(options)`, `appRoot(import.meta.url)`. Node only |
+| `@hub/web-kit/hub/demo` | the same hub on invented data (0.67.0, below): `startDemo(about, reads, invented, { envVar, fallback })`, `inventedReads(reads, invented)`, `DEMO_READY`. Node only |
+| `@hub/web-kit/hub/files` | a hub's reads of JSON files in a folder of this machine (0.67.0, below): `dataFile(places)`, `dataFiles(places)`. Node only |
+| `@hub/web-kit/client/hub-page` | the page of a hub (0.43.1, the same ADR), served under `/kit/hub-page.js` with `/kit/hub-page.css`: `mountPanels({ hub, draw })`, `createList(options)`, `figures`, `facts`, `link`, `el`, `day`, `count`, `stateOf` |
+| `@hub/web-kit/client/hubs` | the page's way back (0.11.0), served under `/kit/hubs.js`: `openHub(place)` answers `""`, or why Hub d'apps did not open; `hubMenu(button, { current })` (0.43.1, ADR-2026-12-26-hub-template): the hub's name in its bar opens the menu of hubs, loaded at the first click |
 | `@hub/web-kit/push` | Web Push's server side (0.5.0, ADR-038): `createPush({ db, publicKey, send, offReason, userOf, accept, testMessage })` (`routes`: `GET /api/push`, `POST /api/push/subscribe`, `/unsubscribe`, `/test`; `notify(user, message)`; `store`), `PUSH_MIGRATION`, `pushStore(db)`, `isPushEndpoint`, `validKeys`, `targetOf`, `pushWriteAllowed`, `PUSH_DOMAINS`, `MAX_DEVICES`. No Node import (Workers) |
 | `@hub/web-kit/push/node` | the sender and the keys (0.5.0): `nodeSender(vapid, { fetch, accept, ttl })`, `encrypt` (RFC 8291), `vapidAuthorization` (RFC 8292), `vapidFrom`, `newVapidKeys` (the private key always on its 32 bytes since 0.13.0: `vapidKeysOf(ecdh)`, `scalar32(key)`; `vapidFrom` reads a shorter one an earlier kit wrote), `secretPath(name)`, `readPushConfig(root)`, `loadPushKeys(root)`, `writeVapidKeys(root, { replace })`. Node only |
 | `@hub/web-kit/reminders` | one message a day to each person, at their hour (0.34.0, ADR-2026-12-25-kit-reminders): `createReminders({ name, members, message, handled, devices, send, alerts, now, log })` gives `run()` (one pass), `start(everyMs)` (a pass now, then every 15 minutes, never two at once; answers the stop) and `toDevices(user, message)` (the page's try). The app says who may be reminded and what is due, and keeps its own tables: nothing to migrate. A device that is gone is forgotten; a day where nobody was reached is tried again at the next pass. Also `timeIn`, `dayIn`, `reminderDue` |
@@ -75,19 +93,43 @@ dependencies: the app's own.
 | `@hub/web-kit/client/ai-choice` | the page's side of the choice of an AI (0.26.0), served under `/kit/ai-choice.js`: `mountAiChoice(el, { app, text, base, onChange })`, `AI_TEXT` |
 | `@hub/web-kit/ingest` | the ingest contract (0.7.0, ADR-046), Radar's made generic: `runIngest({ sink, check, failed, limit })`, `Sink` (`due`, `report`), `httpSink(apiBase, token, { fetch, prefix, timeoutMs })`, `ingestRoutes({ token, due, report, parse, prefix })` (`GET /ingest/due`, `POST /ingest/report`, a bearer token), `sameToken`, `bearerOf`, `dueLimit`. No Node import (Workers) |
 | `@hub/web-kit/feeds` | the app's own collection or Aqueduc's (the Grand ETL), as its setting says (0.36.0, ADR-2026-12-26-kit-feeds, below): `collectMode(raw)`, `collect({ mode, keys, read, keyOf, valueOf, own })`, `readFeed({ root, topic, maxAgeMs, purpose })`, `writeFeed`, `writeWants`, `dataRoot(env)`. Node only (it reads files) |
+| `@hub/web-kit/feeds/pages` | the pages Aqueduc read on a listed site (0.58.0, ADR-2026-12-28-kit-collected-pages, below): `readPages({ root, site, maxAgeMs, purpose })`, `readCollected({ root, record })`, `ended(record)`. Node only |
+| `@hub/web-kit/feeds/vehicles` | the characteristics of a model of vehicle, from open sources through Aqueduc (0.64.0, ADR-2026-12-28-kit-vehicle-sheets, below): `vehicleRef({ kind, make, model, year, powerKw })`, `readVehicles({ root, maxAgeMs, variant })`, `agreed(values)`. Node only |
+| `@hub/web-kit/prospects` | companies to offer something to (0.56.0, below), plain JavaScript with no import: `findCompanies({ areas, profiles, max }, { refused, directory, rank })` over France's public company directory, `createDirectory({ pauseMs, tries })` (`page`, `all`: any question, no faster than the directory allows), `rankCompany`, `objects(record)`, `distanceKm`, `SIZES`, `DirectoryError`. It contacts nobody |
 | `@hub/web-kit/client/fixture` | the artifact face's fixture (0.8.0, ADR-059), plain JavaScript with no import, in Node and in the page (served under `/kit/fixture.js`): `recordFixture({ fetch, base, paths, scopes, source })` (each read, `{ each, key, path, limit }` one per item; `hubkit.fixture/v1`, a failed read kept with its status, one the network refused in `missed`), `fixtureFetch(fixture, { fallback, origin })` (a recorded read as it was, an unrecorded one 404, a write 403 `{ readOnly: true }`, outside the scopes the fallback), `installFixture(fixture, { win, badge })` (the page's `fetch`, no service worker, `HUB_FACE`, a badge; `uninstall()`), `isFixture`, `FIXTURE_FORMAT`, `FIXTURE_SCOPES` |
 | `@hub/web-kit/face` | the artifact faces' masking and leak check (0.8.0, ADR-053 and ADR-059), plain JavaScript: `faceMasks({ roots, home, localAppData, user, machines })`, `maskData(json, masks)` (`{ text, counts }`: the paths as written, escaped once or twice and with forward slashes, other drives, the user's and machine's names, local ports, secrets by key and by shape, e-mail addresses; a name or a drive right after a JSON escape such as Windows PowerShell's `\u0027` too, since 0.13.0), `maskPage(html, masks)`, `findLeaks(html, data, masks)`, `externalLoads(html)`, `ALLOWED_HOSTS`, `TOKEN`, `SECRET_KEY`, `EMAIL`, `LOCAL_PORT` |
 | `@hub/web-kit/alone` | an app without the hub, and linked to it (0.16.0, below): `runAlone(root, argv, options)`, the commands of the app's `tools/app.mjs`; since 0.22.1 an app that does not commit its kit too. Node only, no dependency |
 | `@hub/web-kit/alone/private` | the app's data for its owner alone (0.29.0): `privateData(root)`, called by the app's server before it opens its store, makes `data/` and closes it to the machine's other users (0700), with the folder `kit.json` `alone.folder` names; each `tools/app.mjs` command does it too. The hub and the backups run as the owner and still read it. A folder that is not the app's own (the home, `/tmp`) is left as it is, and said. Under Windows, nothing: the folder has the rights of the one it is in |
 | `@hub/web-kit/update/node` | an app's own updates (0.41.0, ADR-2026-12-26-kit-update-notice, below): `createUpdate({ root, port })` gives `routes` (`GET` and `POST /api/app/update`), `look()` and `start()` (a look at the start, then once a day; answers what stops it). Node only (it runs `git` and `tools/app.mjs`) |
 | `@hub/web-kit/client/update` | its page's side (0.41.0), served under `/kit/update.js`: `mountUpdate({ app, text, into })` (the band, the wait, how it went; answers `{ look, stop }`), `UPDATE_TEXT` |
-| `@hub/web-kit/testing` | `memoryDb(migrationsDir)`, `fakeD1(db)` (D1 played by node:sqlite) for the app's tests; since 0.28.0 `watchWrites(db)`, `readsThatWrite(app, watch, ask)` |
+| `@hub/web-kit/testing` | `memoryDb(migrationsDir)`, `fakeD1(db)` (D1 played by node:sqlite) for the app's tests; since 0.28.0 `watchWrites(db)`, `readsThatWrite(app, watch, ask)`; since 0.66.0 `reachGaps(app, people, expected, ask, hidden?)`, every route asked by every person (below); since 0.46.2 what differs between Windows and Linux, named once: `PYTHON` (`python` on Windows, `python3` elsewhere), `HAS_FILE_MODES` (for `it.skipIf(!HAS_FILE_MODES)`), `filesUnder(dir)` (a folder's files with `/` on every system, a link by its own name and never followed), `tryLink(target, path, type?)` (false where Windows answers EPERM, which is its answer to an account without the privilege to make links, and to a folder one may not write; `"junction"` needs no privilege) and `unportable(sources)`, the lines of test sources that hold on one system only: `python3` in a string, a link that is no junction, a file's mode in a test nothing guards, a recursive listing of names whose statement does not turn `\` into `/`. It reads lines, not the program |
+| `@hub/web-kit/testing/pages` | since 0.53.0 (ADR-2026-12-28-probe-in-kit), an app's pages tried in a browser by its own tests, without the hub: `probeApp({ root, env, examples, pages, clicks? })` starts the app's server on a free port with a throwaway store, sends it its examples, fills every field, clicks each distinct button and gives back one line per button that empties what was typed (`[]` when all is well); `clicks: true` also names the controls that do nothing. Since 0.62.0 each page is first loaded 390 px wide, with a finger for a pointer, and read there: the page or a block that goes past the edge, a sentence squeezed into a third of the screen, a menu that hides entries, a control under 24 px one way or under 44 px both ways. `phone: true` makes that a failure (the template's), nothing given a warning in the test's output (not read then with `slow`), `false` skips it; it has a minute of its own. The app has `startMs` to answer (120 s, since 0.56.1), then the pages `totalMs` (150 s): the test's own limit holds both. `env` says where the store goes, with `{tmp}` for the run's own folder; without `env` and `examples`, `kit.json`'s `artifact.record` gives them. **The app is kept off its owner's data**: not started without a `{tmp}` or when the sources leave one of those names unread; stopped before its examples when it started without reading each of them in `process.env` itself (a copy of the environment, or a read in a worker or a forked process alone, does not count), and before the first click when nothing was written there or when its start or its examples wrote in its own `data/`; it gets the system's variables and those of `env`, none of the owner's others, and a home folder of its own. A start is not undone: an app whose sources only write the name in a text may have opened its owner's store as it started. A store with no variable is not covered, so give each one a name: what a click writes in `data/` is reported once done, and a store elsewhere is not seen at all. One written place is enough for several names. A save the probe cannot recognise (a price sent in cents) reads as a loss: name its button in the page's `resets`. A field emptied while the app has not answered yet is read again, within 40 s for a page (since 0.56.3), so a slow server is no loss. A page where no button could be clicked once its fields were filled (a search that empties its list) is a line too: it tested nothing. A step clicks the first element shown that its selector names, and waits 5 s for it. Give two examples at least of each thing a list shows. `findBrowser()`: this machine's Chrome, Chromium or Edge, or the one `HUB_A11Y_BROWSER` names; nothing is downloaded. **`slow: true`** (since 0.69.0) tries the pages on a slow server instead, below |
+| `@hub/web-kit/testing/states` | since 0.68.0, the kit's buttons and fields read in each of their states, in the app's colours: `statesFaults({ ui, look? })` lays them in this machine's own browser, in each palette of `web/look.css`, by day and by night, at rest, under the pointer, reached by the keyboard, held down and turned off (the rules of `ui/base.css` for these states, played on an attribute), and gives back one line per fault, `[]` when there is none: a text or a field's example words under 4.5 to 1, a field's edge or the keyboard's frame under 3 to 1, no frame, a control that looks the same held down or turned off. The kit's own colours are read with them. The template's `tests/states.test.ts` runs it; an app made before copies that file. It does not see the app's own controls. `findBrowser` skips it where there is no browser |
+| `@hub/web-kit/testing/personal` | since 0.46.2: `trackedText(repo)`, the files git tracks, as text (not `vendor/`, a lock file nor a submodule; UTF-8 or UTF-16; a picture, an archive, a database and a link keep their name alone). It answers `null` where `repo` is in no git repository, is not there, or git is not installed, and throws on any other failure of git; a text file over 20 MB, not text inside or not readable is given as `UNREAD`. `personal(sources, { allow })` gives the lines that hold the shape of a key or a token (API, GitHub, npm, AWS, Slack keys, a private key however written), a personal mail address at a consumer provider or the path of a person's home folder (Windows with either slash, Git Bash, WSL, `/home/…`, `/Users/…`; not a placeholder, a system's own account, a page's `/users/…` route), and the files of keys (`.env`, `*.pem`), as `path:line: what`, never the value. A line that holds `personal:allow`, `gitleaks:allow` or `public-check:allow` is left alone, whole; `allow` names files left alone. Shapes only: no list of names travels with the kit. It reads today's files, not the history, and a `/home/…` route of a page can look like a home folder |
+| `@hub/web-kit/testing/migrations` | since 0.46.2: `releasedMigrations(repo)`, the app's migrations against those that went out: its last release's (the newest `v<number>…` tag) and the default branch's where the work left it, both where both are there, since an installed app is updated from the default branch; read from git with nothing run. Its `problems` name a migration changed or removed since, and a new one ordered before them: an installed store keeps the names of the migrations it ran, not their text. `null` when neither can be told (a shallow checkout), or, for an app without a tag, on the default branch's own commit with nothing changed |
+| `@hub/web-kit/testing/mqtt` | since 0.46.2, for an app's tests of its bus: `FakeBroker` (and its `FakeClient`), an in-memory stand-in for the `mqtt` package: `mqtt.connect`, retained messages (an empty one clears its topic, as a broker does), the filters `+` and `#`, `down` to play a broker that is off, `send`, `state`, `route`, `log`. |
+| `@hub/web-kit/testing/push` | since 0.46.2, for an app's tests of its notifications: RFC 8291's published device keys (`RFC`), `unb64`, `subscription(endpoint, label)`, the decryption a device does and `fakePush()`, a push service that decrypts what it receives. |
+| `src/slop/slop.mjs` | since 0.55.2, a command, not an import: `pnpm texts` reads the app's pages and messages, in French first, and fails on what reads as machine-made and unread (a variable's name or a README on the screen, « 3 tâche(s) », « tu » then « vous », a hollow phrase, a violet gradient); `--all` also shows what deserves a second reading. An exception goes in the app's `slop.json`, with its reason. The rule it serves: `docs/textes-et-ecrans.md` of the kit's repository |
+| `src/look/look.mjs` | since 0.70.0, a command, not an import: `pnpm look --colour "#b4532a"` gives an app a ground, panels, a top bar and an accent of one family, by day and by night, each text at 4.5 to 1 or more, in `web/look.css`, and the same colour to the browser's bar and the icons. `--auto` draws the colour from the app's id, once, for a new app. A `look.css` written by hand is refused without `--replace`. `pnpm texts` fails on a page left in the kit's own colours, and `--all` names one whose colours nobody chose |
 | `@hub/web-kit/client/outbox` | the page's offline outbox (0.3.0, ADR-028), a browser module in plain JavaScript (types in JSDoc), served as it is: the web template mounts `src/client` at `/kit`. `createOutbox({ send, store, newId, now, owner })` gives `add(event)`, `pending()`, `flush()`, `watch(target, onError)`, and since 0.9.0 (ADR-084) `status()` and `subscribe(listener)`, since 0.13.0 (ADR-2026-12-24-outbox-owner) `owner()`, `setOwner(person)` and `signOut({ queued })`; `indexedDbStore(name)`, `memoryStore()`, `jsonSender(url)`, `OutboxSendError`, `SIGN_OUT_QUEUED` |
 | `@hub/web-kit/client/reads` | the page's last data (0.12.0, ADR-2026-12-23-page-first-reads), a browser module like the outbox, served under `/kit/reads.js`. `createReads({ store, fetch, now, timeoutMs, storeMs })` gives `get(path)`, `last(path)` and `clear()`; `indexedDbReads(name)`, `memoryReads()`, `keepable(res)`, `ageText(at, { now, locale })`, `ReadError` |
 | `@hub/web-kit/client/records` | the page's records (0.36.1, ADR-2026-12-25-kit-page-base, below), a browser module served under `/kit/records.js`: `createRecords({ lists, places })`, `artifactPlace({ own })`, `serverPlace(name)`, `localPlace(name)`, `memoryPlace(initial)`, `RecordRefused`, `MAX_RECORD_BYTES` |
 | `@hub/web-kit/records` | their server side (0.36.1): `RECORDS_MIGRATION`, `recordsRoutes({ db, lists, ownerOf, check })` (`GET` and `POST /api/records`). No Node import (Workers) |
+| `@hub/web-kit/vault` | an app's records sealed on the disk (0.59.0, ADR-2026-12-25-kit-vault, below): `createVault({ db, age, lists, recovery, inbox })`, `VAULT_MIGRATION`. Node only; the app installs `age-encryption` |
+| `@hub/web-kit/client/vault` | the page's side (0.59.0), served under `/kit/vault.js`: `createVault()` (`create`, `open`, `close`, `changePhrase`, `subscribe`) and its `place()` for the records |
+| `@hub/web-kit/files`, `/files/node`, `/files/immich` | the files of the records (0.43.0, ADR-2026-12-25-kit-files, below): `FILES_MIGRATION`, `filesRoutes({ db, places, defaults, general, immich, ownerOf, mayChoose })`; `folderPlace(dir)`, `commonFiles({ app })`; `immichPlace()` |
+| `@hub/web-kit/client/files`, `/client/files-setting` | the page's side (0.43.0): `createFiles({ places })`, `appFiles()`, `artifactFiles()`, `memoryFiles()`, `refsIn`; `mountFilesSetting(el, { files })`, the setting « Où vont les fichiers » |
+| `@hub/web-kit/client/saves` | since 0.69.0, a page's changes saved one after the other, a browser module served under `/kit/saves.js`: `createSaves()` gives `run(work)`, `track(promise)`, `waiting()`, `idle()`; the browser asks before a page with a change still waiting is closed (« A page on a slow server », below) |
+| `@hub/web-kit/client/typed` | since 0.56.1, what someone has typed and not saved, kept when a part of the page is drawn again, a browser module served under `/kit/typed.js`. `createTyped()`, once, as the page starts, gives `redraw(el, draw)` (what is typed in `el` and the focus are found again after `draw`), `saving(form)` as a save starts, which answers what to call once it is done (what was typed since stays), and `clear()` when another record or screen takes the place. A field is found again by its id, its `data-key`, or its name inside a form or a row that says who it is (`id`, `data-id`, `data-key`); one that cannot be told from another is left out, and so is a password. A page built on `/ui/gestures.js` has `data-keep` for one field at a time |
+| `@hub/web-kit/client/pictures` | a photo made small before it leaves the device (0.55.3), served under `/kit/pictures.js`: `smallPicture(file, { side, quality, most })` answers a JPEG file for `files.add`, 1600 pixels at most, upright, without the photo's position (its name is kept); `PictureError` (`unread`, `heavy`, `failed`), `fitted` |
+| `@hub/web-kit/client/corps` | the 3D human body the apps share (0.70.0, ADR-2026-12-30-corps-common-body), `corps/v1`: `readBody(doc)` (the check of one layer's file, a `BodyError` when it is not one), `decode(doc)` (its pieces as the arrays three.js takes: positions int16 over `unit` in metres, then triangles uint16, all from one base64 string), `mirrorX(piece)` (the left half of a piece whose `r` is 1, each triangle turned the other way), `byId` (the parts of each id: a layer may hold one piece in more than one part), `bytesOf`, `piecesOf`; and the index beside the layers, `readIndex(doc)`, `layersOf`, `bodiesOf`, `found`, `creditsOf(index, loaded)`, `licencesOf`, `missingOf`: what a page must show of the layers it loaded, and what those layers are missing. A piece is named by `en`, its stable id, which two parts of one piece may share; `n` is the French name shown. x negative is the body's right, y is up, z is forward. A browser module served under `/kit/corps.js`, which Node runs too. **The layers' files are not in the kit**: they are given on a condition (CC BY-SA 4.0) and weigh 13 MB, so they stay their own source and an app serves the ones it draws |
+| `@hub/web-kit/client/corps-view` | its 3D view (0.70.0): `createView(THREE, stage, options)` (`show(layers, look)`, `view(side)`, `zoom`, `render`, `orbit`, `dispose`; `null` where WebGL is missing, so the page shows what it has instead), `buildParts(THREE, layers, look)` (one mesh per piece, its id, group, key, depth and side in `userData`, a symmetrical piece drawn twice), `seenOf`, the orbit around the body and `SIDES` (face, dos, gauche, droite, haut). The app gives its own three.js |
 | `@hub/web-kit/client/lieux` | Lieux (0.14.0, ADR-2026-12-25-lieux-place-format), the places the apps share, `lieux/v1`: `readPlace(doc)` (the check, a `PlaceError` when it is not one), `walls`, `wallOf`, `openingCenter`, `outline`, `placeBounds`, `buildModel(place)` (the 3D model as data), `wallBoxes`, `fromMaison(plan, home, { id, nom })`, `toMaison(place)` (`{ plan, home, lost }`). A browser module served under `/kit/lieux.js`, which Node runs too; beside it `client/lieux-polygon` (areas, inside, simple outlines) and `client/lieux-sun` (`sunAt`, `sunDirection`, the clock's solar time) |
 | `@hub/web-kit/client/lieux-view` | its 3D view (0.14.0): `createView(THREE, stage, options)` (`update(place, { sun, dark, extra })`, `zoom`, `render`, `dispose`), `buildScene(THREE, model, colors)`, the orbit camera. The app gives its own three.js |
+| `@hub/web-kit/client/lieux-quality` | how fine the image is (0.52.0, ADR-2026-12-27-lieux-quality-levels): `createQuality(THREE, { renderer, scene, camera, sun, even, effects })`, for an app that draws the scene itself; `createView` has it as `quality` |
+| `@hub/web-kit/client/characters`, `/client/characters-core`, `/client/characters-look` | a character (0.71.0, below): `createCharacters(THREE)` (a body on 16 bones, dressed and posed at any second), `lookOf`, the ready-made `LOOKS`, the twelve `GESTURES`; `lookPanel({ allure, own, onChange, three, say })`, the panel that dresses it |
+| `@hub/web-kit/client/person` | a person's body, of any age, build and face (0.73.0, below): `createPersons(THREE, { data, real, ready, lost })` answers what `createCharacters` does and falls back on it; `traitsOf`, `traitsFull`, `bodyOf`, `TRAITS`, `FACE` and `BUILD` are in `characters-core`; the shapes, `person/v1`, are the app's |
+| `@hub/web-kit/client/avatar`, `/client/avatar-panel` | a person's avatar (0.71.0, below), `avatar/v0`: `readAvatar(doc)` (the check, an `AvatarError` when it is not one), `apart`, `allureOf`, `keepTenue`, `wearTenue`, `dropTenue`, `wornOf`, `eyesOf`; `avatarPanel({ avatar, own, onChange, three })`, the outfits one likes and the panel that dresses |
 
 ## The last reads (the page)
 
@@ -189,8 +231,7 @@ await fetch("/auth/logout", { method: "POST" });
 - An app with no sign-in gives no `owner`: its events carry none and all of them go, as before.
 
 The store's adapters: D1 (`d1Db`) and SQLite (`sqliteDb`), the defaults (KF-3: local, offline, no Docker). A third
-slot is named, not built: `@hub/web-kit/store/postgres`, for the server profile on a server node, over its live
-Supabase with one schema and one role per app. It keeps the same
+slot is named, not built: `@hub/web-kit/store/postgres`, for an app on a server that has PostgreSQL. It keeps the same
 `SqlDb` (its `?` rewritten as `$n`, `batch` in one transaction), so an app's store code does not change.
 
 The Node server, as both apps had it, the stricter where they differed:
@@ -234,6 +275,39 @@ export default workerEntry({
 });
 ```
 
+## A page on a slow server (0.69.0)
+
+`probeApp({ …, slow: true })` looks for what is typed and never saved because the server had not answered yet. It
+fills the fields one after the other, then, for each distinct button, fills them and clicks at once, and clicks and fills them at once, on
+a server that takes half a second over a change (`slow: 1500` for another time). It loads the page again and looks for what was typed.
+Where something is missing, it plays the same gestures calmly on a server that answers at once: only what the calm gestures keep and the
+hurried ones lose, three times each, is a line. So the test says nothing of what the app saves by itself. A field that saves by itself and
+lost what was typed once, by gestures that cannot be made again, is a line that says so; where that button ends the thing on purpose
+(« Finish », « Delete »), name it in the page's `resets`, which this pass leaves alone too.
+
+- `on a slow server, what is typed in #pot just before a click on "Water" is not saved`: a change was worked out from what the page held
+  before the last answer, or arrived before the one it follows. Make the page's changes wait for each other: `createSaves()`, below.
+- `… goes from the page`: a form's text that nothing saves yet went when the answer to something else came. `typed.saving(form)`
+  (`client/typed`) forgets what was sent, and not what was typed since.
+- `leaves: true` also closes the page as soon as its fields are filled. `createSaves()` has the browser ask first.
+
+The server is slowed in the process that the app's entry starts, on `node:http`: one that answers from another process is refused.
+It takes ten seconds or more a button, several times that on a busy Windows machine: give it a test of its own, on the pages where
+several changes can follow one another. What the app keeps on the device alone is not seen, since each load is a first visit.
+
+`startApp()`'s `slow(ms)` holds the server's changes back for a test that makes its own gestures.
+
+```js
+import { createSaves } from "/kit/saves.js";
+const saves = createSaves();                                       // one for the page
+saves.run(() => api.patch(id, { shape: larger(plan) }));           // sent, and worked out, once the last one is answered
+```
+
+`run(work)` answers what `work` answers, or rejects as it does; the changes behind it still go. While one waits, the browser asks before
+it closes the page. `track(promise)` counts a change sent some other way, `waiting()` says how many are not over, `idle()` resolves once
+none is. A change whose answer never comes holds the others back: give the calls a time limit. Never wait for a `run()` inside another
+one. A phone that ends a page in the background asks nothing: what must outlive the page goes in the outbox or the records.
+
 ## The records (`@hub/web-kit/client/records`, ADR-2026-12-25-kit-page-base)
 
 Lists of records by id, for a page that is a Claude artifact today and an app of the hub tomorrow: the page's code is the
@@ -267,14 +341,43 @@ routes.route("/", recordsRoutes({ db, lists: ["plants", "tasks"] }));
 ```
 
 - **From the artifact to the app**: `records.dump()` in the one gives a JSON copy, `records.load(copy)` in the other writes
-  it, with one undo. The copy is also what a page offers as a backup.
+  it over what is there, with one undo. The copy is also what a page offers as a backup.
+- **A whole copy at once** (0.43.0, ADR-2026-12-25-kit-second-lot): `const back = await records.replace(copy)` puts it in the
+  place of everything, and nobody sees half of it: a failure or a closed page leaves what was there. `status().replacing`
+  says how far it is (`{ done, total }`); the page's writes throw meanwhile; what another device writes during it is lost.
+  `await back()` puts back what was there. In an artifact the new lists are written beside (`trips/<g>/records`) and the
+  record `records-now/now` says which to read: **an artifact with its own `rules` gives `records-now` the strictest write
+  level of its lists**. The artifact's database holds both copies for ten seconds, or until the next opening when the page is
+  closed before (this browser remembers what is left, no other page erases it on the word of `records-now`). Whatever reads or writes the database beside the page reads `records-now/now` first: no such document, or an
+  empty `g`, means the lists are at their own name.
+- **Several steps back** (0.43.0): `records.undo()` and `records.redo()` take this page's last 50 writes one by one and answer
+  `{ label, done, kept, saved }` (`done` 0: everything changed since, nothing was put back), or null; `history()` lists them.
+  `undo({ list, id })`, or a function, limits it to the record on the screen. Name a write with
+  `records.put(list, record, { label: "Prix changé" })`, or all of them with `createRecords({ nameOf })`; `{ typing: true }`
+  makes one step of a text saved at each letter; `{ history: false }` keeps out what the page writes by itself.
+  `hubui.undoKeys(records)` gives them Ctrl+Z and Ctrl+Maj+Z.
+- **Without modules** (0.43.0): `node kit/web/scripts/page-bundle.mjs <folder>` writes `records.global.js` for a one-file page,
+  and `records.local.global.js`, the browser and memory alone, for one that must hold no call to a shared database.
+  An app serves the same bundles, `files.global.js` too, under `/kit/` (0.82.6): a page that became an app loads them there
+  and gets the kit's updates. `page-bundle.mjs --kit` writes them again after a change of their sources.
 - **`status()`**: `loading` (`slow` after 10 s), `saved`, `saving`, or `error`. A write that fails stays on the screen:
   offer `retry()` and `discard()`. `serverPlace` holds the page's offline writes in `server.outbox`: give it to the status
   chip (`hubui.status.mount({ outbox: server.outbox })`), which says how many wait and whether one was refused.
 - **Records are frozen**: write a copy. 256 KiB each, ids of letters, digits and `_ . ~ -`: the artifact database's limits,
   held everywhere so that a page never finds them out by moving.
-- **The last write that arrives wins, whole record.** Two people who change the same one at once: one is lost, and a write
-  made offline can cover a newer one. Keep small records, one per thing that changes.
+- **What the server took is on the device at once** (0.55.0): each write goes in the kept copy too (`reads.change`), so a server
+  that stops before the next read does not bring the record of before back on the screen, nor over the new one.
+- **A sign-out right after a write does not lose it** (0.56.2): `outbox.signOut()` sends it, or keeps it for its author. From
+  0.55.0 to 0.56.1 a write waited for the browser's store before it went in the outbox, so the one made just before a
+  sign-out was lost, or was sent as the next person when that store was slow.
+- **A write refused as it is made is taken back out of the kept copy** (0.56.2), even when the server stops just after; the
+  server is then asked again.
+- **Two devices on one record, on the app's server and in the vault** (0.65.0): each write says which fields it
+  changed, and the server puts those over the record it has. Different fields are both kept, offline ones too; of the same
+  field, the last write that arrives wins. A list in a record is one field. A record removed on one device and changed on
+  the other comes back when the change arrives last. What the page compares is the record it had at the write: a form
+  left open must put its own changed fields over `records.get(list, id)`, not every field it was filled with.
+- **In an artifact and in the browser, the last write wins, whole record.** Keep small records, one per thing that changes.
 - `write([...])` is one gesture with one undo, not a transaction: the place takes the writes one by one. `undo()` leaves
   alone a record changed since, and says how many (`kept`).
 - **An app with a sign-in** gives `recordsRoutes` an `ownerOf(request)` (a person's id, a space's; `null` answers 401), and
@@ -284,9 +387,105 @@ routes.route("/", recordsRoutes({ db, lists: ["plants", "tasks"] }));
   its own tables.
 - Offline, put `/kit/records.js`, `/kit/outbox.js` and `/kit/reads.js` in the service worker's `SHELL`.
 
+## The files (`@hub/web-kit/files`, ADR-2026-12-25-kit-files)
+
+A scan, a plan, a sound beside a record. The record keeps what `add` answers, never where the file is: that is a setting.
+
+```js
+import { appFiles, artifactFiles, createFiles } from "/kit/files.js";
+const files = createFiles({ places: [artifactFiles(), appFiles()], records });   // in memory when the records are
+files.follow(records);                                     // a file no record names any more goes, an undo brings it back
+const scan = await files.add(input.files[0]);              // { id, name, type, bytes }
+records.put("papers", { ...paper, scan }, { label: "Scan ajouté" });
+image.src = files.url(scan);                               // files.url(scan, { download: true }) for a link
+const { mountFilesSetting } = await import("/kit/files-setting.js");
+await mountFilesSetting("#files", { files });              // hidden where there is nothing to choose
+```
+
+```ts
+import { filesRoutes } from "@hub/web-kit/files";            // its FILES_MIGRATION copied to migrations/
+import { commonFiles, folderPlace } from "@hub/web-kit/files/node";
+import { immichPlace } from "@hub/web-kit/files/immich";
+import { hubRequestAllowed } from "@hub/web-kit/hub/node";
+const common = commonFiles({ app: "garden" }), immich = immichPlace();
+routes.route("/", filesRoutes({ db,
+  places: { app: folderPlace(join(REPO, "data", "files")), common: common.place, immich: immich.place },   // the first one: the app's own
+  defaults: common.defaults, general: common, immich,
+  mayChoose: hubRequestAllowed }));                        // this PC's own page; on a host, the app's rule for its owner
+```
+
+- **Only the app's own place** (`places: { app }`, nothing else) for what must not leave it; the setting then hides itself.
+  A file here is in clear on the disk: nothing sensitive, an identity paper or a health record (the kit has no encrypted store).
+- **`mayChoose(request, write)` says who changes the setting** and sees the folder and Immich's address; left out, nobody
+  (0.45.0): an app without a sign-in may be opened to other machines. An app with a sign-in also gives `ownerOf`, as for the
+  records.
+- `files.blob(scan)` reads it, to export or retouch it. `files.follow(records, { also: (lists) => [{ id }] })` follows the files
+  the records name in another way (a bare id, from before the kit).
+- **A photo from a phone goes through `smallPicture` first** (`/kit/pictures.js`, `HubFiles.smallPicture` in an artifact):
+  `files.add(await smallPicture(file))`. A few hundred kilobytes in place of several megabytes, and the position where it was
+  taken stays on the device. `most` is for a place with a limit of its own, in bytes. Not for a scan that must stay sharp, nor
+  for a photo to print. A HEIC opens where the browser knows it (Safari); elsewhere `PictureError` says so in the person's words.
+- **A page drawn before the files have an address** (`files.url` gives "" until `ready`) is drawn again by itself (0.55.0), when
+  `createFiles` is given the `records` or `files.follow` is called: their listeners are told once more (`records.redraw()`).
+- 32 MiB a file, sent whole, and online only: the outbox does not hold files. `add` throws a `FilesError` whose message is
+  for the person. A place that is away refuses the file, never puts it elsewhere.
+- Only images, sounds, videos, PDF and plain text are shown; anything else is a download, so that no file acts as the app.
+- `hub.ps1 backup` copies `data/files` and the app's part of the common folder, each file once whatever the number of days
+  kept. Immich has its own backup (`photos/`).
+- **In an artifact**: the capability `assets`, images, PDF, videos and text, no sound nor HEIC. `files.follow` removes a file
+  there only a day after no record names it. `page-bundle.mjs` writes `files.global.js` (`HubFiles`).
+- `records.dump()` names the files without holding them: moving an artifact's files to the app is still to build.
+
+## The vault (`@hub/web-kit/vault`, ADR-2026-12-25-kit-vault)
+
+The same records, sealed on the disk and opened by a phrase, for what a stolen PC, a copied backup or another program must
+not read. Install the library in the app (`pnpm add age-encryption`) and copy `VAULT_MIGRATION` to `migrations/`.
+
+```ts
+import * as age from "age-encryption";
+import { createVault } from "@hub/web-kit/vault";
+
+const vault = createVault({ db, age, lists: ["entries", "facts"], inbox: ["facts"], recovery: "age1..." }); // public half only
+routes.route("/", vault.routes);
+await vault.add("facts", { id: "f-8c1e", text });   // what the hub tells the app, the vault closed or not
+```
+
+```js
+import { createRecords } from "/kit/records.js";
+import { createVault } from "/kit/vault.js";
+const vault = createVault();
+let records = null;
+vault.subscribe(() => {
+  const { state } = vault.status();                       // loading, new, closed, open, away
+  if (state !== "open") { records?.close(); records = null; return drawLock(state); }   // nothing of it left on the screen
+  if (records) return;
+  records = createRecords({ lists: ["entries", "facts"], places: [vault.place()] });
+  records.subscribe(draw);
+});
+```
+
+- **At the creation**, propose `await vault.draw()` (six words at random), have it typed again, and show the end of
+  `status().recovery`, so the person sees which recovery key it is.
+- **A change of phrase or of recovery key** draws a new key and seals every record again: what is written after it does not open
+  with a former phrase or key, not even with an old copy of the file. The old copies still open what they hold.
+  The file is then written again (`VACUUM`), so that SQLite keeps nothing sealed by the former key. When another program was
+  reading it, that waits for the next opening of the vault; an app stopped in between keeps those traces until the next change.
+- **An id says nothing**: ids, lists and days are in clear. No date of a journal, no name of a paper in an id.
+- **`open(phrase)`** takes about a second. It rejects with a `VaultError` whose `why` is for the person.
+- **Say `status().unreadable`** when it is not zero: records that did not open.
+- **Test the way back before any real data**, on a copy your backup made, in your own terminal:
+  `node vendor/hub-web-kit/src/vault/rescue.ts check <copy.db>`, then the same with `--recovery`. `phrase --recovery` gives a
+  new phrase, `export --out <file>` writes everything in clear.
+- **Never log a record, a phrase or a request's body** in an app that has a vault, and keep `/api/` out of its service worker.
+- **What stays visible** to whoever has the file: the lists' names, the ids, how many records there are, their size and the day
+  each was written.
+- **What it does not do**: protect what is open from a program that reads the app's memory or the page; notice a record removed,
+  or put back to an older version, by a program that writes the file; bring anything back once the phrase and the recovery key
+  are both lost.
+
 ## Places (`@hub/web-kit/client/lieux`, ADR-2026-12-25-lieux-place-format)
 
-A flat, a stage or a film set is one JSON document, `lieux/v1` (brain's ADR of 2026-12-25): rooms, free walls,
+A flat, a stage or a film set is one JSON document, `lieux/v1` (the brain's ADR of 2026-12-25): rooms, free walls,
 windows, doors and items, in metres, x to the right and y **down** the plan, angles clockwise seen from above, an item's
 front at the bottom of the plan at 0. Each app keeps its own places; the kit keeps the format, the walls and the view.
 
@@ -311,12 +510,12 @@ view.update(place, { sun: sunDirection({ latitude: 48.85, nord: place.nord ?? 0 
 - three.js is a dev dependency of the kit, for its tests; the app pins, serves and licenses its own.
 - `move(items)` puts the items elsewhere without drawing the walls again; `itemAt(clientX, clientY)` says which one is at a
   point of the page, `highlight(id)` puts it forward.
-- With a service worker, put `/kit/lieux.js` and the eight other `/kit/lieux-*.js` in its `SHELL`: `lieux-view.js` imports
+- With a service worker, put `/kit/lieux.js` and the nine other `/kit/lieux-*.js` in its `SHELL`: `lieux-view.js` imports
   all of them but `lieux-sun.js`.
 
 ### Dressed (kit 0.41.0, ADR-2026-12-25-lieux-dressed-view)
 
-The rendering of Theatre's La Générale: boards or tiles, skirting and cornices, framed windows, doors ajar, furniture by
+The rendering of the kit's first app with a stage: boards or tiles, skirting and cornices, framed windows, doors ajar, furniture by
 category, lamps that light, and the wall between the eye and the room not drawn.
 
 ```js
@@ -347,6 +546,93 @@ stage.facing(camera.position);        // on the plan too: take away what `group`
 - Nothing of this is stored by the kit, and `lieux/v1` has no new field: an app keeps its looks and its dress under `ext.<app id>`.
 - The renderer is the app's: Theatre's colours need `ACESFilmicToneMapping` and an exposure of 1.12, as `createView` sets.
 
+### How fine (kit 0.78.0, ADR-2026-12-27-lieux-quality-levels)
+
+| Level | What it draws | For |
+|---|---|---|
+| `leger` (the default) | the image as before | a small device, a headset |
+| `equilibre` | reflections of a room and a sky, relief on the boards and the walls, floors that shine a little, finer sun shadows | most screens |
+| `beau` | the same, with shadows in the corners and under the furniture; at rest, 24 images are averaged: soft sun shadows, clean edges | a computer with a graphics card |
+
+```js
+const view = createView(THREE, el, { dressed: true, quality: "beau", effects: { GTAOPass } });
+view.quality("equilibre"); // a setting of the app; view.quality() answers the level
+```
+
+- `effects` is three.js's own `GTAOPass`, of the same version as the app's three.js. The app serves
+  `examples/jsm/postprocessing/GTAOPass.js` and the files it imports, their `from "three"` pointing at the app's copy, and
+  can import them when « beau » is chosen only. Without it, `beau` is drawn as `equilibre`.
+- The level is the app's setting, kept by the app, best per device: the kit neither stores it nor guesses it.
+- `beau` asks for a frame only until its 24 images are done, then nothing runs. Anything that moves starts it again.
+- An app with its own renderer calls `createQuality` once its lights are in the scene:
+
+```js
+const quality = createQuality(THREE, { renderer, scene, camera, sun: lighting.sun, even: lighting.hemi, effects });
+quality.set("beau");
+// after each `lighting.light(...)`, and after a `build` or new items
+quality.light(); quality.matter();
+quality.draw();                       // in the place of renderer.render(scene, camera)
+while (quality.refine()) await frame(); // while nothing moves: one image more each time, false once done
+```
+
+- `userData.flat = true` on a mesh keeps its drawing without relief (a lawn, a poster). An overlay drawn after `draw` stays
+  the app's; `again()` draws the last image once more, for a copy of the canvas.
+
+## A character and an avatar (`@hub/web-kit/client/characters`, `/client/avatar`, 0.71.0)
+
+A character is drawn with the app's own three.js, from a look: a height, a build, a skin, hair, clothes, what is worn, a
+stick or a wheelchair. What a look does not say, or says in a word this kit does not know, reads as the default.
+
+```js
+import * as THREE from "/vendor/three/three.module.js"; // the app's own, pinned and served by it
+import { createCharacters } from "/kit/characters.js";
+import { avatarPanel } from "/kit/avatar-panel.js";
+import { allureOf } from "/kit/avatar.js";
+
+const all = createCharacters(THREE), one = all.character(null, "#2f6fb0", 0);
+scene.add(one.group);
+const panel = avatarPanel({
+  avatar: await kept(), own: "#2f6fb0", three: () => import("/vendor/three/three.module.js"),
+  onChange: (avatar) => { one.wear(allureOf(avatar)); save(avatar); },
+});
+document.querySelector("#dressing").append(panel.el);
+one.poseAt({ x: 0, y: 0, dir: 180, step: 0, stride: 0 }, { t: seconds, gesture: { nom: "saluer", main: "droite", s: 0 } });
+```
+
+- The page links `/kit/characters.css`. The words are in French: `texts` replaces the dressing's, `say(key, values)` answers
+  the look panel's, over the keys of `CHARACTER_TEXT`.
+- **An avatar belongs to a person, and the kit stores none.** The server runs `readAvatar` before it keeps one, and shows it
+  to nobody the person has not chosen: a height, a skin and a wheelchair can describe someone.
+- An outfit is what is put on and taken off, a hat included. The body stays when it changes, and so do glasses and a beard.
+- `avatar/v0` is a trial: the `v0` says that it may still change. `readAvatar` refuses another version.
+- The body comes from BoneDry, under the MIT licence: `characters-LICENSE.txt` stays beside `characters-data.js`.
+- With a service worker, put in its `SHELL` the files the page imports: `avatar.js`, `avatar-panel.js`, `characters.js`,
+  `characters-core.js`, `characters-data.js` (340 KB), `characters-look.js`, `panel.js` and `characters.css`.
+
+### A person's body (`@hub/web-kit/client/person`, 0.73.0)
+
+The same look, on a human body one shapes: an age, a build, a face. It has the character's poses, gestures, stick and wheelchair.
+
+```js
+import { createPersons } from "/kit/person.js";
+
+const data = async () => ({ info: await (await fetch("/person.json")).json(), bytes: await (await fetch("/person.bin")).arrayBuffer() });
+const all = createPersons(THREE, { data, real: () => wanted, ready: draw, lost: () => say("…") }), one = all.character(look, "#2f6fb0", 0);
+lookPanel({ allure: look, own: "#2f6fb0", onChange, three, person: { data, real: () => wanted } }); // the settings, too
+```
+
+- **The shapes are not in the kit** (`person/v1`: 2.1 MB, 1.3 MB on the wire): they are made from Anny, by Naver, under the Apache licence
+  2.0. The app that serves them carries that licence, and says that they were changed. `data` is asked once a page, and only when a
+  person is wanted; keep one function, since what it read is kept by it.
+- Until they are read, or when they cannot be (`lost`), the drawn character is there. `real()` is asked at each image.
+- `traits`, in a look and in an avatar's `corps`, all optional: `{ age, genre, muscle, gras, yeux, visage }`. `age` is in years, 10 to 80;
+  `genre` goes from 0, a man's body, to 1, a woman's; `visage` holds the details of `FACE` and `BUILD`, from -1 to 1. What is not said
+  is guessed from the look: a height under 1.50 m is a child's, white hair an old person's, hips from 0.35 on a woman's.
+- **`avatar/v0` stays `v0`**, and an avatar without traits reads as before. But an app whose kit is older than 0.73.0 drops them when
+  it writes the avatar back: where two apps share one avatar, update both.
+- A body is made again when its look changes: 50 to 100 ms on a computer. About 40 000 triangles each.
+- Not there: a child under 10, a face that moves, more than one cut of clothes.
+
 ## The AI entry (`@hub/web-kit/ai`, ADR-027)
 
 The server side of the page's `rt.use('sample')` (kit `devkit/runtime.js`): the Claude artifact runtime's `sample`
@@ -366,7 +652,7 @@ const ai = createAi({
   runner: key ? apiRunner({ apiKey: key, models: settings.ai?.models }) : profile === "local" ? cliRunner() : null,
   cap: storeCap(db, 50),                     // 50 calls a user a day, in the app's store
   guard: key ? undefined : brainUsageGuard(), // the subscription: the brain's usage guard first
-  userOf: (req) => sessionUser(req),         // the app's session; the owner alone locally: () => "owner"
+  userOf: (req) => sessionUser(req),         // the app's session; the owner alone locally: () => "alice"
 });
 app.all("/api/ai/sample", (c) => ai.fetch(c.req.raw));
 // an app route of its own (Plantes' identify): the same checks, a shape the server holds
@@ -375,7 +661,7 @@ const plant = await ai.json(prompt, { shape: IDENTIFY, images: [{ mediaType: "im
 
 - **The key is the host's secret.** `apiRunner` takes it from the app, which reads `ANTHROPIC_API_KEY` from the
   host's secrets (the vault, `.dev.vars`, `wrangler secret`); the kit never stores, logs or asks for it, and a page
-  never sees it. the owner adds it himself. Without it, leave the runner out: `GET` says `ok: false` and the page hides
+  never sees it. The owner adds it himself. Without it, leave the runner out: `GET` says `ok: false` and the page hides
   the feature.
 - **The CLI runner** runs `claude -p --output-format json --strict-mcp-config` with every tool refused (or `Read`,
   `Glob`, `Grep` in `cwd` with `readOnlyTools`), the prompt on stdin, no shell, a timeout (2 min). Text only (no
@@ -458,14 +744,107 @@ Hub d'apps, whose page has a random port and a token per start.
 
 ```ts
 import { switchRoutes } from "@hub/web-kit/hub/switch";
-routes.route("/", switchRoutes());   // HUB_ROOT and HUB_MACHINE, which the hub gives the apps it starts
+routes.route("/", switchRoutes());   // HUB_ROOT, HUB_MACHINE and HUB_CACHE, which the hub gives the apps it starts; without HUB_CACHE, its usual folder
 ```
 
 - `GET /api/hub/hubs` is `hub.ps1 hubs -Json`, asked at most once in ten minutes (a minute after an error).
-  `?state=1` answers `{ v: 1, states: { <id>: true|false } }`, asked by this server in 1.5 s at most.
-- `POST /api/hub/open` with `{}` or `{"place": "machine/the home PC"}` runs `hub.ps1 open`: `{ ok: true, window: "opened" |
+  `?state=1` answers `{ v: 1, states: { <id>: true|false }, says: { <id>: "À jour · 3 en attente" } }`, asked by this
+  server in 1.5 s at most: `says` holds the hubs of this PC that serve a card (below).
+- `POST /api/hub/open` with `{}` or `{"place": "machine/DESK-1"}` runs `hub.ps1 open`: `{ ok: true, window: "opened" |
   "focused" }`, else 400 (not a place), 502 or 503 with `why`. The places are Hub d'apps' routes (`HUB_PLACE`).
 - On this PC, for the app's own page only, as `/api/hub/keep`. Hub d'apps' token is in no answer.
+
+## A hub's card (`@hub/web-kit/hub/card`, ADR-2026-12-26-hub-card)
+
+What a hub says of itself in the other hubs' menu, in place of « en ligne »: `GET /api/hub/card`, the document
+`hub-card-1` (`contracts/schemas/hub-card-1.schema.json`), on this PC only.
+
+```ts
+import { cardRoutes } from "@hub/web-kit/hub/card";
+routes.route("/", cardRoutes({ id: "garden", label: "Jardin", version, kitVersion, search: true,
+  now: () => ({ state: { tone: "ok", text: "À jour" }, waiting: 3 }) }));
+```
+
+- `now` is asked at each read: it says what the hub keeps already, and never starts a read nor waits for one.
+- `waiting` is the count of entries that wait for the owner in this hub. Leave it out when the hub does not know: the card
+  then says `null`, never 0.
+- Words and counts only: no title and no name of what waits.
+- A tool without a card keeps « en ligne » or « ne répond pas ».
+
+## A hub's reads (`@hub/web-kit/hub/reads`, ADR-2026-12-26-hub-reads)
+
+For a hub that shows what other programs know. Its server never makes the page wait for one: it gives the last answer
+with its date, and reads again behind it.
+
+```ts
+import { createHubReads, hubCommand, hubReadRoutes, rowsOf, textOf } from "@hub/web-kit/hub/reads";
+const reads = createHubReads({ dir: "data/reads", reads: {
+  tools: {
+    program: "Hub d'apps", // as the page names it when it fails
+    run: hubCommand(["status"]), // hub.ps1 status -Json, in the hub that started this app
+    shape: (doc) => ({ names: rowsOf(doc, "hub.ps1 status").map((r) => textOf(r.name)) }), // all that is kept
+  },
+} });
+routes.route("/", hubReadRoutes(reads));
+```
+
+```html
+<section data-read="tools"><div class="state"></div><div class="content"></div></section>
+```
+
+```js
+import { createList, mountPanels } from "/kit/hub-page.js";
+mountPanels({ hub: "garden", draw: { tools: (data, content) => content.replaceChildren(/* … */) } });
+```
+
+- The reads are the hub's own list, with fixed arguments: the page sends the name of one, never a command.
+- `shape` keeps only what the page shows, and throws on another form: the last good answer then stays, with the reason.
+- One program runs at a time. A slow one rests at least four times as long as it took; « Relire » asks again at once.
+- `draw` is called when a newer answer comes. Keep the list made by `createList` and call its `update`: what is typed,
+  the filter and the lines opened stay.
+- The kept answers are private: `data/` stays out of git (`privateData` closes the folder on a shared machine). The page
+  keeps its last ones in the browser too, and opens on them when the server is off. Without `dir`, for data that should
+  stay nowhere, the server says `no-store` and neither keeps any.
+
+### Where a read comes from (0.67.0)
+
+- **Hub d'apps**: `hubCommand(["status"])`, above.
+- **The brain**: `brainCommand(["projects", "--json"], { app: "garden" })` runs `brain projects --json`, or the program that
+  `GARDEN_BRAIN_CMD` names on a machine where `brain` is elsewhere.
+- **A file of this machine**, no program run:
+
+```ts
+import { dataFile, dataFiles } from "@hub/web-kit/hub/files";
+run: dataFile([{ setting: "GARDEN_DATA", file: "beds/list.json" }, { setting: "HUB_ROOT", file: "beds.json" }]),
+run: dataFiles([{ setting: "GARDEN_DATA", file: "*/plan.json" }]), // [{ id, doc }], id: what stands at the star
+```
+
+A setting is an environment variable that holds a folder's whole path. The first place whose setting is there is the only
+one read. A file missing from it is a failure the page says, and the next place is not tried: an old copy would pass for
+the real one. A link below the folder is refused, and no message names the folder. At the star, an id is made of small
+letters, digits and dashes: any other name, and a linked folder, is not taken as one of the documents.
+
+## A hub's server and its demo (`@hub/web-kit/hub/serve`, `/hub/demo`, 0.67.0)
+
+The part that every hub had as its own copy: the page, `/ui`, `/kit`, the health, the reads, the card, the menu of hubs and
+« Laisser allumée ». A hub made from `kit/template-hub` keeps three short files:
+
+```ts
+// src/app.ts: who it is
+export const hub: HubAbout = { id: "garden", label: "Jardin", root: appRoot(import.meta.url), search: true, routes: createApp() };
+// src/node/server.ts
+startHub(hub, reads(), { envVar: "GARDEN_PORT", fallback: 8990 });
+// tools/demo.ts
+await startDemo(hub, reads(), INVENTED, { envVar: "GARDEN_DEMO_PORT", fallback: 8991 });
+```
+
+- `routes` are the hub's own, taken before the common ones: its `/api/health` is there, else the kit's answers. As a
+  function, `routes: (reads) => …`, they are given the hub's reads. One that gives private data asks
+  `hubRequestAllowed(request, write)` (`hub/node`) first, as the common ones do.
+- `waiting: (reads) => 3` puts on its card the count of what waits for its owner. Leave it out while the hub does not know.
+- The demo runs none of the reads' programs and keeps nothing; the hub's own routes answer as they do in the hub. Its
+  documents go through the hub's real `shape`, and a read without an invented document stops it. With `HUB_DEMO_READY=1`
+  it listens once its lists are full, for `tests/pages.test.ts`.
 
 ## The app's switch « Laisser allumée » (`@hub/web-kit/hub/node`, ADR-2026-12-16-keep-on-switch)
 
@@ -565,6 +944,16 @@ await alerts.tell("local", { title: "Garden", body: "Water the tomatoes", url: "
   password goes to the server once, is tried, then kept in `hub-<app>-telegram` and `hub-<app>-mail` in the kit's secrets
   store (one private file each, not encrypted, like the push key), never shown again. **One bot per app**: Telegram
   gives a bot's messages to one program only.
+- **A Discord channel and another service's webhook** (ADR-2026-12-26-kit-alerts-discord-webhook) are each person's:
+  they paste the webhook's address of a channel of theirs, a six-digit code is sent there, and typing it back proves they
+  read that place (the mail's limits). Discord is offered by `HUB_DISCORD=1`, and only Discord's own webhook addresses
+  are taken. Another service (Slack, Mattermost, a home server) is offered on the hosts `HUB_WEBHOOK_HOSTS=a.example,
+  b.example` names and on no other, over https, with no account and no port in the address: a person's address is called
+  from this machine, so its owner says where it may call. It gets `{ title, body, text }`; Discord gets `content`, with no
+  mention allowed. **A webhook's address is a key**: typed in a hidden field, kept in the app's own store beside the
+  mail addresses, shown again only as « Discord …1234 » or its host, never in an answer, an error nor a log; a redirect
+  is never followed; one that was deleted (401, 404, 410) is forgotten. An app that updates its kit offers neither by
+  itself.
 - **The store**: `ALERTS_MIGRATION`, the table `alert_ways`, the app's `migrations/0002_alerts.sql` in the template.
   `alerts.forget(user)` when a person leaves.
 - **The page**: `mountAlerts("#alerts")` from `/kit/alerts.js`, with `/kit/panel.js` in the service worker's shell.
@@ -591,7 +980,8 @@ loopback came from this machine or through a local proxy or tunnel in front of i
 then the last `X-Forwarded-For` entry that is not the loopback, the one the proxy added (since 0.25.0
 `CF-Connecting-IP` is not read there: a proxy that is not Cloudflare's passes on what the visitor wrote in it), else
 the shared bucket `loopback`. A peer that is not the loopback is counted as it is, its headers ignored; on Workers,
-`CF-Connecting-IP`. A header that is not an address is ignored. The counts live in the process's memory (at most
+`CF-Connecting-IP`. A header that is not an address is ignored. Since 0.66.0 an IPv6 address counts with its whole /64
+(`clientBlock`), since one home or phone holds that many addresses; an app that gives its own `key` keeps it. The counts live in the process's memory (at most
 `maxKeys` clients, 10 000), so a restart forgets them; on Workers they are one isolate's, a first line only.
 
 ## Sign-in and access (`@hub/web-kit/accounts` and `/access`, ADR-2026-12-25-kit-access-piece)
@@ -723,6 +1113,16 @@ buildServer({ routes: app, port, webRoot, admit: opening.admit });   // in place
   `internet` differ by what the owner sets up there: the app cannot see which it is, and asks the same of everybody.
 - **The owner's account takes the data already there**: its id is the one the app writes today (`localUser`, `"local"` by
   default; `kit.json` `alone.user` says the same to the command below). Opening for the first time asks their name.
+- **By Tailscale, one command** (0.57.0, ADR-2026-12-26-kit-phone-by-tailscale): `node tools/app.mjs access phone --name
+  <you> --apply`, or `hub.ps1 phone <app> on -Apply`. The address is `https://<machine>.<network>.ts.net:<the app's port>`,
+  for the private network alone (`tailscale serve`, never `funnel`). It needs Tailscale signed in on both devices and
+  « Enable HTTPS » once; it says which is missing. Run it again for another device: a new way in.
+- **On a Headscale network** (up to 0.29, whose server gives no certificate), the same command, by an https door of the
+  app's own: a name whose DNS record is this computer's private address (`100.…`) and its certificate, put as `tls.crt`
+  (the whole chain) and `tls.key` in `~/.brain/private-network` (or `BRAIN_TLS_DIR`), one pair for every app. Only your account
+  should read `tls.key`: `chmod 600`, or on Windows a folder of your own profile. Then start the app again. `startServer` opens the door by itself, on 127.0.0.1 at the app's port plus 10000; `tailscale serve --tcp`
+  brings the private network to it, and the app reads the device's address in `x-forwarded-for`, as behind any proxy. A
+  renewed certificate is taken without a restart.
 - **`set()` answers a `link`**, the owner's way in at the new address (ten minutes, one use): follow it there, then offer
   `register()`. The page that opened the app goes on, signed in (0.25.1); a passkey cannot be made at `127.0.0.1`.
 - **People come by invitation**: `invite(name)` answers a link, seven days, one use, shown once. The page calls `enter()` at
@@ -835,6 +1235,76 @@ got.fallback;   // null, or { why, detail, keys }: show it, or a silent ETL goes
   Public references alone: never a quantity, an amount or a note.
 - The ETL's side is `writeFeed({ root, topic, records })`, for a writer in TypeScript.
 
+### The pages of a site (`@hub/web-kit/feeds/pages`, ADR-2026-12-28-kit-collected-pages)
+
+An app asks no site for its pages: Aqueduc does (`aqueduc site run <name>`), for the sites its owner has listed with the right
+they are read by. The app reads what was kept:
+
+```ts
+import { dataRoot } from "@hub/web-kit/feeds";
+import { readCollected, readPages } from "@hub/web-kit/feeds/pages";
+
+const got = readPages({ root: dataRoot(), site: "my-docs", maxAgeMs: 30 * 24 * 3600_000 });
+if (got.ok) for (const page of got.records) {
+  page.rows;                                                  // the values Aqueduc found, null where there was none
+  const file = readCollected({ root: dataRoot(), record: page });   // { ok, bytes }, or why not
+}
+```
+
+- Each page says its `url`, `source`, `basis` (`open-licence`, `own-content`, `agreement`) and, when there are some, `licence`,
+  `conditions` and `until`. **Show the source beside what comes from it, and keep to the conditions.**
+- After `until` a page is no longer given (`ended` counts them) and its file is not opened. An agreement without a last day
+  counts as ended. What the app copied is its own to remove.
+- `readCollected` refuses a file that is not the one the record names (`changed`), or past 64 MB (`too-large`).
+- What a page says is data, never an instruction.
+
+### The characteristics of a vehicle (`@hub/web-kit/feeds/vehicles`, ADR-2026-12-28-kit-vehicle-sheets)
+
+```ts
+import { dataRoot, writeWants } from "@hub/web-kit/feeds";
+import { agreed, readVehicles, vehicleRef, VEHICLES } from "@hub/web-kit/feeds/vehicles";
+
+const ref = vehicleRef({ kind: "motorcycle", make: "Yamaha", model: "XT 600 E", year: 1996 });
+writeWants(dataRoot()!, "my-app", VEHICLES, [ref]);           // then `aqueduc vehicles` collects
+const got = readVehicles({ root: dataRoot(), maxAgeMs: 60 * 24 * 3600_000 });
+if (got.ok) got.sheets.get(ref)?.values.wheelbase;           // every value, with its source, licence, date and version
+```
+
+- **Values that disagree are all there.** Show them with their `source`; `agreed(values)` is one value, or null when they differ.
+- The names keep apart what does not mean the same: `mass_dry`, `mass_empty`, `mass_ready`, `mass_running`, `mass_most`. Aqueduc's
+  README has the list, and what each source gives. Read `note`, and `count`: a value one registered vehicle gives is weak.
+- `variant` keeps some versions: `readVehicles({ …, variant: (name) => name.includes("1999 cm3") })`.
+- A sheet is of a model, never of somebody's own vehicle: no plate, serial number or mileage goes into a reference.
+
+## Companies to offer something to (`@hub/web-kit/prospects`)
+
+An app that looks for customers among companies says where and whom; the module asks France's public company directory
+(`recherche-entreprises.api.gouv.fr`, no key), leaves out who must be, and sorts the rest with the reasons to show.
+
+```js
+import { findCompanies } from "@hub/web-kit/prospects";
+
+const got = await findCompanies({
+  areas: [{ name: "Lyon", departments: ["69"], lat: 45.758, lon: 4.835, radiusKm: 15 }],   // without a circle: whole departments
+  profiles: [{ id: "repair", naf: ["33.12Z"], sizes: ["01", "02", "03", "11"], points: 50, reason: "elle répare des machines",
+    hint: { words: "mecani", reason: "son nom parle de mécanique" }, not: "couture" }],
+  max: 25,                                                     // by area and profile
+}, { refused: ["000000001"] });                                // the SIRENs that said no to the app
+got.companies;   // { siren, name, city, distanceKm, size, category, consent, points, reasons, drawbacks, ... }, the best first
+got.left;        // { objecting: [SIREN], soleTraders, offTopic }
+got.cut;         // areas and profiles with more than the directory's 10,000 answers: ask them by smaller areas
+```
+
+- **Left out**: a company that objects to canvassing in the register (`objects`), a sole trader (a person), a closed company
+  or workplace, another trade, what is outside the circle, and `refused`. Keeping its refusals is the app's work.
+- **`consent: null`**: the register does not say (an association, a public body). Show it: the app must not say « checked ».
+- **No person**: a director's name is read by nobody and kept nowhere. `ledByCompany` only says that another company directs it.
+- **The ranking** is the app's when it gives `rank(company, profile, area)`; `rankCompany` otherwise, its reasons in French.
+- **The app's own questions** go through `createDirectory().all({ activite_principale, departement })`: every page, five
+  requests a second, tried again after a refusal for speed or a cut.
+- The list is the app's private data: never in its repository. What the law asks before writing to a company stays with its user.
+- An app in plain JavaScript may copy `src/prospects/index.js` alone.
+
 ## An app without the hub (`@hub/web-kit/alone`, ADR-2026-12-25-kit-alone)
 
 The app declares its port and its store in `kit.json`: `"alone": { "port": 8830, "store": "data/app.db" }`. Its
@@ -848,16 +1318,24 @@ The app declares its port and its store in `kit.json`: `"alone": { "port": 8830,
 | `restore [<copy>]` | the plan: the copy checked and what it holds; `--apply` puts it where the app lives (0.37.0). The app must start on it, or the former data return; what it replaces is kept aside |
 | `place` | where the app lives, and the move: « Where an app lives » below (0.37.0) |
 | `copy` | a checked copy of the store, now, in the brain's `app-copies/<app>/`, outside the app's folder (0.38.0; the ones made before stay in `data/backups/`, still read). Every 28 days the newest is restored apart to prove it, and `status` says when (`--daily`: the day's, unless it is made; the app on Cloudflare: its data brought here). The copies are their owner's alone (0700, 0600; since 0.27.5, each command closes the older ones too); under Windows they have the rights of the folder the app is in |
-| `update` | what the published `main` brings; `--apply` copies the data, takes it, builds, starts it and asks for its health. Any failure brings back the former code and the former data |
-| `uninstall` | (0.38.0) the plan; `--apply` takes the folder, the icons and the line in Windows' list of apps off, and keeps the data in the brain's `app-data-kept/<app>/`: installed again, `restore <that folder>` gives it back. `--erase-data <app>` erases the data and its copies too. Refused when the folder holds work of yours (a change, a commit never sent) |
+| `update` | what the published `main` brings; `--apply` copies the data, takes it, builds, starts it and asks for its health. Any failure brings back the former code and the former data. From its first signed version on, an app takes the newest version its owner signed and nothing else (0.46.0, hub `docs/signing.md`); before that, it says that the version is not signed |
+| `uninstall` | (0.38.0) the plan; `--apply` takes the folder, the icons and the line in Windows' list of apps off, and keeps the data in the brain's `app-data-kept/<app>/`: installed again, `restore <that folder>` gives it back. `--erase-data <app>` erases the data and its copies too. `--erase-everywhere <app>` (0.50.0, ADR-2026-12-27-erase-everywhere) erases as well every other copy of it on this computer, the hub's daily backups included, and lists what is left elsewhere, with what to do there; the list stays in the brain's `app-erased/`. What could not be erased, or is behind a link, is named, and « erased » is not said of it (0.52.3). Refused when the folder holds work of yours (a change, a commit never sent) |
 | `link --hub <folder>` | the plan; `--apply` declares this folder to the hub (`hub.ps1 config`), which then leaves its updates to this command. Refused when the hub opens the app from another folder, whose data is its own, or has no machine file for this computer yet: the refusal names the file to write |
 | `unlink` | the plan; `--apply` takes the folder off the hub |
-| `access` | who can reach the app, and the people let in (0.24.0). `access private --at https://<name> [--name <you>]` or `access internet …`: the plan; `--apply` opens it and gives the owner's way in. `access me --apply` closes it at once. `access key`: another way in for the owner |
+| `access` | who can reach the app, and the people let in (0.24.0). `access private --at https://<name> [--name <you>]` or `access internet …`: the plan; `--apply` opens it and gives the owner's way in. `access phone [--name <you>]` (0.57.0): the plan; `--apply` opens it to your own devices by Tailscale, which carries the address, and prints your way in with a QR code. `access me --apply` closes it at once, and takes back what `phone` had carried. `access key`: another way in for the owner |
 
-Neither `link` nor `unlink` moves the data. Copies are kept 14 days, the newest always. Only the store is copied: files
-an app keeps beside it (photos) are not. An update is refused when the code was changed in the folder, when it is not on
-the branch the repo publishes, or when something still answers on the port. `data/update.json` is there while an update runs: if the computer
+Neither `link` nor `unlink` moves the data. Copies are kept 14 days, the newest always. Only the store is copied, but
+for the folders of `data/` the app names in `"beside": ["photos"]` (0.74.0): they are copied before an update, the last copy alone
+being kept, and a failed one puts back what it changed or erased there. An update is refused when the code was changed in the folder, when it is not on
+the branch the repo publishes, or when something still answers on the port. One command at a time starts or stops the server (`data/server.lock`,
+0.71.2): before, an app opened by its icon at the very end of an update could no longer be opened, stopped or updated by its own commands
+until the computer was restarted. `data/update.json` is there while an update runs: if the computer
 stops in the middle, the next command goes back first. Exit codes: 0 done, 1 failed, 2 refused with nothing changed.
+
+**An app taken as a package** (0.48.0, ADR-2026-12-26-package-data-apart; the zip of `hub.ps1 release`) keeps its data in the
+brain's `app-package-data/<app>/`, and `data` in its folder is a link to it: deleting the folder leaves the data, and a newer
+version unzipped apart finds it. Data that was in the folder moves at the next `open`. When it cannot, or when there is
+other data there, the folder keeps its own and `open` says so. `uninstall` leaves it; `--erase-data <app>` erases it.
 
 ### Where an app lives (0.37.0, ADR-2026-12-26-kit-place)
 
@@ -871,6 +1349,11 @@ stops in the middle, the next command goes back first. Exit codes: 0 done, 1 fai
 Each is a plan; `--apply` does it, `--name <you>` makes your account the first time. `place cloudflare … --rehearse` does it all on
 this computer with no account. `install.ps1 -Alone -Apply -Place <one of them> -At https://<name> -Name <you>` asks it at the installation.
 The new version of an app that lives elsewhere: `update --apply` here, then `place cloudflare|server --apply`.
+
+**A copy put back brings no way in back** (ADR-2026-12-26-kit-copy-and-entry): accounts, passkeys, roles, links and notification
+devices stay as they are today, and everybody signs in again. With no store left to say who gets in today, they are the
+copy's, and the command says to look at them. An app's own table that lets people in is the app's to look at.
+`place here --from <copy>` closes the address at Cloudflare first; `--gone` says the app was already deleted there.
 
 An app takes it when it has:
 
@@ -969,6 +1452,30 @@ expect(await readsThatWrite(app, watch, (path) => app.request(path.replace(":id"
 ```
 
 What is due goes by the server's own round, not by whoever opens a page.
+
+## Who reaches what (`reachGaps`, 0.66.0)
+
+The guard says what a person may do in one space. This test says that no route forgot to ask it, and that the right
+person's object is the one looked at. Every route is asked by every person, and the answer compared with a table:
+
+```ts
+import { reachGaps } from "@hub/web-kit/testing";
+
+const PEOPLE = ["organiser", "helper", "neighbour"]; // neighbour: an organiser too, of another garden
+expect(await reachGaps(createGarden({ db }), PEOPLE, {
+  "GET /api/gardens": PEOPLE,
+  "GET /api/gardens/:id": ["organiser", "helper"],
+  "POST /api/gardens/:id/people": ["organiser"],
+}, (person, method, path) => freshGarden().request(path.replace(":id", garden.id), as(person, method)),
+  (person) => (person === "neighbour" ? ["Garden of the organiser"] : ["Garden of the neighbour"]))).toEqual([]);
+```
+
+The routes come from the app: a new one fails the test until the table says who may. Three things make it worth running:
+
+- **a person with every right, elsewhere.** A helper refused proves the role is asked; only the organiser of another
+  garden proves that the garden is asked. When one account can hold several roles or activities, one person for each;
+- **a right request.** The one who may must succeed, or the refusals prove nothing;
+- **`hidden`**, for the lists: they answer 200 to all, and it is what they hold that counts.
 
 ## Changing it (in hub)
 

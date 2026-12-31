@@ -26,7 +26,7 @@ import { productsView, recipeBody } from "../web/recipes.js";
 const AD = "https://www.leboncoin.fr/ad/audio/";
 const card = (title: string, price: string, n: number, base = AD) => `<table><tr><td><a href="${base}${n}?utm_source=mail"><img src="x"></a></td></tr><tr><td><a href="${base}${n}?utm_source=mail">${title}</a></td></tr><tr><td>${price}</td></tr><tr><td>Lyon 69003</td></tr></table>`;
 const page = (...cards: string[]) => `<html><head><title>Alerte 5 €</title><style>a{}</style></head><body><a href="https://www.leboncoin.fr">leboncoin</a>${cards.join("")}<a href="https://www.leboncoin.fr/recherches">Modifier ma recherche</a></body></html>`;
-const mail = (subject: string, html: string): AlertMail => ({ from: "alerte@leboncoin.fr", subject, at: "2026-12-29T09:00:00.000Z", html });
+const mail = (subject: string, html: string): AlertMail => ({ from: "alerte@leboncoin.fr", subject, at: "2026-12-29T09:00:00.000Z", html });  // public-check:allow (the site's own sender)
 const inboxOf = (...mails: AlertMail[]): Inbox => ({ from: async () => mails });
 const told = async (site: typeof LEBONCOIN, inbox: Inbox, ref: string, settings: Record<string, unknown> = {}) => {
   const a = mailAlerts(site, inbox);
@@ -45,7 +45,7 @@ describe("an alert's e-mail", () => {
 
   it("opens the site's own links only", () => {
     expect(siteLink(`${AD}1?utm_source=mail&x=1`, "leboncoin.fr")).toBe(`${AD}1?x=1`);
-    for (const bad of ["http://www.leboncoin.fr/ad/1", "https://leboncoin.fr.evil.example/1", "https://notleboncoin.fr/1", "javascript:alert(1)", "https://a:b@www.leboncoin.fr/"]) expect(siteLink(bad, "leboncoin.fr")).toBeNull();
+    for (const bad of ["http://www.leboncoin.fr/ad/1", "https://leboncoin.fr.evil.example/1", "https://notleboncoin.fr/1", "javascript:alert(1)", "https://a:b@www.leboncoin.fr/"]) expect(siteLink(bad, "leboncoin.fr")).toBeNull();  // gitleaks:allow public-check:allow (an invented address, refused)
   });
 });
 
@@ -122,14 +122,14 @@ async function imap(mails: string[], accept = true) {
 
 describe("the alerts' mailbox", () => {
   it("is asked for one sender's last e-mails, read-only, once for several follows", async () => {
-    const raw = `From: leboncoin <alerte@leboncoin.fr>\r\nSubject: =?utf-8?Q?V=C3=A9lo?=\r\nDate: Tue, 29 Dec 2026 08:00:00 +0000\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${card("Vélo", "100 €", 1)}`;
+    const raw = `From: leboncoin <alerte@leboncoin.fr>\r\nSubject: =?utf-8?Q?V=C3=A9lo?=\r\nDate: Tue, 29 Dec 2026 08:00:00 +0000\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${card("Vélo", "100 €", 1)}`;  // public-check:allow (the site's own sender)
     const s = await imap([raw]);
     try {
       const inbox = inboxFrom(s.env);
       expect(inbox.missing).toEqual([]);
       const [a, b] = await Promise.all([inbox.from("leboncoin"), inbox.from("leboncoin")]);
       expect(a).toBe(b);
-      expect(a).toMatchObject([{ from: "alerte@leboncoin.fr", subject: "Vélo", at: "2026-12-29T08:00:00.000Z" }]);
+      expect(a).toMatchObject([{ from: "alerte@leboncoin.fr", subject: "Vélo", at: "2026-12-29T08:00:00.000Z" }]);  // public-check:allow (the site's own sender)
       expect(listingsOf(a[0]!.html)).toMatchObject([{ title: "Vélo", price: 100 }]);
       const of = (re: RegExp) => s.asked.filter((c) => re.test(c));
       expect(of(/^UID SEARCH/i)).toEqual([expect.stringMatching(/FROM "?leboncoin"?/i)]);
@@ -165,7 +165,7 @@ describe("the products shared with Erreurs de prix", () => {
   });
 
   it("go from the recipe to Radar's file, to the feed and to a notification", async () => {
-    const root = mkdtempSync(join(tmpdir(), "radar-data-"));
+    const root = mkdtempSync(join(tmpdir(), "radar-shared-"));
     const theirs = join(root, "erreurs-de-prix", "shared");
     mkdirSync(theirs, { recursive: true });
     const put = (products: unknown) => writeFileSync(join(theirs, "followed-products.json"), JSON.stringify({ kind: "hub.followed-products/v1", at: "x", products }));

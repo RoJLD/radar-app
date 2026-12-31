@@ -3,7 +3,7 @@
 // Taken from Plantes' (src/store/db.ts), itself Radar's with the batch added (ADR-017).
 // No Node import here: a Workers bundle takes this file alone.
 // Adapters: D1 (`d1Db`, here), SQLite (`./store/sqlite`). Slot named, not built: `./store/postgres` for the server
-// profile on a server node (KF-3), the same interface with `?`
+// profile on another host (KF-3), the same interface with `?`
 // rewritten as `$n` and `batch` in one transaction.
 
 export type SqlValue = string | number | null;

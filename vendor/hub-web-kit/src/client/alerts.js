@@ -1,6 +1,6 @@
 // The page's side of the kit's alerts (@hub/web-kit/alerts, ADR-2026-12-25-kit-alerts-and-ai-choice): each person
 // chooses ntfy, Telegram or a mail, one short step after the other, and on the app's own PC its owner sets Telegram and
-// the mailbox. From Theatre's web/channels.js and channels-setup.js. Served under /kit:
+// the mailbox. From an app's own code. Served under /kit:
 //
 //   const { mountAlerts } = await import("/kit/alerts.js");
 //   await mountAlerts("#alerts", { app: "Garden" });
@@ -19,6 +19,8 @@ const BOXES = [
   { id: "laposte", name: "La Poste", host: "smtp.laposte.net" },
   { id: "other", name: "", host: "" },
 ];
+/** The ways whose address a person types, then proves by a code sent there (the server's TYPED, the mail aside). */
+const TYPED = ["mail", "discord", "webhook"];
 const TWO_STEPS_LINK = "https://myaccount.google.com/signinoptions/two-step-verification", GMAIL_ACCESS_LINK = "https://myaccount.google.com/apppasswords";
 
 /** @type {Record<string, string>} */
@@ -38,6 +40,17 @@ export const ALERT_TEXT = {
   mail: "Mail", "mail.what": "Un mail court à l'adresse de votre choix.",
   "mail.1": "Votre adresse mail", "mail.1.field": "Votre adresse", "mail.1.send": "Recevoir un code",
   "mail.2": "Le code reçu", "mail.2.text": "Un code à six chiffres est parti à {address}. Il sert pendant 15 minutes. Regardez aussi dans les indésirables.", "mail.2.field": "Code", "mail.2.done": "Valider",
+  discord: "Discord", "discord.what": "Un message dans un salon Discord à vous.",
+  "discord.1": "Le webhook de votre salon", "discord.1.text": "Dans Discord : les paramètres du salon, « Intégrations », « Webhooks », « Nouveau webhook », puis « Copier l'URL du webhook ». Collez-la ici.", "discord.1.field": "URL du webhook",
+  "discord.2.text": "Un code à six chiffres vient d'arriver dans votre salon ({address}). Il sert pendant 15 minutes.",
+  webhook: "Webhook", "webhook.what": "Un message vers un autre service, par son adresse de webhook.",
+  "webhook.1": "L'adresse du webhook", "webhook.1.text": "Collez l'adresse que ce service vous a donnée. Seuls les services autorisés sur cet ordinateur sont acceptés.", "webhook.1.field": "Adresse du webhook",
+  "webhook.2.text": "Un code à six chiffres vient de partir vers {address}. Il sert pendant 15 minutes.",
+  "no.address.discord": "Ce n'est pas l'adresse d'un webhook Discord : elle commence par https://discord.com/api/webhooks/.",
+  "no.address.webhook": "Cette adresse n'est pas acceptée : il faut une adresse https d'un service autorisé sur cet ordinateur.",
+  "no.no-answer.discord": "Discord n'a pas accepté le message. Vérifiez que le webhook existe encore, puis réessayez.",
+  gone: "Ce moyen ne répondra plus : il est arrêté et son adresse est effacée. Recommencez pour le rétablir.",
+  "hook.secret": "Cette adresse est une clé : qui la connaît peut écrire à votre place. Elle reste sur cet ordinateur et n'est plus jamais montrée.",
   "no.way": "Ce moyen n'est plus proposé ici.", "no.address": "Cette adresse mail est à vérifier.", "no.too-many": "Trop de codes demandés aujourd'hui. Réessayez demain.",
   "no.wait": "Un code vient de partir. Attendez deux minutes avant d'en demander un autre.", "no.old": "C'est trop vieux : annulez, puis recommencez.", "no.tries": "Trop d'essais : annulez, puis demandez un autre code.",
   "no.code": "Ce n'est pas le bon code.", "no.not-seen": "Telegram ne vous a pas encore vu·e. Ouvrez le lien, touchez « Démarrer », puis revenez ici.",
@@ -109,8 +122,18 @@ export async function mountAlerts(el, options = {}) {
       draw(of);
     } catch (e) {
       if (!(e instanceof PanelError)) throw e;
-      say(of, t(`${no}${e.code}` in words ? `${no}${e.code}` : "no.server"), true);
+      // A way may have its own sentence for a refusal (« no.address.discord »), before the one all ways share.
+      say(of, t([`${no}${e.code}.${of}`, `${no}${e.code}`].find((k) => k in words) ?? "no.server"), true);
       hold(of, false);
+      // A trial that fails may be the last: the server forgets a way that will never answer again (a webhook deleted,
+      // a robot blocked). The card then says so, and stops showing it as on.
+      if (path === "test") void askServer(ask, base).then((r) => {
+        const on = (/** @type {Way[]} */ ways) => !!ways.find((w) => w.kind === of)?.on;
+        if (S.working || !on(S.ways) || on(r.ways)) return;
+        S.ways = r.ways;
+        say(of, t("gone"), true);
+        draw(of);
+      }).catch(() => undefined);
     }
   };
   const btn = (/** @type {string} */ label, /** @type {() => void} */ click, main = false) => h("button", { type: "button", class: main ? "btn primary" : null, disabled: S.working, on: { click } }, label);
@@ -127,8 +150,8 @@ export async function mountAlerts(el, options = {}) {
   function guide(w) {
     const n = S.at[w.kind] ?? 1, s = saidOf(w.kind), go = (/** @type {number} */ to) => () => { S.at[w.kind] = to; say(""); draw(w.kind); };
     const cancel = btn(t("cancel"), verb(w.kind, "stop")), next = btn(t("next"), go(n + 1), true), back = btn(t("back"), go(n - 1));
-    if (w.kind === "mail") return stepOf({ n: 2, of: 2, title: t("mail.2"), t: texts, ...s, keys: cancel, body: form([h("p", {}, t("mail.2.text", { address: w.address })), h("p", {}, h("label", {}, t("mail.2.field"), " ", h("input", { name: "code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "8", size: "8", required: true })), " ", submit(t("mail.2.done")))],
-      (f) => void verb("mail", "confirm", { code: f.code.value }, "done")()) });
+    if (TYPED.includes(w.kind)) return stepOf({ n: 2, of: 2, title: t("mail.2"), t: texts, ...s, keys: cancel, body: form([h("p", {}, t(`${w.kind}.2.text`, { address: w.address })), h("p", {}, h("label", {}, t("mail.2.field"), " ", h("input", { name: "code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "8", size: "8", required: true })), " ", submit(t("mail.2.done")))],
+      (f) => void verb(w.kind, "confirm", { code: f.code.value }, "done")()) });
     if (w.kind === "telegram") return n === 1
       ? stepOf({ n, of: 2, title: t("telegram.1"), t: texts, ...s, keys: [next, cancel], body: [h("p", {}, t("telegram.1.text")), h("p", {}, w.link ? outside(w.link, t("telegram.1.open")) : t("no.no-answer"))] })
       : stepOf({ n, of: 2, title: t("telegram.2"), t: texts, ...s, keys: [back, btn(t("telegram.2.done"), verb("telegram", "confirm", {}, "doneTrial"), true), cancel], body: h("p", {}, t("telegram.2.text")) });
@@ -142,6 +165,8 @@ export async function mountAlerts(el, options = {}) {
     if (w.on) return [w.address ? h("p", {}, h("code", {}, w.address)) : null, h("p", {}, spaced([btn(t("again"), verb(w.kind, "test", {}, "tested")), btn(t("stop"), verb(w.kind, "stop", {}, "stopped"))])), statusLine(s.note, s.bad)];
     if (w.waiting) return guide(w);
     if (w.kind === "mail") return stepOf({ n: 1, of: 2, title: t("mail.1"), t: texts, ...s, body: form(h("p", {}, h("label", {}, t("mail.1.field"), " ", h("input", { name: "address", type: "email", autocomplete: "email", required: true })), " ", submit(t("mail.1.send"))), (f) => void verb("mail", "start", { address: f.address.value })()) });
+    // A webhook's address is a key: typed in a field that hides it, sent once, never shown again.
+    if (TYPED.includes(w.kind)) return stepOf({ n: 1, of: 2, title: t(`${w.kind}.1`), t: texts, ...s, body: form([h("p", {}, t(`${w.kind}.1.text`)), secretField("address", t(`${w.kind}.1.field`), texts, { required: true }), h("p", { class: "mute" }, t("hook.secret")), h("p", {}, submit(t("mail.1.send")))], (f) => void verb(w.kind, "start", { address: f.address.value })()) });
     return [h("p", {}, btn(t("start"), verb(w.kind, "start"), true)), statusLine(s.note, s.bad)];
   }
 

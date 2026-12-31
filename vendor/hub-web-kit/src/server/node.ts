@@ -10,12 +10,14 @@ import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context, type Env, type Schema } from "hono";
 import { relative } from "node:path";
+import { certificateFolder, doorPort } from "../alone/certificate.ts";
 import { bodyMaxFrom, TOO_LARGE, withinBody } from "./body.ts";
+import { openDoor } from "./door.ts";
 import { setHsts, setSecurityHeaders, type HeaderOptions } from "./headers.ts";
 import { rateLimit, type RateLimitOptions } from "./limit.ts";
 import { FOREIGN_WRITE, writeAllowed } from "./writes.ts";
 
-export { clientAddress, isLoopback, peerAddress, rateLimit, type RateLimitOptions } from "./limit.ts";
+export { clientAddress, clientBlock, isLoopback, peerAddress, rateLimit, type RateLimitOptions } from "./limit.ts";
 export { FOREIGN_WRITE, writeAllowed } from "./writes.ts";
 export { BODY_MAX, TOO_LARGE } from "./body.ts";
 
@@ -118,7 +120,8 @@ export function buildServer<E extends Env, S extends Schema, B extends string>(o
     } else c.res = c.json({ error: TOO_LARGE }, 413);
     askAgain(c);
     setSecurityHeaders(c.res.headers, c.req.path, options);
-    if (https) setHsts(c.res.headers);
+    // Not at an address with a port: the browser keeps the promise for the name, and this computer's name is every app's.
+    if (https && !/:\d+$/.test(c.req.header("host") ?? "")) setHsts(c.res.headers);
   });
   // The sign-in routes are rate limited per client (a guess at a code or a flood of challenges stops at 429).
   if (authLimit) root.use("/auth/*", rateLimit(authLimit));
@@ -154,10 +157,17 @@ export function portFrom(argv: readonly string[], env: Record<string, string | u
   return port;
 }
 
-/** Listens on 127.0.0.1 only; there is no option for another address (ADR-017). */
+/**
+ * Listens on 127.0.0.1 only; there is no option for another address (ADR-017). On a computer that holds a certificate of
+ * its own for the private network (../alone/certificate.ts), a second loopback port speaks https (./door.ts).
+ */
 export function startServer(
   { fetch, port }: { fetch: (request: Request) => Response | Promise<Response>; port: number },
   onListen?: (info: { address: string; port: number }) => void,
 ): ServerType {
-  return serve({ fetch, hostname: LOOPBACK, port }, onListen);
+  const server = serve({ fetch, hostname: LOOPBACK, port }, onListen);
+  // Started by the app itself, or not at all: what goes wrong with the door is said by it, and the app lives without.
+  const door = port ? openDoor({ fetch, port: doorPort(port), folder: certificateFolder() }) : null;
+  if (door) server.once("close", () => door.close());
+  return server;
 }

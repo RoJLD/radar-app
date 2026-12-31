@@ -13,7 +13,7 @@ const SECRET_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const secretEnvVar = (name: string) => `BRAIN_SECRET_${name.toUpperCase().replace(/-/g, "_")}`;
 
 /**
- * Where a secret lives (the brain's secrets store, as its Grafana password, brain's sovereign-stack runbook):
+ * Where a secret lives:
  * the path in `BRAIN_SECRET_<NAME>` when set, else `<BRAIN_HOME>/secrets/<name>`, BRAIN_HOME defaulting to `~/.brain`.
  */
 export function secretPath(name: string, env: Record<string, string | undefined> = process.env, home: string = homedir()): string {

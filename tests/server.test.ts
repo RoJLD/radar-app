@@ -28,15 +28,17 @@ describe("the local server's page", () => {
   });
 
   // ADR-2026-12-25-kit-small-guards.
-  it("refuses a body past the kit's limit, and asks for HTTPS only behind the HTTPS proxy", async () => {
+  it("refuses a body past the kit's limit, and asks no browser for HTTPS at an address with a port", async () => {
     const db = sqliteDb(memoryDb());
     await new Store(db).ensureUser(ALICE, "Alice");
     const app = buildServer({ db, auth: { mode: "local", userId: ALICE }, port: PORT });
     const big = { method: "POST", headers: { host: "127.0.0.1:8790", "content-length": String(33 * 1024 * 1024) }, body: "{}" };
     expect((await app.request("http://127.0.0.1:8790/api/follows", big)).status).toBe(413);
+    // Every address of Radar has a port, and the browser keeps this promise for the name: it would ask HTTPS of each app of
+    // this computer. The kit makes it at an address without a port only, since kit 0.84.0.
     const hsts = async (headers: Record<string, string>) =>
       (await app.request("http://127.0.0.1:8790/api/", { headers: { host: "127.0.0.1:8790", ...headers } })).headers.get("strict-transport-security");
-    expect([await hsts({}), await hsts({ "x-forwarded-proto": "https" })]).toEqual([null, "max-age=31536000"]);
+    expect([await hsts({}), await hsts({ "x-forwarded-proto": "https" })]).toEqual([null, null]);
   });
 
   it("serves the page with its security headers", async () => {

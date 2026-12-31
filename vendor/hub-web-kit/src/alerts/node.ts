@@ -1,6 +1,7 @@
 // @hub/web-kit/alerts/node: what this machine can tell people with, and how its owner sets it (
-// ADR-2026-12-25-kit-alerts-and-ai-choice). From Theatre's src/node/channels.ts and channel-setup.ts. ntfy needs no
-// account: HUB_NTFY names another server, or « 0 » to offer none. Telegram's token and the mailbox are secrets
+// ADR-2026-12-25-kit-alerts-and-ai-choice). From an app's own code. ntfy needs no
+// account: HUB_NTFY names another server, or « 0 » to offer none. Discord needs no secret here (HUB_DISCORD=1 offers it);
+// another service's webhooks are offered on the hosts HUB_WEBHOOK_HOSTS names, and on no other. Telegram's token and the mailbox are secrets
 // (../secrets/node.ts): `hub-<app>-telegram`, `hub-<app>-mail`. The owner types them in the app's page, on this PC only;
 // each one is tried before it is kept, then used at once. No answer and no log line ever holds one.
 //
@@ -53,10 +54,20 @@ const boxIn = (text: string): Mailbox | null => {
 export function loadWays(options: WaysOptions): { ways: Ways; notes: string[] } {
   const { secrets, names, make } = settled(options);
   const ways: Ways = {}, notes: string[] = [];
-  const base = (options.env ?? process.env).HUB_NTFY || "https://ntfy.sh";
+  const env = options.env ?? process.env;
+  const base = env.HUB_NTFY || "https://ntfy.sh";
   if (base !== "0") {
     if (/^https?:\/\/[^\s/?#@]+\/?$/.test(base)) ways.ntfy = { base };
     else notes.push("ntfy off (HUB_NTFY is not a server's address)");
+  }
+  // Discord asks nothing of this machine: each person brings the webhook of a channel of theirs. Offered when the
+  // app's owner says so (HUB_DISCORD=1): an app that updates its kit offers no new way by itself.
+  if (env.HUB_DISCORD === "1") ways.discord = {};
+  // Another service's webhooks: only on the hosts named here, for a person's address is called from this machine.
+  const hosts = (env.HUB_WEBHOOK_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+  if (hosts.length) {
+    if (hosts.every((h) => HOST.test(h))) ways.webhook = { hosts };
+    else notes.push("webhook off (HUB_WEBHOOK_HOSTS is not a list of host names)");
   }
   const token = secrets.read(names.telegram);
   if (BOT_TOKEN.test(token)) ways.telegram = { token };

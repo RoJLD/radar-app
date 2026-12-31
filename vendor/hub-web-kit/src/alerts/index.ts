@@ -1,5 +1,6 @@
 // @hub/web-kit/alerts: the other ways an app tells someone (ADR-2026-12-25-kit-alerts-and-ai-choice): ntfy,
-// Telegram, a mail, beside the browser's own notifications (../push). Theatre's src/channels.ts, made generic. All of it
+// Telegram, a mail, a Discord channel or a webhook (ADR-2026-12-26-kit-alerts-discord-webhook), beside the browser's own
+// notifications (../push). An app's own code, made generic. All of it
 // is optional: a way this server cannot send with is not offered, and each person asks for theirs and proves it (the
 // topic followed, « Start » pressed, the code read) before anything is sent there.
 //
@@ -15,7 +16,7 @@ import { Hono } from "hono";
 import { pushWriteAllowed, type Push, type PushMessage, type PushReport } from "../push/index.ts";
 import type { SqlDb } from "../store/db.ts";
 
-export const WAYS = ["ntfy", "telegram", "mail"] as const;
+export const WAYS = ["ntfy", "telegram", "mail", "discord", "webhook"] as const;
 export type WayKind = (typeof WAYS)[number];
 
 /** The table of the people's ways: the app's migration (`migrations/0002_alerts.sql` in the web template). */
@@ -56,6 +57,10 @@ export interface Ways {
   telegram?: { token: string };
   /** A mailbox that sends. */
   mail?: { send: (to: string, words: AlertWords) => Promise<void> };
+  /** Discord: nothing to set; each person gives the webhook of a channel of theirs, which is a secret of theirs. */
+  discord?: Record<string, never>;
+  /** A webhook of another service: only on the hosts the app's owner allowed, so this server calls nowhere else. */
+  webhook?: { hosts: readonly string[] };
 }
 
 /** `gone`: that address will never answer again (a robot blocked): it is forgotten. */
@@ -166,6 +171,24 @@ const masked = (mail: string) => {
   return `${name.slice(0, 1)}…@${host}`;
 };
 
+/** The ways a person gives an address for and proves by a code sent there. */
+const TYPED: readonly WayKind[] = ["mail", "discord", "webhook"];
+/** A Discord webhook, as Discord gives it: its last part is its secret. */
+const DISCORD = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/(\d{5,25})\/[\w-]{20,200}$/;
+export const isDiscordWebhook = (s: string) => s.length <= 400 && DISCORD.test(s);
+/** A webhook's host when its address is https, with no account, no port and no fragment; "" otherwise. */
+export function webhookHost(s: string): string {
+  if (s.length > 500 || /\s/.test(s)) return "";
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && !u.hash ? u.hostname.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+/** What its owner can know a webhook by, never what lets anyone write to it. */
+const maskedHook = (kind: WayKind, address: string) => (kind === "discord" ? `Discord …${(DISCORD.exec(address)?.[1] ?? "").slice(-4)}` : webhookHost(address));
+
 export interface BotAnswer {
   ok: boolean;
   status: number;
@@ -268,6 +291,19 @@ export function createAlerts(options: AlertsOptions): Alerts {
         await ways.mail.send(address, words);
         return "sent";
       }
+      // A webhook's address is its key: it is never put in an error, nor in a log, and a redirect is never followed.
+      const hook = kind === "discord" ? !!ways.discord && isDiscordWebhook(address) : kind === "webhook" && !!ways.webhook?.hosts.includes(webhookHost(address));
+      if (hook) {
+        const text = `${words.title}\n${words.body}`.trim();
+        const res = await ask(address, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(kind === "discord" ? { content: text.slice(0, 1900), allowed_mentions: { parse: [] } } : { title: words.title, body: words.body, text }),
+          redirect: "error",
+          signal: AbortSignal.timeout(WAIT),
+        });
+        return res.ok ? "sent" : res.status === 401 || res.status === 404 || res.status === 410 ? "gone" : "failed";
+      }
     } catch {
       // unreachable: said by the way's name alone
     }
@@ -286,6 +322,7 @@ export function createAlerts(options: AlertsOptions): Alerts {
           address = r.address;
           link = `${ways.ntfy?.base.replace(/\/+$/, "")}/${r.address}`;
         } else if (kind === "mail") address = masked(r.address);
+        else if (kind === "discord" || kind === "webhook") address = maskedHook(kind, r.address);
         else if (waiting) {
           const robot = await botName();
           link = robot ? `https://t.me/${robot}?start=${r.code}` : "";
@@ -304,9 +341,10 @@ export function createAlerts(options: AlertsOptions): Alerts {
     if (kind === "telegram" && !(await botName())) throw new AlertError("no-answer", "Telegram does not answer");
     let address = "", code = randomCode(24), asks = 0;
     if (kind === "ntfy") address = `${about.id}-${randomCode(24)}`;
-    if (kind === "mail") {
+    if (TYPED.includes(kind)) {
       address = typeof body.address === "string" ? body.address.trim() : "";
-      if (!isMailAddress(address)) throw new AlertError("address", "not a mail address");
+      const fits = kind === "mail" ? isMailAddress(address) : kind === "discord" ? isDiscordWebhook(address) : !!ways.webhook?.hosts.includes(webhookHost(address));
+      if (!fits) throw new AlertError("address", kind === "mail" ? "not a mail address" : "not a webhook this server may call");
       asks = old?.asked_day === day ? old.asks : 0;
       // Someone else's address could be typed: few mails leave from here.
       if (asks >= MAILS_A_DAY) throw new AlertError("too-many", `at most ${MAILS_A_DAY} codes a day`);
@@ -319,9 +357,9 @@ export function createAlerts(options: AlertsOptions): Alerts {
        ON CONFLICT (user, kind) DO UPDATE SET address = excluded.address, code = excluded.code, code_at = excluded.code_at, tries = 0, asks = excluded.asks, asked_day = excluded.asked_day`,
       [user, kind, address, code, at.toISOString(), asks, day],
     );
-    if (kind === "mail" && (await deliver("mail", address, words.code(code))) !== "sent") {
-      await stop(user, "mail");
-      throw new AlertError("no-answer", "the mail did not leave");
+    if (TYPED.includes(kind) && (await deliver(kind, address, words.code(code))) !== "sent") {
+      await stop(user, kind);
+      throw new AlertError("no-answer", "the code did not leave");
     }
   }
 
@@ -331,9 +369,9 @@ export function createAlerts(options: AlertsOptions): Alerts {
     const r = await rowOf(user, kind);
     if (r?.on_at) return;
     if (!r || !alive(r)) throw new AlertError("old", "asked too long ago: start again");
-    if (kind === "mail") {
+    if (TYPED.includes(kind)) {
       // Counted before it is read, and only under the limit: two answers at once cannot both pass the last try.
-      const counted = await db.run("UPDATE alert_ways SET tries = tries + 1 WHERE user = ? AND kind = 'mail' AND tries < ?", [user, TRIES]);
+      const counted = await db.run("UPDATE alert_ways SET tries = tries + 1 WHERE user = ? AND kind = ? AND tries < ?", [user, kind, TRIES]);
       if (!counted.changes) throw new AlertError("tries", "too many tries: ask for another code");
       if (String(body.code ?? "").replace(/\s/g, "") !== r.code) throw new AlertError("code", "not the code that was sent");
       await turnOn(r);
