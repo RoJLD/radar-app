@@ -1716,8 +1716,8 @@ packages:
   worker-timers@8.0.36:
     resolution: {integrity: sha512-wItYRUt2Mgkhiy2usQ72CdhPhItozKVJpD5AlZLi6kOYg1FkwuDwoXeo4r8saFqBUfIXVQ+rYBVzVOJ2WKfRtA==}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -2796,7 +2796,7 @@ snapshots:
       socks: 2.8.11
       split2: 4.2.0
       worker-timers: 8.0.36
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -3124,7 +3124,7 @@ snapshots:
       worker-timers-broker: 8.0.19
       worker-timers-worker: 9.0.16
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xml-naming@0.3.1: {}
 
