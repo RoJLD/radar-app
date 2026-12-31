@@ -13,6 +13,7 @@ import { dirname, resolve } from "node:path";
 import { httpSink } from "@hub/web-kit/ingest";
 import { runIngest, type DueSource, type Report, type RunResult, type Sink } from "../core/ingest.ts";
 import { inboxFrom } from "../mail/inbox.ts";
+import { hostSettingsIn } from "../node/host-settings.ts";
 import { adaptersFor } from "../sources/index.ts";
 import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
 import { MIGRATIONS_DIR } from "../store/migrations.ts";
@@ -71,7 +72,8 @@ async function main(): Promise<number> {
     }
     sink = httpSink<DueSource, Report>(o.api, token);
   } else sink = localSink();
-  const adapters = adaptersFor(process.env, inboxFrom(process.env));
+  const env = hostSettingsIn({ env: process.env, root: resolve(import.meta.dirname, "..", "..") }).env(); // the key and the mailbox set in the page too
+  const adapters = adaptersFor(env, inboxFrom(env));
   for (;;) {
     const r = await runIngest({ sink, adapters, limit: o.limit });
     console.log(`${new Date().toISOString()} ${summary(r)}`);

@@ -41,7 +41,7 @@ export function inboxFrom(env: InboxEnv, now: () => Date = () => new Date()): In
 
   const kept = new Map<string, { at: number; mails: Promise<AlertMail[]> }>();
   const read = async (site: string): Promise<AlertMail[]> => {
-    if (missing.length) throw new SourceError("la boîte des alertes n’est pas branchée : lance tools\\settings.ps1 sur le PC de Radar");
+    if (missing.length) throw new SourceError("la boîte des alertes n’est pas branchée : sur le PC de Radar, ouvre « Branchements » dans l’onglet Digest");
     const client = new ImapFlow({ host: host!, port, secure: !LOOPBACK.has(host!) || port === 993, auth: { user: user!, pass: pass! }, logger: false, connectionTimeout: TIMEOUT_MS, greetingTimeout: TIMEOUT_MS, socketTimeout: 2 * TIMEOUT_MS });
     client.on("error", () => {}); // the call under way fails with it
     try {
@@ -62,7 +62,7 @@ export function inboxFrom(env: InboxEnv, now: () => Date = () => new Date()): In
     } catch (e) {
       // the server's own words may hold the address: only what to do is said
       const refused = (e as { authenticationFailed?: boolean }).authenticationFailed;
-      throw new SourceError(refused ? "la boîte des alertes refuse le mot de passe : lance tools\\settings.ps1" : "la boîte des alertes ne répond pas, ou son dossier n’existe pas");
+      throw new SourceError(refused ? "la boîte des alertes refuse le mot de passe : retape-le dans « Branchements », onglet Digest, sur le PC de Radar" : "la boîte des alertes ne répond pas, ou son dossier n’existe pas");
     } finally {
       client.close();
     }

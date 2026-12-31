@@ -6,14 +6,14 @@ import { InputError } from "../core/model.ts";
 import { ANSWER_SOURCES, answerPrompt, parseQuestion, readAnswer, recall, type Answer } from "../core/recall.ts";
 import type { Store } from "../store/store.ts";
 
-export function recallRoutes({ signedIn, store, answer, now = () => new Date() }: { signedIn: (c: Context) => Promise<string>; store: Store; answer?: Answer; now?: () => Date }): Hono {
+export function recallRoutes({ signedIn, store, answer, can = () => true, now = () => new Date() }: { signedIn: (c: Context) => Promise<string>; store: Store; answer?: Answer; can?: () => boolean; now?: () => Date }): Hono {
   const app = new Hono();
 
   /** ?q=, &scope=mine|saved|all: a Recall, and whether an AI can answer from it. */
   app.get("/api/recall", async (c) => {
     const userId = await signedIn(c);
     const q = parseQuestion(c.req.query("q"), c.req.query("scope"), now());
-    return c.json({ ...recall(await store.everything(userId), q), ai: Boolean(answer) });
+    return c.json({ ...recall(await store.everything(userId), q), ai: Boolean(answer) && can() });
   });
 
   /** {q, scope}: {text, cited, ...the Recall whose sources the numbers are}. */
@@ -22,7 +22,7 @@ export function recallRoutes({ signedIn, store, answer, now = () => new Date() }
     const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!b || typeof b !== "object" || Array.isArray(b)) throw new InputError("body", "the body must be a JSON object");
     const q = parseQuestion(b.q, b.scope, now());
-    if (!answer) return c.json({ error: "aucune IA n’est réglée sur ce Radar" }, 409);
+    if (!answer || !can()) return c.json({ error: "aucune IA n’est réglée sur ce Radar" }, 409);
     const found = recall(await store.everything(userId), q);
     const read = found.sources.slice(0, ANSWER_SOURCES);
     if (!read.length) return c.json({ error: "rien à lire pour répondre" }, 409);

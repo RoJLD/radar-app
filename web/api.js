@@ -87,11 +87,18 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     setService: (id, on) => call('PATCH', `/api/services/${encodeURIComponent(id)}`, { on }),
     readSources: () => call('POST', '/api/services/sources/read', {}),
     /** Whether Radar starts with Windows: {state}; null elsewhere than on its own PC. */
+    /** What this computer's owner plugged in (null elsewhere): keys, mailboxes, the hub; its passwords never come. */
+    host: () => call('GET', '/api/host-settings'),
+    saveHost: (part, body) => call('PUT', `/api/host-settings/${encodeURIComponent(part)}`, body),
+    forgetHost: (part) => call('DELETE', `/api/host-settings/${encodeURIComponent(part)}`),
+    testInbox: () => call('POST', '/api/host-settings/inbox/test', {}, 60000),
     startup: () => call('GET', '/api/startup', undefined, 60000),
     setStartup: (on) => call('PUT', '/api/startup', { on }, 60000),
     /** {mode, invite}: whether a new account needs an invitation. */
     authMode: () => call('GET', '/auth/mode'),
     authPost: (path, body = {}) => call('POST', `/auth/${path}`, body),
+    /** The text of an export or of an OPML: what it would add, then `apply` adds it. */
+    importData: (text, apply) => call('POST', '/api/account/import', { text, apply }, 120000),
     deleteAccount: () => call('DELETE', '/api/account'),
     /** The private export to the user's GitHub repo: its state {repo, branch, missing, allowed, account}, and a run. */
     githubExport: () => call('GET', '/api/export/github'),
@@ -181,7 +188,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** What the user read or kept that answers a question: {words, period, scope, total, sources, missing, elsewhere, undated, ai}. */
     recall: (q, scope) => call('GET', `/api/recall?${new URLSearchParams(scope ? { q, scope } : { q })}`),
     /** The same with the AI's answer from its first sources: {text, cited}. */
-    recallAnswer: (q, scope) => call('POST', '/api/recall/answer', { q, scope }, 100000),
+    recallAnswer: (q, scope) => call('POST', '/api/recall/answer', { q, scope }, 930000),
     ai: () => call('GET', '/api/ai'),
     setSeen: (id, seen) => call('PATCH', `/api/items/${encodeURIComponent(id)}`, { seen }),
     patchSettings: (patch) => call('PATCH', '/api/settings', patch),

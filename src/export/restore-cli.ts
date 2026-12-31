@@ -3,6 +3,7 @@
 // and keep, and writes it with --apply. Nothing of the store is ever deleted.
 //
 //   pnpm restore -- --from-folder <dir>        # the folder `pnpm export -- --out <dir>` wrote (or its radar/ folder)
+//   pnpm restore -- --from-file radar-export.json   # the file of the page's « Exporter mes données »
 //   pnpm restore -- --from-github              # RADAR_GITHUB_REPO (RADAR_GITHUB_BRANCH, default main), read only
 //   pnpm restore -- --from-github --apply      # the same, written to the store (a dry run without it)
 //   pnpm restore -- ... --user <id>            # another account of the store (default RADAR_GITHUB_ACCOUNT, else local)
@@ -17,13 +18,15 @@ import { dirname, join, resolve } from "node:path";
 import { migrate, openSqlite, sqliteDb } from "@hub/web-kit/store/sqlite";
 import { MIGRATIONS_DIR } from "../store/migrations.ts";
 import { Store } from "../store/store.ts";
+import { parseAccount, planAccount, type AccountData } from "./account.ts";
 import { EXPORT_DIR, GithubError, githubConfigFrom, type GithubEnv } from "./github.ts";
-import { FOLLOWS_FILE, RestoreError, applyRestore, describePlan, parseExport, planRestore, readGithubExport } from "./restore.ts";
+import { FOLLOWS_FILE, RestoreError, applyRestore, describePlan, parseExport, planRestore, readGithubExport, type ExportData } from "./restore.ts";
 
 const LOCAL_USER = "local";
 
 export interface RestoreOptions {
   folder: string | null;
+  file?: string;
   github: boolean;
   apply: boolean;
   user: string | null;
@@ -38,15 +41,15 @@ export function parseArgs(argv: string[]): RestoreOptions {
     if (a === "--" && i === 0) continue; // pnpm restore -- --apply: pnpm passes the separator on
     if (a === "--apply") o.apply = true;
     else if (a === "--from-github") o.github = true;
-    else if (a === "--from-folder" && v) {
-      o.folder = v;
+    else if ((a === "--from-folder" || a === "--from-file") && v) {
+      o[a === "--from-file" ? "file" : "folder"] = v;
       i++;
     } else if (a === "--user" && v) {
       o.user = v;
       i++;
     } else throw usage(`unknown or incomplete argument ${a}`);
   }
-  if (o.github === Boolean(o.folder)) throw usage("give one of --from-folder <dir> or --from-github");
+  if (Number(o.github) + Number(Boolean(o.folder)) + Number(Boolean(o.file)) !== 1) throw usage("give one of --from-file <file>, --from-folder <dir> or --from-github");
   return o;
 }
 
@@ -76,11 +79,15 @@ export async function main(argv: string[], env: CliEnv, fetchFn?: typeof fetch):
   if (o.github && config.missing.length) {
     return { lines: [`radar restore: not configured, nothing read: missing ${config.missing.join(", ")} (README, « The GitHub export »)`], code: 2 };
   }
-  let text: { follows: string; history: string };
-  let data;
+  let data: ExportData | AccountData;
   try {
-    text = o.folder ? readFolderExport(o.folder) : await readGithubExport(config, fetchFn);
-    data = parseExport(text.follows, text.history);
+    if (o.file) {
+      if (!existsSync(o.file)) throw new RestoreError(`no file ${resolve(o.file)}`);
+      data = parseAccount(readFileSync(o.file, "utf8"));
+    } else {
+      const text = o.folder ? readFolderExport(o.folder) : await readGithubExport(config, fetchFn);
+      data = parseExport(text.follows, text.history);
+    }
   } catch (e) {
     if (e instanceof GithubError || e instanceof RestoreError) return { lines: [`radar restore: ${e.message}`], code: 1 };
     throw e;
@@ -102,13 +109,14 @@ export async function main(argv: string[], env: CliEnv, fetchFn?: typeof fetch):
     if (!user && userId !== LOCAL_USER) {
       return { lines: [`radar restore: no account ${userId} in ${dbPath}: sign in once to create it, or give another --user`], code: 2 };
     }
-    const plan = await planRestore(db, userId, data);
+    const account = "reports" in data ? await planAccount(db, userId, data) : null;
+    const plan = account ?? (await planRestore(db, userId, data));
     if (fresh && !o.apply) return { lines: [`radar restore: no store at ${dbPath} yet (RADAR_DB): --apply creates it`, ...describePlan(plan, false)], code: 0 };
     if (o.apply && plan.statements.length) {
       if (!user) await new Store(db).ensureUser(LOCAL_USER, "Local user");
       await applyRestore(db, plan);
     }
-    return { lines: describePlan(plan, o.apply), code: 0 };
+    return { lines: [...describePlan(plan, o.apply), ...(account ? [`  ${Object.entries(account.more).map(([k, n]) => `${k}: ${n} added`).join(", ")}`] : [])], code: 0 };
   } finally {
     sqlite.close();
   }

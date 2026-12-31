@@ -9,7 +9,7 @@
 //   store has unseen is marked seen. A second restore of the same files plans nothing.
 //
 // Portable (no node:fs): the CLI reads a folder, `readGithubExport` reads the repo through the export's client.
-import { CATEGORIES, FEEDBACKS, FOLLOW_STATUSES, InputError, parseLink, parseProgress, type Category, type Feedback, type FollowStatus, type Progress } from "../core/model.ts";
+import { CATEGORIES, FEEDBACKS, FOLLOW_STATUSES, InputError, parseLink, parseProgress, type Category, type Feedback, type FollowStatus, type Item, type Progress } from "../core/model.ts";
 import { parseRelevance, type Relevance } from "../core/relevance.ts";
 import { parseReportSettings, type ReportSettings } from "../core/report.ts";
 import type { SqlDb, Statement } from "@hub/web-kit/store";
@@ -53,6 +53,8 @@ export interface ExportedSeen {
   feedback: Feedback | null;
   savedAt: string | null;
   audioUrl: string | null;
+  /** What the account's own export says besides (./account.ts); a history's item is seen, and nothing more is known. */
+  more?: Pick<Item, "seen" | "seenAt" | "priority" | "score" | "minutes"> & { summary: string };
 }
 
 export interface ExportData {
@@ -62,7 +64,7 @@ export interface ExportData {
 
 // --- reading and checking the files ---
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function document(file: string, text: string, key: string): unknown[] {
   let v: unknown;
@@ -85,7 +87,7 @@ function document(file: string, text: string, key: string): unknown[] {
 }
 
 /** A field's reader: its value checked, or a RestoreError naming the file and the field. */
-function fields(file: string, at: string, o: unknown) {
+export function fields(file: string, at: string, o: unknown) {
   if (!isObject(o)) throw new RestoreError(`${file}: ${at} must be an object`);
   const bad = (field: string, what: string): never => {
     throw new RestoreError(`${file}: ${at}.${field} ${what}`);
@@ -110,9 +112,14 @@ function fields(file: string, at: string, o: unknown) {
 
 /** The two files read and checked: their format first, then each entry. Throws a RestoreError on the first fault. */
 export function parseExport(followsText: string, historyText: string): ExportData {
+  const follows = readFollows(FOLLOWS_FILE, document(FOLLOWS_FILE, followsText, "follows"));
+  return { follows, seen: document(HISTORY_FILE, historyText, "seen").map((raw, i) => readSeen(HISTORY_FILE, `seen[${i}]`, raw)) };
+}
+
+export function readFollows(file: string, list: unknown[]): ExportedFollow[] {
   const ids = new Set<string>();
-  const follows = document(FOLLOWS_FILE, followsText, "follows").map((raw, i): ExportedFollow => {
-    const f = fields(FOLLOWS_FILE, `follows[${i}]`, raw);
+  return list.map((raw, i): ExportedFollow => {
+    const f = fields(file, `follows[${i}]`, raw);
     const id = f.str("id", 200);
     if (ids.has(id)) f.bad("id", `repeats ${id}`);
     ids.add(id);
@@ -122,7 +129,7 @@ export function parseExport(followsText: string, historyText: string): ExportDat
     if (!FOLLOW_STATUSES.includes(status)) f.bad("status", `must be one of ${FOLLOW_STATUSES.join(", ")}`);
     if (!Array.isArray(f.o.sources)) f.bad("sources", "must be a list");
     const sources = (f.o.sources as unknown[]).map((rawS, j): ExportSource => {
-      const s = fields(FOLLOWS_FILE, `follows[${i}].sources[${j}]`, rawS);
+      const s = fields(file, `follows[${i}].sources[${j}]`, rawS);
       if (!isObject(s.o.settings)) s.bad("settings", "must be an object");
       return { source: s.str("source", 100), ref: s.str("ref"), settings: s.o.settings as Record<string, unknown> };
     });
@@ -140,26 +147,26 @@ export function parseExport(followsText: string, historyText: string): ExportDat
       sources,
     };
   });
-  const seen = document(HISTORY_FILE, historyText, "seen").map((raw, i): ExportedSeen => {
-    const s = fields(HISTORY_FILE, `seen[${i}]`, raw);
-    const feedback = (s.o.feedback ?? null) as Feedback | null;
-    if (feedback && !FEEDBACKS.includes(feedback)) s.bad("feedback", `must be one of ${FEEDBACKS.join(", ")}`);
-    return {
-      id: s.str("id", 200),
-      followId: s.str("followId", 200),
-      source: s.str("source", 100),
-      externalId: s.str("externalId"),
-      title: s.anyText("title"),
-      detail: s.anyText("detail"),
-      url: s.optional("url"),
-      publishedAt: s.optional("publishedAt", 40),
-      createdAt: s.str("createdAt", 40),
-      feedback,
-      savedAt: s.optional("savedAt", 40),
-      audioUrl: s.optional("audioUrl"),
-    };
-  });
-  return { follows, seen };
+}
+
+export function readSeen(file: string, at: string, raw: unknown): ExportedSeen {
+  const s = fields(file, at, raw);
+  const feedback = (s.o.feedback ?? null) as Feedback | null;
+  if (feedback && !FEEDBACKS.includes(feedback)) s.bad("feedback", `must be one of ${FEEDBACKS.join(", ")}`);
+  return {
+    id: s.str("id", 200),
+    followId: s.str("followId", 200),
+    source: s.str("source", 100),
+    externalId: s.str("externalId"),
+    title: s.anyText("title"),
+    detail: s.anyText("detail"),
+    url: s.optional("url"),
+    publishedAt: s.optional("publishedAt", 40),
+    createdAt: s.str("createdAt", 40),
+    feedback,
+    savedAt: s.optional("savedAt", 40),
+    audioUrl: s.optional("audioUrl"),
+  };
 }
 
 // --- reading the files from the repo ---
@@ -220,6 +227,8 @@ export interface RestorePlan {
   sources: { added: number; kept: number };
   /** added: new seen items; marked: items the store had unseen; skipped: their follow is not in follows.json. */
   seen: { added: number; marked: number; kept: number; skipped: number };
+  /** The export's ids, and the store's for them: what else points to a follow or an item finds it. */
+  ids: { follows: Map<string, string>; items: Map<string, string> };
   /** The writes, in order, applied as one batch. */
   statements: Statement[];
 }
@@ -263,7 +272,10 @@ export async function planRestore(
   { now = () => new Date(), newId = () => crypto.randomUUID() }: { now?: () => Date; newId?: () => string } = {},
 ): Promise<RestorePlan> {
   const stamp = now().toISOString();
+  const followIds = new Map<string, string>(); // export id -> the store's id, for the history
+  const itemIds = new Map<string, string>();
   const plan: RestorePlan = {
+    ids: { follows: followIds, items: itemIds },
     userId,
     follows: { added: [], updated: [], kept: 0 },
     sources: { added: 0, kept: 0 },
@@ -296,7 +308,6 @@ export async function planRestore(
 
   const idTaken = async (table: "follows" | "items", id: string): Promise<boolean> =>
     Boolean(await db.first<{ id: string }>(`SELECT id FROM ${table} WHERE id = ?`, [id]));
-  const followIds = new Map<string, string>(); // export id -> the store's id, for the history
   const usedIds = new Set<string>();
 
   for (const f of data.follows) {
@@ -352,7 +363,7 @@ export async function planRestore(
     [userId],
   );
   const known = new Map(items.map((i) => [itemKey(i.follow_id, i.source, i.external_id), i]));
-  const planned = new Set<string>();
+  const planned = new Map<string, string>();
   for (const s of data.seen) {
     const followId = followIds.get(s.followId);
     if (!followId) {
@@ -360,26 +371,28 @@ export async function planRestore(
       continue;
     }
     const key = itemKey(followId, s.source, s.externalId);
-    if (planned.has(key)) continue;
-    planned.add(key);
     const have = known.get(key);
+    const id = planned.get(key) ?? have?.id ?? (!usedIds.has(s.id) && !(await idTaken("items", s.id)) ? s.id : newId());
+    itemIds.set(s.id, id);
+    if (planned.has(key)) continue;
+    planned.set(key, id);
+    const { seen = true, seenAt = null, priority = "later", score = null, minutes = null, summary = "" } = s.more ?? {};
     // what the store does not say is filled from the export
     if (have && ((s.feedback && !have.feedback) || (s.savedAt && !have.saved_at))) {
       plan.statements.push({ sql: "UPDATE items SET feedback = COALESCE(feedback, ?), saved_at = COALESCE(saved_at, ?) WHERE user_id = ? AND id = ?", params: [s.feedback, s.savedAt, userId, have.id] });
     }
-    if (have?.seen === 1) plan.seen.kept++;
+    if (have && (have.seen === 1 || !seen)) plan.seen.kept++;
     else if (have) {
       plan.seen.marked++;
-      plan.statements.push({ sql: "UPDATE items SET seen = 1 WHERE user_id = ? AND id = ?", params: [userId, have.id] });
+      plan.statements.push({ sql: "UPDATE items SET seen = 1, seen_at = COALESCE(seen_at, ?) WHERE user_id = ? AND id = ?", params: [seenAt, userId, have.id] });
     } else {
-      const id = !usedIds.has(s.id) && !(await idTaken("items", s.id)) ? s.id : newId();
       usedIds.add(id);
       plan.seen.added++;
       plan.statements.push({
         sql: `INSERT OR IGNORE INTO items
-                (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, audio_url, published_at, priority, seen, feedback, saved_at, created_at)
-              VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'later', 1, ?, ?, ?)`,
-        params: [id, userId, followId, s.source, s.externalId, s.title, s.detail, s.url, s.audioUrl, s.publishedAt, s.feedback, s.savedAt, s.createdAt],
+                (id, user_id, follow_id, source, external_id, content_hash, title, detail, url, audio_url, published_at, priority, seen, feedback, saved_at, created_at, seen_at, score, minutes, summary)
+              VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [id, userId, followId, s.source, s.externalId, s.title, s.detail, s.url, s.audioUrl, s.publishedAt, priority, seen ? 1 : 0, s.feedback, s.savedAt, s.createdAt, seenAt, score, minutes, summary],
       });
     }
   }

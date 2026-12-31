@@ -13,6 +13,8 @@ import { setupVideos } from './videos.js';
 import { setupStart } from './start.js';
 import { setupRecipes } from './recipes.js';
 import { setupDoor } from './door.js';
+import { setupHost } from './host.js';
+import { setupImport } from './import.js';
 import { setupServices } from './services.js';
 import { deviceLabel, passkeysAvailable, registerPasskey, signInWithPasskey } from './passkey.js';
 
@@ -428,7 +430,7 @@ async function answerSuggestion(id, action) {
 }
 
 function renderReports() {
-  const mail = mailView(S.offline ? null : S.mail);
+  const mail = mailView(S.offline ? null : S.mail, Boolean(S.me && S.me.mode === 'local' && onThisPc));
   $('mail-state').textContent = mail.text;
   $('mail-test').hidden = !mail.can;
   const with_ = reported(visibleFollows());
@@ -540,6 +542,8 @@ setInterval(() => {
 }, 15000);
 
 let safety = null;
+const DATA_BUTTONS = '<button class="btn" id="export">Exporter mes données</button><button class="btn" id="import">Reprendre des données</button><a class="btn" href="/api/account/opml" download>Mes flux (OPML)</a>';
+
 function renderAccount() {
   const me = S.me;
   if (!me) {
@@ -547,13 +551,13 @@ function renderAccount() {
     return;
   }
   if (me.mode === 'local') {
-    $('account').innerHTML = `<p><b>Mode local</b> : un seul utilisateur, sur ce PC, sans connexion.</p><button class="btn" id="export">Exporter mes données</button>`;
+    $('account').innerHTML = `<p><b>Mode local</b> : un seul utilisateur, sur ce PC, sans connexion.</p>${DATA_BUTTONS}`;
     return;
   }
   $('account').innerHTML =
     `<p>${me.user.id === 'local' ? 'Cet appareil est connecté à ton Radar.' : `Connecté : <b>${esc(me.user.displayName)}</b>`}</p><section id="account-safety" class="opts" hidden></section>` +
     (me.user.id === 'local' && onThisPc ? '' : '<button class="btn" id="add-passkey">Ajouter une passkey (cet appareil)</button>') +
-    '<button class="btn" id="export">Exporter mes données</button>' +
+    DATA_BUTTONS +
     '<button class="btn" id="logout">Se déconnecter</button>' +
     (me.user.id === 'local' ? '' : '<button class="btn danger" id="delete-account">Supprimer mon compte</button>'); // the PC's own data: its file
   // The kit's panel of the passkeys, the devices signed in and the last events: one element, put back at each drawing.
@@ -684,6 +688,7 @@ async function load() {
   void audio.refresh();
   door.refresh();
   void services.refresh();
+  void host.refresh();
   actions.refresh();
   trials.refresh();
 }
@@ -1265,6 +1270,7 @@ document.addEventListener('click', async (e) => {
     window.location.assign('/api/account/export');
     return;
   }
+  if (b.id === 'import') return importing.open();
   if (b.id === 'github-run') {
     b.disabled = true;
     b.textContent = 'Export en cours…';
@@ -1492,6 +1498,16 @@ const door = setupDoor({
 });
 
 const services = setupServices({ api, toast, failed });
+/** An AI, a key or a mailbox changed: what the page offers with them follows. */
+async function plugged() {
+  [S.mail, S.ai] = await Promise.all([api.mail().catch(() => null), api.ai().catch(() => null)]);
+  srcKinds = null;
+  renderReports();
+  actions.refresh();
+  void services.refresh();
+}
+const importing = setupImport({ api, toast, done: () => void load() });
+const host = setupHost({ api, toast, failed, changed: () => void plugged(), loadAi: () => import('/kit/ai-choice.js') });
 
 window.addEventListener('online', load);
 

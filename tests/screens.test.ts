@@ -3,6 +3,7 @@
 // called is one the server answers, every button and every field of the page belongs to a piece, and back.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createAiChoice, memoryVault } from "@hub/web-kit/ai";
 import { sqliteDb } from "@hub/web-kit/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { type AuthMode, createRadar } from "../src/api/radar.ts";
@@ -36,7 +37,7 @@ const same = (address: string) => address.replace(/:[A-Za-z]+(\{[^}]*\})?/g, ":x
 const db = sqliteDb(memoryDb());
 const routes = new Set(
   ([{ mode: "local", userId: "local", door: doorOf(db, { port: 8790, userId: "local" }) }, { mode: "passkey", origin: "http://localhost:8790" }] as AuthMode[])
-    .flatMap((auth) => createRadar({ db, auth }).routes)
+    .flatMap((auth) => createRadar({ db, auth, aiChoice: createAiChoice({ vault: memoryVault(), mayChange: () => true }).routes }).routes)
     .filter((r) => r.method !== "ALL")
     .map((r) => `${r.method} ${same(r.path)}`),
 );

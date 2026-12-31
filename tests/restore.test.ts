@@ -248,7 +248,7 @@ describe("pnpm restore", () => {
   it("reads its arguments: one source, --apply, --user, pnpm's separator", () => {
     expect(parseArgs(["--", "--from-folder", "x", "--apply", "--user", "u"])).toEqual({ folder: "x", github: false, apply: true, user: "u" });
     expect(parseArgs(["--from-github"])).toEqual({ folder: null, github: true, apply: false, user: null });
-    expect(() => parseArgs([])).toThrow(/give one of --from-folder <dir> or --from-github/);
+    expect(() => parseArgs([])).toThrow(/give one of --from-file <file>, --from-folder <dir> or --from-github/);
     expect(() => parseArgs(["--from-github", "--from-folder", "x"])).toThrow(/give one of/);
     expect(() => parseArgs(["--from-folder"])).toThrow(/unknown or incomplete argument --from-folder/);
   });

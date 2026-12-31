@@ -110,6 +110,11 @@ export class SourceStore {
     return toSource((await this.db.first<Row>("SELECT * FROM follow_sources WHERE id = ?", [id]))!);
   }
 
+  /** Those that failed for want of a key or of a mailbox are due at once, now that it is there. */
+  async retry(sources: readonly string[]): Promise<void> {
+    await this.db.run(`UPDATE follow_sources SET next_due_at = ? WHERE error_count > 0 AND source IN (${sources.map(() => "?").join(", ")})`, [this.iso(), ...sources]);
+  }
+
   /**
    * The user's releases to come after `from` (ISO), soonest first, at most `limit`: those of their started follows
    * (a follow « À voir » is left out, as its items are), one per external id (two sources of one follow agreeing).
