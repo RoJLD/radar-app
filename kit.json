@@ -24,6 +24,7 @@
         "RADAR_SMTP_PASSWORD": "",
         "RADAR_MAIL_TO": "",
         "RADAR_AI": "",
+        "BRAIN_HOME": "{tmp}/brain",
         "RADAR_SHARE_PORT": "",
         "RADAR_SHARE_ORIGIN": "",
         "RADAR_GITHUB_REPO": "",

@@ -258,6 +258,12 @@ export class Store {
     return (await this.listItems(userId)).map((i) => ({ ...i, summary: summaries.get(i.id) ?? "" }));
   }
 
+  /** Every item of the user's, with its summary: the account's export. */
+  async everythingWithSummary(userId: string): Promise<(Item & { summary: string })[]> {
+    const rows = await this.db.all<ItemRow & { summary: string }>("SELECT * FROM items WHERE user_id = ? ORDER BY seen, created_at DESC, rowid DESC", [userId]);
+    return rows.map((r) => ({ ...toItem(r), summary: r.summary }));
+  }
+
   /**
    * Adds an item unless the same (follow, source, external id) is already there: the deduplication.
    * Returns the new item, or null for a duplicate or a follow that is not the user's.

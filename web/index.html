@@ -112,6 +112,41 @@
     <div class="account-box" id="account"></div>
     <div id="door" hidden><h3 class="group">Sur ton téléphone</h3><div class="account-box" id="door-box"></div></div>
     <div id="services" hidden><h3 class="group">Au démarrage et en arrière-plan</h3><div id="services-box"></div></div>
+    <div id="ai-box" hidden><h3 class="group">L’IA de Radar</h3><p class="tag">Elle écrit les synthèses des rapports, répond à tes questions et propose des idées. Radar marche aussi sans elle.</p><div class="account-box panel" id="ai-choice"></div></div>
+    <div id="host" hidden>
+      <h3 class="group">Branchements</h3>
+      <p class="tag">Ces réglages restent sur ce PC, dans ton dossier personnel, et les copies de tes données ne les contiennent pas. Une clé ou un mot de passe enregistré n’est plus jamais affiché.</p>
+      <details class="plug"><summary><b>YouTube</b> <span class="tag" id="host-youtube-state"></span></summary>
+        <form class="src-form" id="host-youtube">
+          <p class="tag">Pour suivre des chaînes. La clé est gratuite : dans <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>, active « YouTube Data API v3 », puis crée une clé d’API.</p>
+          <label class="field">Clé de l’API<input id="yt-key" name="key" type="password" autocomplete="off" required></label>
+          <div class="row end"><button class="btn" type="button" id="host-youtube-off">Ne plus utiliser</button><button class="btn primary" type="submit">Enregistrer</button></div>
+        </form>
+      </details>
+      <details class="plug"><summary><b>La boîte qui envoie tes rapports</b> <span class="tag" id="host-mail-state"></span></summary>
+        <form class="src-form" id="host-mail">
+          <label class="field">Son adresse e-mail<input id="smtp-user" name="user" type="email" autocomplete="off" required></label>
+          <label class="field">Son mot de passe d’application<input id="smtp-password" name="password" type="password" autocomplete="off"></label>
+          <p class="tag">Pas celui du compte. Chez Google, il se crée sur <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">cette page</a>, une fois la validation en deux étapes activée.</p>
+          <label class="field">L’adresse qui reçoit (vide : la même)<input id="smtp-to" name="to" type="email" autocomplete="off"></label>
+          <label class="field">Serveur d’envoi SMTP (inutile pour Gmail)<input id="smtp-host" name="host" placeholder="smtp.exemple.fr" autocapitalize="off" spellcheck="false"></label>
+          <label class="field">Port (vide : 465)<input id="smtp-port" name="port" inputmode="numeric" maxlength="5"></label>
+          <div class="row end"><button class="btn" type="button" id="host-mail-off">Ne plus utiliser</button><button class="btn primary" type="submit">Enregistrer</button></div>
+        </form>
+      </details>
+      <details class="plug"><summary><b>La boîte de tes alertes</b> <span class="tag" id="host-inbox-state"></span></summary>
+        <form class="src-form" id="host-inbox">
+          <p class="tag">Celle qui reçoit les alertes leboncoin, Dealabs et idealo, de préférence une boîte qui ne sert qu’à ça. Radar n’y change rien.</p>
+          <label class="field">Son adresse e-mail<input id="imap-user" name="user" type="email" autocomplete="off" required></label>
+          <label class="field">Son mot de passe d’application<input id="imap-password" name="password" type="password" autocomplete="off"></label>
+          <label class="field">Dossier ou libellé à lire (vide : la boîte de réception)<input id="imap-folder" name="folder"></label>
+          <label class="field">Serveur de lecture IMAP (inutile pour Gmail)<input id="imap-host" name="host" placeholder="imap.exemple.fr" autocapitalize="off" spellcheck="false"></label>
+          <label class="field">Port (vide : 993)<input id="imap-port" name="port" inputmode="numeric" maxlength="5"></label>
+          <div class="row end"><button class="btn" type="button" id="host-inbox-test">Essayer</button><button class="btn" type="button" id="host-inbox-off">Ne plus utiliser</button><button class="btn primary" type="submit">Enregistrer</button></div>
+        </form>
+      </details>
+      <label class="switch"><span><b>Garder le lien avec le hub</b><br><span class="tag" id="host-hub-state"></span></span><input type="checkbox" id="host-hub"></label>
+    </div>
     <h3 class="group">Sauvegarde GitHub</h3>
     <div class="account-box" id="github-export"></div>
   </section>
@@ -151,6 +186,16 @@
     <label class="field" id="acc-ask"><span>Pour qui, ou pour quel outil ?</span><input id="acc-name" required maxlength="60" autocomplete="off" placeholder="Mon équipe, mon lecteur de flux…"></label>
     <div id="acc-urls"></div>
     <div class="row end"><button type="button" class="btn" id="acc-close">Fermer</button><button class="btn primary" id="acc-create">Créer</button></div>
+  </form>
+</dialog>
+
+<dialog id="imp-dlg" aria-labelledby="imp-title">
+  <form class="src-form" id="imp-form">
+    <h3 id="imp-title">Reprendre des données</h3>
+    <p class="tag">Choisis le fichier de « Exporter mes données », ou la liste de flux (OPML) d’un autre lecteur. Radar montre d’abord ce qu’il ajouterait. Il n’efface rien.</p>
+    <label class="field">Le fichier<input id="imp-file" type="file" accept=".json,.opml,.xml,application/json,text/xml,text/x-opml" required></label>
+    <div id="imp-said" role="status"></div>
+    <div class="row end"><button class="btn" type="button" id="imp-close">Annuler</button><button class="btn primary" type="submit" disabled>Ajouter à mon Radar</button></div>
   </form>
 </dialog>
 

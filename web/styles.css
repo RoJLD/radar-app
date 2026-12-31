@@ -113,8 +113,8 @@ dialog#rp-dlg::backdrop{background:rgb(0 0 0/.45)}
 @media(max-width:560px){.tabs-in{padding:0 4px}.tabs button{font-size:14px;padding:0 2px}}
 
 /* attaching a source to a follow */
-dialog#src-dlg,dialog#acc-dlg,dialog#door-dlg,dialog#act-dlg,dialog#try-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
-dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dialog#act-dlg::backdrop,dialog#try-dlg::backdrop{background:rgb(0 0 0/.45)}
+dialog#src-dlg,dialog#acc-dlg,dialog#door-dlg,dialog#act-dlg,dialog#try-dlg,dialog#imp-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
+dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dialog#act-dlg::backdrop,dialog#try-dlg::backdrop,dialog#imp-dlg::backdrop{background:rgb(0 0 0/.45)}
 .src-form{display:grid;gap:12px}
 .src-form h3{margin:0}
 .src-form .field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
@@ -213,3 +213,8 @@ main>section:not([id]){margin-top:16px!important}
 .start li+li{margin-top:6px}
 .recipe .card{background:var(--bg)}
 .recipe{scroll-margin-top:64px}
+.plug{background:var(--card);border-radius:16px;padding:14px 20px;margin-top:8px}.plug summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}.plug form{margin-top:12px}.plug .row{flex-wrap:wrap}#host .switch{margin-top:8px}
+.panel{display:block}.panel h3{display:none}.panel .mute{color:var(--mute);font-size:14px}.panel p{margin:0 0 10px}.panel label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.panel input,.panel select{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.panel button{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 16px;background:var(--bg);cursor:pointer}.panel button.primary{background:var(--ui-primary);color:var(--ui-on-primary);border-color:var(--ui-primary)}
+#imp-file{padding:9px 12px}#imp-said ul{margin:0;padding-left:20px}#imp-said li{overflow-wrap:anywhere}

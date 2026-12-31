@@ -182,7 +182,7 @@
             }
           }
         },
-        "order": 15
+        "order": 17
       },
       "arriere-plan": {
         "kind": "form",
@@ -202,7 +202,122 @@
             }
           }
         },
-        "order": 19
+        "order": 21
+      },
+      "reprise": {
+        "kind": "form",
+        "title": "Reprendre des données",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "fichier": {
+              "type": "string",
+              "title": "Un export de Radar, ou une liste de flux OPML"
+            }
+          }
+        },
+        "order": 14
+      },
+      "ia": {
+        "kind": "table",
+        "title": "L’IA de Radar",
+        "rows": {
+          "sample": [
+            {
+              "label": "Ollama répond, avec le modèle mistral-small",
+              "detail": "Tout reste sur l’ordinateur de Radar"
+            }
+          ]
+        },
+        "order": 23
+      },
+      "youtube": {
+        "kind": "form",
+        "title": "YouTube",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cle": {
+              "type": "string",
+              "title": "Clé de l’API"
+            }
+          }
+        },
+        "order": 24
+      },
+      "envoi": {
+        "kind": "form",
+        "title": "La boîte qui envoie tes rapports",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "adresse": {
+              "type": "string",
+              "title": "Son adresse e-mail"
+            },
+            "mot-de-passe": {
+              "type": "string",
+              "title": "Son mot de passe d’application"
+            },
+            "destinataire": {
+              "type": "string",
+              "title": "L’adresse qui reçoit"
+            },
+            "serveur": {
+              "type": "string",
+              "title": "Serveur d’envoi SMTP"
+            },
+            "port": {
+              "type": "string",
+              "title": "Port"
+            }
+          }
+        },
+        "order": 25
+      },
+      "alertes": {
+        "kind": "form",
+        "title": "La boîte de tes alertes",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "adresse": {
+              "type": "string",
+              "title": "Son adresse e-mail"
+            },
+            "mot-de-passe": {
+              "type": "string",
+              "title": "Son mot de passe d’application"
+            },
+            "dossier": {
+              "type": "string",
+              "title": "Dossier ou libellé à lire"
+            },
+            "serveur": {
+              "type": "string",
+              "title": "Serveur de lecture IMAP"
+            },
+            "port": {
+              "type": "string",
+              "title": "Port"
+            }
+          }
+        },
+        "order": 26
+      },
+      "lien-du-hub": {
+        "kind": "form",
+        "title": "Le hub",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "garder": {
+              "type": "string",
+              "title": "Garder le lien avec le hub"
+            }
+          }
+        },
+        "order": 29
       }
     },
     "actions": [
@@ -225,70 +340,88 @@
         "order": 12
       },
       {
+        "id": "reprendre",
+        "label": "Reprendre des données",
+        "verb": "reprendre",
+        "order": 13
+      },
+      {
         "id": "se-deconnecter",
         "label": "Se déconnecter",
         "verb": "se-deconnecter",
-        "order": 13
+        "order": 15
       },
       {
         "id": "supprimer-mon-compte",
         "label": "Supprimer mon compte",
         "verb": "supprimer-mon-compte",
-        "order": 14
+        "order": 16
       },
       {
         "id": "relier-un-appareil",
         "label": "Relier un appareil",
         "verb": "relier-un-appareil",
-        "order": 16
+        "order": 18
       },
       {
         "id": "installer-le-certificat",
         "label": "Installer le certificat (une fois)",
         "verb": "installer-le-certificat",
-        "order": 17
+        "order": 19
       },
       {
         "id": "refermer",
         "label": "Refermer",
         "verb": "refermer",
-        "order": 18
+        "order": 20
       },
       {
         "id": "relever-maintenant",
         "label": "Relever maintenant",
         "verb": "relever-maintenant",
-        "order": 20
+        "order": 22
+      },
+      {
+        "id": "essayer-les-alertes",
+        "label": "Essayer la boîte des alertes",
+        "verb": "essayer-les-alertes",
+        "order": 27
+      },
+      {
+        "id": "debrancher",
+        "label": "Ne plus utiliser",
+        "verb": "debrancher",
+        "order": 28
       },
       {
         "id": "exporter-vers-github",
         "label": "Exporter vers GitHub",
         "verb": "exporter-vers-github",
-        "order": 21
+        "order": 30
       },
       {
         "id": "aller-a-fil",
         "label": "Fil",
         "verb": "aller-a-fil",
-        "order": 22
+        "order": 31
       },
       {
         "id": "aller-a-suivis",
         "label": "Suivis",
         "verb": "aller-a-suivis",
-        "order": 23
+        "order": 32
       },
       {
         "id": "aller-a-rapports",
         "label": "Rapports",
         "verb": "aller-a-rapports",
-        "order": 24
+        "order": 33
       },
       {
         "id": "aller-a-gardes",
         "label": "Gardés",
         "verb": "aller-a-gardes",
-        "order": 25
+        "order": 34
       }
     ]
   },
@@ -508,6 +641,103 @@
       "buttons": [
         "v=gardes"
       ]
+    },
+    "reprendre": {
+      "calls": [
+        "POST /api/account/import"
+      ],
+      "leads_to": "same",
+      "on_device": "montre d’abord ce que le fichier ajouterait",
+      "buttons": [
+        "import",
+        "imp-close"
+      ],
+      "saves": {
+        "#imp-form": {
+          "imp-file": "reprise.fichier"
+        }
+      }
+    },
+    "ia": {
+      "calls": [
+        "GET /api/ai/choice",
+        "POST /api/ai/choice/:verb"
+      ],
+      "leads_to": "same",
+      "kit": "/kit/ai-choice.js"
+    },
+    "youtube": {
+      "calls": [
+        "PUT /api/host-settings/:part"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "#host-youtube": {
+          "yt-key": "youtube.cle"
+        }
+      }
+    },
+    "envoi": {
+      "calls": [
+        "PUT /api/host-settings/:part"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "#host-mail": {
+          "smtp-user": "envoi.adresse",
+          "smtp-password": "envoi.mot-de-passe",
+          "smtp-to": "envoi.destinataire",
+          "smtp-host": "envoi.serveur",
+          "smtp-port": "envoi.port"
+        }
+      }
+    },
+    "alertes": {
+      "calls": [
+        "PUT /api/host-settings/:part"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "#host-inbox": {
+          "imap-user": "alertes.adresse",
+          "imap-password": "alertes.mot-de-passe",
+          "imap-folder": "alertes.dossier",
+          "imap-host": "alertes.serveur",
+          "imap-port": "alertes.port"
+        }
+      }
+    },
+    "essayer-les-alertes": {
+      "calls": [
+        "POST /api/host-settings/inbox/test"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "host-inbox-test"
+      ]
+    },
+    "debrancher": {
+      "calls": [
+        "DELETE /api/host-settings/:part"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "host-youtube-off",
+        "host-mail-off",
+        "host-inbox-off"
+      ]
+    },
+    "lien-du-hub": {
+      "calls": [
+        "PUT /api/host-settings/:part",
+        "DELETE /api/host-settings/:part"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "host-hub": {
+          "host-hub": "lien-du-hub.garder"
+        }
+      }
     }
   },
   "loads": [
@@ -519,7 +749,8 @@
     "GET /api/startup",
     "GET /api/export/github",
     "GET /api/opening",
-    "GET /api/phone"
+    "GET /api/phone",
+    "GET /api/host-settings"
   ],
   "states": [
     "plein",

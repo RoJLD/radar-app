@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 // The globals each runtime gives (named here rather than through another dependency).
 const browser = Object.fromEntries(
   ["window", "document", "navigator", "location", "localStorage", "fetch", "Response", "Request", "URL", "URLSearchParams",
-    "AbortController", "atob", "btoa", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "console"].map((g) => [g, "readonly"]),
+    "AbortController", "FormData", "atob", "btoa", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "console"].map((g) => [g, "readonly"]),
 );
 const serviceWorker = { ...browser, self: "readonly", caches: "readonly", clients: "readonly" };
 const node = Object.fromEntries(["process", "Buffer", "console", "URL"].map((g) => [g, "readonly"]));

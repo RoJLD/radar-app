@@ -41,6 +41,8 @@ import { DEFAULT_SIGNALS, type SignalSettings } from "../core/signals.ts";
 import { DEFAULT_ALGORITHM } from "../core/ranking.ts";
 import { SharingStore } from "../store/sharing.ts";
 import { fluxRoutes } from "./flux.ts";
+import { hostRoutes, type HostSettings } from "./host-settings.ts";
+import { importRoutes } from "./import.ts";
 import { ingestApi } from "./ingest-api.ts";
 
 /** Local: one user and no sign-in; with a `door`, that user can open Radar to their other devices, which sign in. */
@@ -69,7 +71,11 @@ export interface RadarDeps {
   /** The reports by e-mail (src/mail/mail.ts, Node only). */
   mailer?: Mailer;
   /** Whether the host has an AI for the reports' summaries (src/node/ai.ts). */
-  ai?: boolean;
+  ai?: boolean | (() => boolean);
+  /** The choice of that AI from this computer's page (the kit's createAiChoice): one local user only. */
+  aiChoice?: Hono;
+  /** What the owner plugs in from this computer's page (src/node/host-settings.ts): one local user only. */
+  host?: HostSettings | null;
   /** Has the host's AI answer a question from its sources (src/node/ai.ts); none: the search alone. */
   answer?: Answer;
   sharing?: SharingStore;
@@ -118,7 +124,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, update, actions = new ActionStore(db), trials = new TrialStore(db), ideas = new IdeaStore(db), shareOrigin, packs = () => [], hubDigest = () => [], products, brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, aiChoice, host = null, answer, sharing = new SharingStore(db, reports), services = null, startup = null, update, actions = new ActionStore(db), trials = new TrialStore(db), ideas = new IdeaStore(db), shareOrigin, packs = () => [], hubDigest = () => [], products, brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -175,6 +181,8 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   app.route("/", serviceRoutes({ services, startup, signedIn, jsonBody }));
   // After the door's guard. It answers a change from this computer's own page only.
   if (update && auth.mode === "local") app.route("/", update);
+  if (aiChoice && auth.mode === "local") app.route("/", aiChoice);
+  app.route("/", hostRoutes({ host: auth.mode === "local" ? host : null, signedIn, jsonBody }));
 
   // The readers elsewhere, by their address alone.
   app.route("/", fluxRoutes({ store, sharing, actions, ...(shareOrigin && { origin: shareOrigin }) }));
@@ -189,7 +197,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
       exportedAt: new Date().toISOString(),
       user: { id: userId, displayName: await accounts.displayName(userId) },
       follows: await Promise.all(follows.map(async (f) => ({ ...f, sources: (await sources.list(userId, f.id)).map(({ source, ref, settings }) => ({ source, ref, settings })) }))),
-      items: await store.listItems(userId, undefined, { watchlist: true }),
+      items: await store.everythingWithSummary(userId),
       settings: await store.getSettings(userId),
       digests: await store.listDigests(userId),
       reports: await reports.list(userId),
@@ -203,6 +211,8 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
       passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),
     });
   });
+
+  app.route("/", importRoutes({ signedIn, jsonBody, db, store, sources, adapters }));
 
   // --- the private export to the user's GitHub repo (SPEC §8.1): the host's token, the host's owner only ---
   const githubState = (userId: string) => {
@@ -335,7 +345,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   app.route("/", recipeRoutes({ signedIn, store, sources, adapters, ...(products && { products }) }));
 
   // --- asking one's own watch (api/recall.ts) ---
-  app.route("/", recallRoutes({ signedIn, store, ...(answer && { answer }) }));
+  app.route("/", recallRoutes({ signedIn, store, ...(answer && { answer }), ...(typeof ai === "function" && { can: ai }) }));
 
   // --- the subjects on the rise (api/signals.ts) ---
   app.route("/", signalRoutes({ signedIn, store, settings: signals }));
@@ -424,7 +434,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
     return (await sharing.cut(userId, c.req.param("id"))) ? c.body(null, 204) : c.json({ error: "no such address" }, 404);
   });
 
-  app.get("/api/ai", async (c) => (await signedIn(c), c.json({ available: ai })));
+  app.get("/api/ai", async (c) => (await signedIn(c), c.json({ available: typeof ai === "function" ? ai() : ai })));
 
   // The e-mails go to the address the host names: the page sees it and may ask for a trial, never change it.
   const mailState = (userId: string) => {

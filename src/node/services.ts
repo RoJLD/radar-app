@@ -9,9 +9,10 @@ import { SERVICES, type Service, type Services, type Startup, type StartupState 
 /** What still works when the choices cannot be read: what sends or costs waits for its user to say so again. */
 const UNSURE: Record<Service, boolean> = { sources: true, reports: false, ai: false };
 
-/** Whether a service works; one that nobody turned off does. */
-export function servicesIn(dir: string, offered: readonly Service[], readNow: () => void): Services & { on(service: Service): boolean } {
+/** Whether a service works; one that nobody turned off does. `offers` may change while Radar runs: an AI chosen, or not. */
+export function servicesIn(dir: string, offers: readonly Service[] | (() => readonly Service[]), readNow: () => void): Services & { on(service: Service): boolean } {
   const path = join(dir, "services.json");
+  const offered = () => (typeof offers === "function" ? offers() : offers);
   /** Null when the file is there and does not say one on or off for each service it names. */
   const kept = (): Record<string, unknown> | null => {
     try {
@@ -24,11 +25,11 @@ export function servicesIn(dir: string, offered: readonly Service[], readNow: ()
   };
   const works = (choices: Record<string, unknown> | null, service: Service): boolean => (choices ? choices[service] !== false : UNSURE[service]);
   return {
-    on: (service) => offered.includes(service) && works(kept(), service),
+    on: (service) => offered().includes(service) && works(kept(), service),
     readNow,
     read() {
       const choices = kept();
-      return { ...Object.fromEntries(offered.map((s) => [s, works(choices, s)])), ...(!choices && { unsure: true }) };
+      return { ...Object.fromEntries(offered().map((s) => [s, works(choices, s)])), ...(!choices && { unsure: true }) };
     },
     set(service, value) {
       const choices = kept();

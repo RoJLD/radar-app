@@ -62,9 +62,27 @@ On Windows, « Radar - Mettre à jour » in the Start menu does it (`.\install.p
 
 Digest tab, « Au démarrage et en arrière-plan »: whether Radar starts with Windows, whether it reads your sources and prepares your reports by itself, and whether the AI writes their summaries. A change applies at once. If the file of these choices (`data/services.json`) is damaged, the reports and the AI stay off until you turn them on again. The start with Windows is a scheduled task of your user, `\Radar\Demarrer`, that the switch makes, enables or disables; it can be changed on that computer only. `.\tools\startup.ps1` says its state, `-On` and `-Off` change it.
 
+### What you plug in
+
+Digest tab, on the computer that runs Radar, with or without the hub and on any system:
+
+- « L’IA de Radar »: a model on this computer (Ollama, LM Studio) or a provider with your key. See « Summaries by an AI ».
+- « Branchements »: your YouTube key, the mailbox that sends the reports, the one that receives the alerts.
+- « Garder le lien avec le hub »: a Radar opened by its shortcut, or by an update, does not get the variables the hub gives the apps it starts. Once Radar has been opened from the hub, this switch keeps them (`HUB_BUS_URL`, its password, `HUB_DATA`) for the next starts. While the hub is away, everything else works.
+
+A change applies at once, except the hub's link, which is read at the start. These settings are in `~/.brain/secrets/hub-radar-settings` and `hub-radar-ai`, files of your user that are **not encrypted**, outside `data/` and its copies. A key or a password goes in and is never sent back to the page. They come before the variables below and before what `tools\settings.ps1` keeps, which still work; « Ne plus utiliser » gives those back.
+
+### Take your data out, and back in
+
+Digest tab, « Compte ». « Exporter mes données » gives one file with everything of yours. « Reprendre des données » reads it into another Radar, or into one that has data already: it shows what it would add, then adds it when you say so. It deletes nothing, and the same file read twice adds nothing. The addresses you gave to others, the passkeys and the past digests do not come back, nor do the settings above.
+
+The same button reads the list of feeds of another reader (OPML): a folder becomes a theme. « Mes flux (OPML) » gives yours. Only RSS feeds and YouTube channels known by their id have a place in it.
+
+For a file over 32 MB: `pnpm restore -- --from-file radar-export.json`, then the same with `--apply`.
+
 ### Reports by e-mail
 
-Optional. On Windows, `.\tools\settings.ps1` asks for the mailbox and its password on the computer, keeps them encrypted by Windows in `data/settings.xml`, and starts Radar again. Elsewhere, set these variables in the environment that starts the server, never in a file of this repository:
+Optional. Set it in the page (« Branchements »). On Windows, `.\tools\settings.ps1` also asks for the mailbox and its password on the computer, keeps them encrypted by Windows in `data/settings.xml`, and starts Radar again. Elsewhere, set these variables in the environment that starts the server, never in a file of this repository:
 
 | Variable | Value |
 |---|---|
@@ -98,7 +116,7 @@ A question is followed with the words that name its two sides. Its monthly repor
 leboncoin and idealo forbid robots, so Radar never opens their pages. You save a search there and turn on its e-mail (« Mes recherches », then the envelope), or make a keyword alert on Dealabs, or a price alert on idealo; Radar reads those e-mails.
 
 1. Best make a mailbox for these alerts alone: its password opens nothing of yours. In your usual mailbox, a filter on the senders forwards them to it ([Gmail's steps](https://support.google.com/mail/answer/10957)).
-2. On Windows, `.\tools\settings.ps1` asks for that mailbox and its password for applications. Elsewhere, set the variables below.
+2. Give that mailbox and its password for applications in the page, under « Branchements »; « Essayer » opens it once. `.\tools\settings.ps1` on Windows, or the variables below, do it too.
 3. In the Suivis tab, choose « Un produit sur leboncoin, Dealabs et idealo » with the words of your alert and your maximum price, or « Les erreurs de prix signalées sur Dealabs ».
 
 | Variable | Value |
@@ -216,7 +234,7 @@ Without the hub nothing changes.
 
 ### Summaries by an AI
 
-Optional; everything else works without it. `.\tools\settings.ps1` asks for it too. `RADAR_AI=claude` uses the Claude CLI of the machine, `RADAR_AI=api` the Claude API with `ANTHROPIC_API_KEY` from the environment. The titles and extracts of a report are then sent to it, for the follows where you ask for it.
+Optional; everything else works without it. Choose it in the Digest tab, « L’IA de Radar »: with Ollama or LM Studio on this computer nothing leaves it; with a provider, what you ask goes there, with your key. The limit you set there is for all the uses of a day. A slow model may take minutes, and the sources wait while it writes a report's summary. Until you choose one, the host's may serve: `RADAR_AI=claude` uses the Claude CLI of the machine, `RADAR_AI=api` the Claude API with `ANTHROPIC_API_KEY` from the environment. The titles and extracts of a report are then sent to it, for the follows where you ask for it.
 
 ### Reading Radar elsewhere
 

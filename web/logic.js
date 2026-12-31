@@ -138,9 +138,10 @@ export function reportLine(r) {
 }
 
 /** The e-mail's state in words (GET /api/mail); `can`: a trial may be asked. */
-export function mailView(state) {
+export function mailView(state, here = false) {
   if (!state) return { text: 'Indisponible hors ligne.', can: false };
   if (!state.allowed) return { text: 'Les e-mails de ce serveur sont ceux d’un autre compte.', can: false };
+  if (state.missing.length && here) return { text: 'Pas encore activé : donne la boîte qui envoie, dans l’onglet Digest, sous « Branchements ».', can: false };
   if (state.missing.length) return { text: `Pas encore activé. Pour la personne qui a installé Radar : il manque ${state.missing.join(', ')}.`, can: false };
   return { text: `Les rapports qui le demandent partent vers ${state.to}, et vers aucune autre adresse.`, can: true };
 }
