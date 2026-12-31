@@ -17,3 +17,38 @@ export async function openHub(place) {
     return "Hub d'apps ne s'est pas ouvert : ce serveur ne répond pas.";
   }
 }
+
+/**
+ * The hub's name, in its bar, opens the menu of hubs (ui/hubs.js). Nothing is loaded or asked before the first click; a
+ * click later than that is the menu's own. A load that fails is said on the button, and the next click tries again.
+ * @param {HTMLElement | null} button
+ * @param {{ current: string }} options `current`: this hub's id in the list
+ */
+export function hubMenu(button, { current }) {
+  if (!button) return;
+  const name = button.getAttribute("aria-label") ?? "";
+  const first = async () => {
+    if (button.hasAttribute("aria-busy")) return;
+    button.setAttribute("aria-busy", "true");
+    try {
+      const ui = /** @type {any} */ (globalThis);
+      if (!ui.hubui?.hubs) await script("/ui/hubs.js");
+      ui.hubui.hubs(button, { src: "/api/hub/hubs", current, open: openHub }).showPopover();
+      button.removeEventListener("click", first);
+      button.setAttribute("aria-label", name);
+    } catch {
+      button.setAttribute("aria-label", `${name} : le menu ne s'est pas chargé, clique encore`);
+    }
+    button.removeAttribute("aria-busy");
+  };
+  button.addEventListener("click", first);
+}
+
+const script = (/** @type {string} */ src) =>
+  new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = ok;
+    s.onerror = () => { s.remove(); no(new Error(src)); };
+    document.head.append(s);
+  });

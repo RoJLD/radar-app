@@ -499,12 +499,15 @@ packages:
     peerDependencies:
       '@hono/node-server': ^2.1.11
       '@simplewebauthn/server': ^14.2.1
+      age-encryption: ^0.3.1
       hono: ^4.13.23
       oauth4webapi: ^3.8.9
     peerDependenciesMeta:
       '@hono/node-server':
         optional: true
       '@simplewebauthn/server':
+        optional: true
+      age-encryption:
         optional: true
       oauth4webapi:
         optional: true

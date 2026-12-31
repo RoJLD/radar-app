@@ -5,26 +5,30 @@
 //   node tools/app.mjs restore [<copy>] [--apply]
 //   node tools/app.mjs place [here | network | cloudflare | server | key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply | --rehearse]
 //   node tools/app.mjs update [--apply [--expect <commit>]]
-//   node tools/app.mjs uninstall [--erase-data <app>] [--apply]
+//   node tools/app.mjs uninstall [--erase-data <app> | --erase-everywhere <app>] [--apply]
 //   node tools/app.mjs link --hub <hub folder> [--apply] | unlink [--apply]
-//   node tools/app.mjs access [me | private | internet | key] [--at <https address>] [--name <your name>] [--apply]
+//   node tools/app.mjs access [me | phone | private | internet | key] [--at <https address>] [--name <your name>] [--apply]
 //
 // Exit 0 done, 1 failed, 2 refused with nothing changed (the lifecycle contract's codes).
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { execFile, type Exec } from "../ai/node.ts";
 import { OpeningRefused } from "../opening/state.ts";
-import { access, accessLine, ownerKeyOf } from "./access.ts";
+import { access, accessLine, ownerKeyOf, withdraw } from "./access.ts";
+import { apartOf, isPackage, putApart } from "./apart.ts";
 import { readConfig, readLink, Refused, writeLink, type AloneConfig } from "./config.ts";
 import { closeCopies, copiesOf, copyFolder, copyStore, dailyCopy, folderCopiesOf, proveCopy, readMarks } from "./copies.ts";
-import { keptData, register, uninstall } from "./uninstall.ts";
+import { placesOf } from "./everywhere.ts";
+import { filesBeside, keptData, register, uninstall } from "./uninstall.ts";
 import { closeData } from "./private.ts";
 import { copyFromPlace, firstStart, place, readPlace, restore, type PlaceContext } from "./place.ts";
 import { beginAsked, endAsked, faultOf, VersionMoved } from "./progress.ts";
 import { Hub, sameFolder } from "./hub.ts";
-import { answering, ownProcess, startServer, stopServer } from "./server.ts";
+import { Tailscale, type Resolve } from "./tailscale.ts";
+import { answering, openServer, ownProcess, startedFrom, stopServer } from "./server.ts";
+import { sayChoice } from "./signed.ts";
 import { applyUpdate, planUpdate, readJournal, recover } from "./update.ts";
 
 export interface AloneOptions {
@@ -37,11 +41,13 @@ export interface AloneOptions {
   /** Shows a failure to someone who clicked an icon (--icon): a message box under Windows. */
   alert?: (text: string) => void;
   waitMs?: number;
+  /** The addresses a name leads to: the system's own answer by default. */
+  resolve?: Resolve;
   /** How long a new address on the internet is waited for: a minute by default. */
   addressWaitMs?: number;
 }
 
-const USAGE = "status | open [--no-window] | stop | copy [--daily] | restore [<copy>] [--apply] | place [here|network|cloudflare|server|key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply|--rehearse] | update [--apply [--expect <commit>]] | uninstall [--erase-data <app>] [--apply] | link --hub <folder> [--apply] | unlink [--apply] | access [me|private|internet|key] [--at <https address>] [--name <your name>] [--apply]";
+const USAGE = "status | open [--no-window] | stop | copy [--daily] | restore [<copy>] [--apply] | place [here|network|cloudflare|server|key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply|--rehearse] | update [--apply [--expect <commit>]] | uninstall [--erase-data <app> | --erase-everywhere <app>] [--apply] | link --hub <folder> [--apply] | unlink [--apply] | access [me|phone|private|internet|key] [--at <https address>] [--name <your name>] [--apply]";
 
 /* v8 ignore start: real windows, opened by hand only */
 function showPage(url: string): void {
@@ -60,7 +66,7 @@ function alertBox(text: string): void {
 
 /** Runs one command for the app in root; answers its exit code. */
 export async function runAlone(root: string, argv: readonly string[], options: AloneOptions = {}): Promise<number> {
-  const { exec = execFile, platform = process.platform, say = console.log, show = showPage, alert = alertBox, waitMs, addressWaitMs } = options;
+  const { exec = execFile, platform = process.platform, say = console.log, show = showPage, alert = alertBox, waitMs, addressWaitMs, resolve: resolveName } = options;
   let icon = false;
   // An update the app's page asked for: the page reads how it ended (./progress.ts).
   let asked: AloneConfig | null = null;
@@ -70,7 +76,7 @@ export async function runAlone(root: string, argv: readonly string[], options: A
       parsed = parseArgs({
         args: [...argv],
         allowPositionals: true,
-        options: { apply: { type: "boolean" }, "no-window": { type: "boolean" }, icon: { type: "boolean" }, port: { type: "string" }, hub: { type: "string" }, machine: { type: "string" }, at: { type: "string" }, name: { type: "string" }, from: { type: "string" }, daily: { type: "boolean" }, "erase-data": { type: "string" }, rehearse: { type: "boolean" }, expect: { type: "string" } },
+        options: { apply: { type: "boolean" }, "no-window": { type: "boolean" }, icon: { type: "boolean" }, port: { type: "string" }, hub: { type: "string" }, machine: { type: "string" }, at: { type: "string" }, name: { type: "string" }, from: { type: "string" }, daily: { type: "boolean" }, "erase-data": { type: "string" }, "erase-everywhere": { type: "string" }, rehearse: { type: "boolean" }, expect: { type: "string" }, gone: { type: "boolean" } },
       });
     } catch (e) {
       throw new Refused(`${(e as Error).message} (${USAGE})`);
@@ -80,17 +86,19 @@ export async function runAlone(root: string, argv: readonly string[], options: A
     const command = positionals[0] ?? "status";
     const run = commands[command];
     if (!run || positionals.length > (["access", "place", "restore"].includes(command) ? 2 : 1)) throw new Refused(`unknown command: ${positionals.join(" ")} (${USAGE})`);
-    const cfg = readConfig(root, v.port === undefined ? undefined : Number(v.port));
+    const port = v.port === undefined ? undefined : Number(v.port);
+    let cfg = readConfig(root, port);
+    if (!["status", "stop", "uninstall"].includes(command) && (await setApart(cfg, command === "open", exec, platform, (l) => say(`${cfg.app}: ${l}`)))) cfg = readConfig(root, port);
     if (command === "update" && v.apply && v.expect !== undefined) {
       asked = cfg;
       beginAsked(root);
     }
     const link = readLink(root);
     const ctx: Context = {
-      cfg, exec, platform, show, say: (l) => say(`${cfg.app}: ${l}`), waitMs, addressWaitMs,
+      cfg, exec, platform, show, say: (l) => say(`${cfg.app}: ${l}`), waitMs, addressWaitMs, resolveName,
       hub: link ? new Hub(link, exec, platform) : null,
       apply: v.apply === true, window: v["no-window"] !== true, hubFolder: v.hub, machine: v.machine, what: positionals[1], at: v.at, name: v.name,
-      from: v.from, daily: v.daily === true, erase: v["erase-data"], rehearse: v.rehearse === true, expect: v.expect,
+      from: v.from, daily: v.daily === true, erase: v["erase-everywhere"] ?? v["erase-data"], everywhere: v["erase-everywhere"] !== undefined, rehearse: v.rehearse === true, expect: v.expect, gone: v.gone === true,
     };
     if (command !== "status" && (await recover(cfg, ctx))) {
       ctx.say("the version from before the update is back");
@@ -113,6 +121,25 @@ export async function runAlone(root: string, argv: readonly string[], options: A
   }
 }
 
+/** Whether someone left a file in the data bucket. */
+const inBucket = (root: string) => existsSync(join(root, "data", "bucket")) && readdirSync(join(root, "data", "bucket"), { recursive: true, withFileTypes: true }).some((e) => e.isFile());
+
+/** A package's data out of its folder (./apart.ts); what the folder holds moves at an opening alone. True when it is done. */
+async function setApart(cfg: AloneConfig, move: boolean, exec: Exec, platform: string, say: (line: string) => void): Promise<boolean> {
+  if (!isPackage(cfg.root, cfg.app)) return false;
+  const holds = !cfg.apart && (existsSync(cfg.store) || filesBeside(cfg).length > 0 || inBucket(cfg.root));
+  if (holds && !move) return false;
+  if (!cfg.apart && !existsSync(apartOf(cfg.app)) && (await answering(cfg)) === "app" && !(await stopServer(cfg, exec, platform))) {
+    say(`its data stays in ${join(cfg.root, "data")} while it runs from elsewhere: stop it, then open it again`);
+    return false;
+  }
+  const { done, why, left } = putApart(cfg.root, apartOf(cfg.app), holds);
+  if (done === "moved") say(`its data is now in ${apartOf(cfg.app)}: deleting this folder leaves it`);
+  if (left) say(`a former copy of it could not be erased, and is in ${left}`);
+  if (done === "kept") say(`ITS DATA IS IN THIS FOLDER, and goes with it: ${why}`);
+  return done !== "kept";
+}
+
 interface Context {
   cfg: AloneConfig;
   hub: Hub | null;
@@ -121,6 +148,7 @@ interface Context {
   show: (url: string) => void;
   say: (line: string) => void;
   waitMs: number | undefined;
+  resolveName: Resolve | undefined;
   addressWaitMs: number | undefined;
   apply: boolean;
   window: boolean;
@@ -133,7 +161,9 @@ interface Context {
   from: string | undefined;
   daily: boolean;
   erase: string | undefined;
+  everywhere: boolean;
   rehearse: boolean;
+  gone: boolean;
   /** update: the only version to take, the one the person saw in the app's page. */
   expect: string | undefined;
 }
@@ -174,12 +204,13 @@ async function open(c: Context): Promise<void> {
     }
     say(`the hub did not open it (${r ? (r.out || r.err).trim().split(/\r?\n/).pop() : `no hub.ps1 in ${hub.link.hub}`}): opened alone`);
   }
-  const who = await answering(cfg);
+  let who = await answering(cfg);
+  // Another version's folder, on the same data: this one takes over.
+  if (who === "app" && !hub && startedFrom(cfg) !== cfg.root && (await stopServer(cfg, c.exec, c.platform))) who = await answering(cfg);
+  // Another command may have started one meanwhile: whose it is, is asked of that one too.
+  if (who === "none") who = await openServer(cfg, c.exec, c.platform, c.waitMs);
   if (who === "other") throw new Refused(`another program uses port ${cfg.port}`);
-  if (who === "none") {
-    await stopServer(cfg, c.exec, c.platform); // one that no longer answers
-    await startServer(cfg, c.waitMs);
-  } else if (!hub && !(await ownProcess(cfg, c.exec, c.platform))) {
+  if (who === "app" && !hub && !(await ownProcess(cfg, c.exec, c.platform))) {
     throw new Refused(`${cfg.app} already runs on port ${cfg.port}, started from another folder or by hand: its data may not be this folder's. Stop it first.`);
   }
   say(`http://127.0.0.1:${cfg.port}/`);
@@ -206,28 +237,35 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
     const opened = where === "here" ? await accessLine(cfg) : null;
     if (opened) say(opened);
     const copies = cfg.folder ? folderCopiesOf(cfg) : copiesOf(cfg);
-    if (cfg.folder) say(`its data in ${cfg.folder}`);
+    if (cfg.folder ?? cfg.apart) say(`its data in ${cfg.folder ?? cfg.apart}`);
     say(copies[0] ? `${copies.length} copies of the data, the last ${join(cfg.copies, copies[0])}` : "no copy of the data yet");
     const { proven } = readMarks(cfg);
     if (copies[0]) say(proven ? `a copy was restored apart and found whole on ${proven.at.slice(0, 10)}` : "no copy was restored apart yet: the next opening does it");
     if (!existsSync(cfg.store)) for (const k of keptData(cfg.app)) say(`data kept when the app was taken off: restore "${k}"`);
   },
 
-  async access({ cfg, say, what, at, name, apply }) {
+  async access({ cfg, exec, platform, resolveName, say, what, at, name, apply }) {
     const { place: where, origin } = readPlace(cfg);
     if (where !== "here") throw new Refused(`the app lives at ${origin}: who comes in is set on its page there`);
-    await access(cfg, { what, origin: at, name, apply }, say);
+    await access(cfg, { what, origin: at, name, apply }, new Tailscale(cfg, exec, platform, resolveName), say);
+    if (what === "phone" && apply && (await answering(cfg)) !== "app") say("the app is stopped: start it (node tools/app.mjs open), then use the link");
   },
 
   async place(c) {
-    const { cfg, say, what, at, name, apply, from, rehearse } = c;
-    if (what !== "network") return place(placeOf(c), { what, at, name, from, rehearse });
+    const { cfg, exec, platform, resolveName, say, what, at, name, apply, from, rehearse, gone } = c;
+    const tailscale = new Tailscale(cfg, exec, platform, resolveName);
+    if (what !== "network") {
+      const { place: before } = readPlace(cfg);
+      await place(placeOf(c), { what, at, name, from, gone, rehearse });
+      if (before === "here" && readPlace(cfg).place !== "here") await withdraw(tailscale, say);
+      return;
+    }
     // The app stays here: only who reaches it changes.
     const now = readPlace(cfg);
     if (now.place !== "here") throw new Refused(`the app lives at ${now.origin}: bring it back first (place here)`);
     if (rehearse) throw new Refused("--rehearse is for cloudflare alone");
     await firstStart(placeOf(c));
-    await access(cfg, { what: "private", origin: at, name, apply }, say);
+    await access(cfg, { what: "private", origin: at, name, apply }, tailscale, say);
   },
 
   async restore(c) {
@@ -259,10 +297,11 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
     const { cfg, say } = c;
     const end: typeof endAsked = (...said) => { if (c.expect !== undefined && c.apply) endAsked(...said); };
     const plan = await planUpdate(cfg, c.exec);
+    for (const line of sayChoice(plan.choice, plan.from)) say(line);
     if (c.expect !== undefined && c.expect !== plan.to) throw new VersionMoved(`the published version is now ${plan.to.slice(0, 7)}, not ${c.expect.slice(0, 7)}: nothing was changed`);
     if (plan.from === plan.to && !plan.kit) {
       end(cfg.root, "done");
-      return say(`already up to date (${plan.from.slice(0, 7)})`);
+      return say(`${plan.choice.waiting ? "nothing to take" : "already up to date"} (${plan.from.slice(0, 7)})`);
     }
     say(`${plan.from.slice(0, 7)} -> ${plan.to.slice(0, 7)}`);
     for (const line of plan.news) say(`  ${line}`);
@@ -304,7 +343,8 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
     const { cfg, exec, platform, say, apply, erase } = c;
     const { place: where, origin } = readPlace(cfg);
     if (where !== "here") throw new Refused(`the app lives at ${origin}: place here --apply first, or its way back goes with this folder`);
-    await uninstall({ cfg, exec, platform, say, apply, erase, stop: () => stopAll(c), unlink: c.hub ? () => commands.unlink!(c) : null });
+    const everywhere = c.everywhere && erase === cfg.app ? await placesOf(cfg, c.hub) : null;
+    await uninstall({ cfg, exec, platform, say, apply, erase, everywhere, tailscale: new Tailscale(cfg, exec, platform, c.resolveName), stop: () => stopAll(c), unlink: c.hub ? () => commands.unlink!(c) : null });
   },
 
   async link(c) {

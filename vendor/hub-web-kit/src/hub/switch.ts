@@ -1,8 +1,9 @@
 // @hub/web-kit/hub/switch: what a hub's own page needs to switch to the other hubs and back (
 // ADR-2026-12-20-hubs-way-back). Three answers, all through hub.ps1, for this PC's own page only:
 //   GET  /api/hub/hubs          the list of hubs, as hub.ps1 hubs -Json gives it (the kit's menu, ui/hubs.js, draws it)
-//   GET  /api/hub/hubs?state=1  whether each one answers; Hub d'apps too, which has no address in the list
-//   POST /api/hub/open          {"place": "machine/the home PC"} or {}: hub.ps1 open, which opens Hub d'apps or brings its
+//   GET  /api/hub/hubs?state=1  whether each one answers; Hub d'apps too, which has no address in the list; and, for the
+//                               hubs of this PC that serve a card (hub/card), what it says in words
+//   POST /api/hub/open          {"place": "machine/DESK-1"} or {}: hub.ps1 open, which opens Hub d'apps or brings its
 //                               window forward. The place is one of its routes; hub.ps1 checks it again.
 //
 // The guards are keep's (hub/node.ts): a loopback Host, no proxy, never another site; to open, also the page's own
@@ -10,10 +11,12 @@
 // hub.ps1 prints reaches the page but its JSON answer's own fields, and the file that holds the token is read for its
 // port alone. Node only.
 import { existsSync, readFileSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { Hono } from "hono";
 import { execFile, type Exec } from "../ai/node.ts";
+import { CARD_MAX, CARD_PATH, cardWords } from "./card.ts";
+import { hubFolder } from "./cache.ts";
 import { hubRequestAllowed, lastJson, record } from "./node.ts";
 
 export const HUBS_PATH = "/api/hub/hubs";
@@ -23,7 +26,7 @@ export const OPEN_PATH = "/api/hub/open";
 export const HUB_PLACE = /^(accueil|catalogue|atlas|reglages|labo|dev|app\/[a-z0-9][a-z0-9-]{0,63}|machine\/[A-Za-z0-9][A-Za-z0-9_-]{0,62})$/;
 
 export interface SwitchOptions {
-  /** The environment the hub gave the server (HUB_ROOT, HUB_MACHINE): process.env by default. */
+  /** The environment the hub gave the server (HUB_ROOT, HUB_MACHINE, HUB_CACHE): process.env by default. */
   env?: Record<string, string | undefined>;
   /** How long a hub.ps1 may take, 60 s by default: opening may start Hub d'apps' server first. */
   timeoutMs?: number;
@@ -39,7 +42,7 @@ export interface SwitchOptions {
 const MACHINE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 // The menu's own rule (ui/hubs.js), applied again: these are the addresses this server asks.
 const ADDRESS = /^(https:\/\/[^\s@\\/?#]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)([/?#]|$)/;
-const PROBES = 8;
+const LOCAL = /^http:/;
 const KEPT_MS = 600_000; // hub.ps1 hubs asks the engine once in ten minutes: so does this
 const RETRY_MS = 60_000; // a list that came with an error
 const TOKEN = /[A-Za-z0-9_-]{40,}/g;
@@ -54,7 +57,7 @@ export function switchRoutes(options: SwitchOptions = {}): Hono {
   const root = env.HUB_ROOT ?? "";
   const machine = env.HUB_MACHINE || env.COMPUTERNAME || hostname();
   const script = root && isAbsolute(root) ? join(root, "hub.ps1") : "";
-  const cache = join(env.LOCALAPPDATA || join(homedir(), ".local", "share"), "hub");
+  const cache = hubFolder(env);
 
   const missing = (): string => (!script || !existsSync(script) ? "the hub did not start this app" : MACHINE.test(machine) ? "" : "no machine name");
   const hub = (...args: string[]) =>
@@ -97,10 +100,29 @@ export function switchRoutes(options: SwitchOptions = {}): Hono {
       return false;
     }
   };
-  const states = async (doc: Hubs): Promise<Record<string, boolean>> => {
-    const asked = doc.hubs.filter((h) => h.self === true || (typeof h.url === "string" && ADDRESS.test(h.url))).slice(0, PROBES + 1);
+  /** What a hub of this PC says of itself; "" without a card. */
+  const words = async (url: string, signal: AbortSignal): Promise<string> => {
+    try {
+      const r = await ask(new URL(CARD_PATH, url).href, { redirect: "manual", signal });
+      const text = r.ok ? await r.text() : "";
+      return text && text.length <= CARD_MAX ? cardWords(JSON.parse(text)) : "";
+    } catch {
+      return "";
+    }
+  };
+  const states = async (doc: Hubs): Promise<{ states: Record<string, boolean>; says: Record<string, string> }> => {
     const signal = AbortSignal.timeout(probeMs);
-    return Object.fromEntries(await Promise.all(asked.map(async (h) => [String(h.id), await answers(h.self === true ? own() : String(h.url), signal)] as const)));
+    const states: Record<string, boolean> = {};
+    const says: Record<string, string> = {};
+    await Promise.all(doc.hubs.map(async (h) => {
+      const url = h.self === true ? own() : typeof h.url === "string" && ADDRESS.test(h.url) ? h.url : undefined;
+      if (url === undefined) return;
+      const id = String(h.id);
+      states[id] = await answers(url, signal);
+      const said = states[id] && h.self !== true && url !== null && LOCAL.test(url) ? await words(url, signal) : "";
+      if (said) says[id] = said;
+    }));
+    return { states, says };
   };
 
   // One opening at a time: a second click finds the window the first one opened.
@@ -125,7 +147,7 @@ export function switchRoutes(options: SwitchOptions = {}): Hono {
     if (why) return c.json({ ok: false, why }, 503);
     const doc = await read();
     if (!doc) return c.json({ ok: false, why: "the hubs could not be read" }, 502);
-    return c.json(c.req.query("state") === "1" ? { v: 1, states: await states(doc) } : doc);
+    return c.json(c.req.query("state") === "1" ? { v: 1, ...(await states(doc)) } : doc);
   });
   routes.post(OPEN_PATH, async (c) => {
     if (!hubRequestAllowed(c.req.raw, true)) return c.json({ ok: false, why: "this PC's own page only" }, 403);

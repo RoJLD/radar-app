@@ -1,5 +1,5 @@
 // The owner's choice of who answers the app's AI entry (ADR-2026-12-25-kit-alerts-and-ai-choice), from
-// Theatre's src/ia.ts: off until someone chooses, one setting for the app, changed while it runs. The page sends a key
+// an app's own code: off until someone chooses, one setting for the app, changed while it runs. The page sends a key
 // once and never gets it back. An app offers it by mounting its routes; one that does not keeps the runner it had.
 //
 //   const choice = createAiChoice({ vault: aiVault("garden"), mayChange: hubRequestAllowed });   // both from Node modules
@@ -28,7 +28,7 @@ class Refused extends Error {
 }
 
 /** Whether an address without encryption is this computer's or the home's: nowhere else. */
-const near = (host: string) =>
+export const near = (host: string) =>
   /^(localhost|127(\.\d{1,3}){3}|\[::1\]|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])(\.\d{1,3}){2}|[a-z0-9-]+\.(local|internal|lan|home))$/i.test(host);
 
 function addressOf(value: unknown, usual: string): string {

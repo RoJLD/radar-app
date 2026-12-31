@@ -4,20 +4,22 @@
 //   node tools/app.mjs place network    --at <https address> [--name <you>] [--apply]
 //   node tools/app.mjs place cloudflare --at <https address> [--name <you>] [--apply | --rehearse]
 //   node tools/app.mjs place server     --at <https address> [--name <you>] [--apply]
-//   node tools/app.mjs place here [--from <copy>] [--apply]                   the data back on this computer
+//   node tools/app.mjs place here [--from <copy>] [--gone] [--apply]          the data back on this computer; --gone: the app
+//                                                                             was already deleted at Cloudflare
 //   node tools/app.mjs place key                                              another way in for the owner, on Cloudflare
 //
 // The data goes as a checked copy of the store, comes back as one, and lives in one place at a time.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { Exec } from "../ai/node.ts";
-import { openingStore, publicOrigin, type OpeningState } from "../opening/state.ts";
+import { openingStore, publicOrigin, type Level, type OpeningState } from "../opening/state.ts";
 import { openSqlite, sqliteDb } from "../store/sqlite-node.ts";
-import { Cloudflare } from "./cloudflare.ts";
+import { Cloudflare, type Database } from "./cloudflare.ts";
 import { Refused, type AloneConfig } from "./config.ts";
 import { copiesOf, copyStore, putBack } from "./copies.ts";
 import { keptData } from "./uninstall.ts";
 import { contentOfFile, differences, readStore } from "./dump.ts";
+import { asToday } from "./entry.ts";
 import { answering, startServer, stopServer } from "./server.ts";
 import { layServer } from "./server-place.ts";
 
@@ -37,7 +39,7 @@ export function readPlace(cfg: AloneConfig): Placed {
   if (!existsSync(placeFile(cfg))) return { place: "here" };
   const said = JSON.parse(readFileSync(placeFile(cfg), "utf8")) as Placed;
   if (said.place !== "cloudflare" && said.place !== "server") throw new Refused(`${placeFile(cfg)} names a place this version does not know: ${String(said.place)}`);
-  return said;
+  return { ...said, origin: publicOrigin(said.origin) };
 }
 export function writePlace(cfg: AloneConfig, placed: Placed): void {
   if (placed.place === "here") return rmSync(placeFile(cfg), { force: true });
@@ -61,6 +63,8 @@ export interface PlaceAsk {
   at: string | undefined;
   name: string | undefined;
   from: string | undefined;
+  /** here: the app is no longer at Cloudflare, there is nothing to close. */
+  gone: boolean;
   rehearse: boolean;
 }
 
@@ -76,7 +80,7 @@ async function withOpening<T>(file: string, localUser: string, work: (s: ReturnT
 }
 
 /** What the kit itself keeps under data/, which stays on this computer. */
-const OURS = new Set(["alone.json", "backups", "bucket", "kit-replaced", "kit.json", "place", "place.json", "pnpm-lock.before", "server.json", "server.log", "server.log.1", "update-asked.json", "update.json", "update.log"]);
+const OURS = new Set(["alone.json", "backups", "bucket", "kit-replaced", "kit.json", "place", "place.json", "pnpm-lock.before", "server.json", "server.lock", "server.log", "server.log.1", "update-asked.json", "update.json", "update.log"]);
 
 /** An app installed a moment ago has no store yet: its first start makes it. */
 export async function firstStart({ cfg, waitMs, exec, platform }: PlaceContext): Promise<void> {
@@ -99,16 +103,22 @@ async function movable(c: PlaceContext): Promise<void> {
   if ((await withOpening(cfg.store, cfg.localUser, (s) => s.read())) === null) throw new Refused("this app has no sign-in (@hub/web-kit/opening): whoever has the address would read everything");
 }
 
-/** A copy made ready for its new home: opened there, with the owner's way in. The copy itself is not changed. */
-async function seedFrom(cfg: AloneConfig, copy: string, origin: string, name: string | undefined): Promise<{ seed: string; key: string }> {
+/**
+ * A copy made ready for its new home: opened there, with the owner's way in, for who gets in as `today` says (./entry.ts).
+ * The copy itself is not changed.
+ */
+async function seedFrom(cfg: AloneConfig, copy: string, today: string, origin: string, name: string | undefined, level: Level = "internet"): Promise<{ seed: string; key: string }> {
   const seed = join(cfg.root, "data", "place", "seed.db");
   mkdirSync(join(cfg.root, "data", "place"), { recursive: true, mode: 0o700 });
   dropSeed(cfg);
   copyFileSync(copy, seed);
   try {
+    asToday(seed, today);
     const key = await withOpening(seed, cfg.localUser, async (s) => {
       await s.open("internet", origin, name);
-      return s.ownerKey();
+      const key = await s.ownerKey();
+      if (level === "me") await s.close(); // its owner had closed it: it stays so
+      return key;
     });
     if (key === null) throw new Refused("this copy is from before the app had a sign-in: it cannot be put at an address");
     return { seed, key };
@@ -121,7 +131,13 @@ function dropSeed(cfg: AloneConfig): void {
   for (const end of ["", "-wal", "-shm"]) rmSync(join(cfg.root, "data", "place", `seed.db${end}`), { force: true });
 }
 
-const cloudOf = (c: PlaceContext, origin: string, rehearse = false) => new Cloudflare(c.cfg, { exec: c.exec, platform: c.platform, origin, rehearse });
+const cloudOf = (c: PlaceContext, { origin, database }: Placed, rehearse = false) => new Cloudflare(c.cfg, { exec: c.exec, platform: c.platform, origin: origin!, rehearse, database });
+
+/** After a failure: what can still be set right is, and the first error is the one told, with how that went. */
+async function afterFailure(e: unknown, work: () => Promise<unknown>, done: string, not: string): Promise<never> {
+  const said = await work().then(() => done, (again: unknown) => `${not} (${(again as Error).message})`);
+  throw new Error(`${(e as Error).message}. ${said}`, { cause: e });
+}
 
 const CHOICES = [
   "network     this computer keeps the app and the data; your own devices reach it by an https address of your private network",
@@ -134,6 +150,7 @@ export async function place(c: PlaceContext, ask: PlaceAsk): Promise<void> {
   const { cfg, say, apply } = c;
   const now = readPlace(cfg);
   if (ask.rehearse && ask.what !== "cloudflare") throw new Refused("--rehearse is for cloudflare alone");
+  if (ask.gone && (ask.what !== "here" || !ask.from || now.place !== "cloudflare")) throw new Refused("--gone goes with place here --from <copy>, for an app already deleted at Cloudflare");
   switch (ask.what) {
     case undefined:
       say(now.place === "here" ? "lives on this computer (access says who reaches it)" : `lives on ${now.place === "server" ? "your server" : "Cloudflare"}, at ${now.origin}`);
@@ -147,7 +164,7 @@ export async function place(c: PlaceContext, ask: PlaceAsk): Promise<void> {
       return home(c, ask, now);
     case "key": {
       if (now.place !== "cloudflare") throw new Refused(now.place === "server" ? "ask the server: sudo sh install.sh key" : "node tools/app.mjs access key gives it on this computer");
-      return say(`your way in, for ten minutes and one use: ${now.origin}/#key=${await cloudOf(c, now.origin!).ownerKey(cfg.localUser)}`);
+      return say(`your way in, for ten minutes and one use: ${now.origin}/#key=${await cloudOf(c, now).ownerKey(cfg.localUser)}`);
     }
     default:
       throw new Refused(`unknown place: ${ask.what} (here | network | cloudflare | server | key)${apply ? ": nothing was changed" : ""}`);
@@ -169,14 +186,14 @@ async function toCloudflare(c: PlaceContext, ask: PlaceAsk, now: Placed): Promis
     if (ask.rehearse) throw new Refused("the app already lives on Cloudflare");
     if (ask.at && publicOrigin(ask.at) !== now.origin) throw new Refused(`the app lives at ${now.origin}: place here --apply, then place cloudflare --at the new address`);
     if (!apply) return say(`would send this version of the code to ${now.origin}, after a copy of the data and the new migrations. --apply does it`);
-    const cloud = cloudOf(c, now.origin!);
+    const cloud = cloudOf(c, now);
     say(`the data from before: ${await cloud.pull()}`);
     await cloud.publish(now.database!);
     return say(`this version is on Cloudflare, at ${now.origin}`);
   }
   await movable(c);
   const origin = await addressFor(c, ask.at);
-  const cloud = cloudOf(c, origin, ask.rehearse);
+  const cloud = cloudOf(c, { place: "cloudflare", origin }, ask.rehearse);
   cloud.ready();
   await withOpening(cfg.store, cfg.localUser, (s) => s.plan(origin, ask.name));
   if (!apply && !ask.rehearse) {
@@ -186,7 +203,7 @@ async function toCloudflare(c: PlaceContext, ask: PlaceAsk, now: Placed): Promis
   }
   if (!ask.rehearse) await c.stop();
   const copy = copyStore(cfg)!;
-  const { seed, key } = await seedFrom(cfg, copy, origin, ask.name);
+  const { seed, key } = await seedFrom(cfg, copy, copy, origin, ask.name);
   try {
     const database = await cloud.fill(seed);
     say(`${database.name}: filled, read back, the same as the copy`);
@@ -194,7 +211,12 @@ async function toCloudflare(c: PlaceContext, ask: PlaceAsk, now: Placed): Promis
       say(`rehearsed on this computer; nothing left it, and the app here was not touched. To look at it: ${cloud.serveLine()}`);
       return say(`the way in there: ${origin}/#key=${key}`);
     }
-    await cloud.publish(database);
+    try {
+      await cloud.publish(database);
+    } catch (e) {
+      // It may have been published all the same: then it answers nobody, since the app is still here.
+      await afterFailure(e, () => cloud.close(), `The app stays here; nobody gets in at ${origin}. The database ${database.name} is yours to delete there`, `The app stays here, and ${origin} could not be closed: delete the app ${cfg.app} and the database ${database.name} there`);
+    }
     writePlace(cfg, { place: "cloudflare", origin, database });
   } finally {
     dropSeed(cfg);
@@ -220,7 +242,7 @@ async function toServer(c: PlaceContext, ask: PlaceAsk, now: Placed): Promise<vo
   if (!again) {
     await c.stop();
     copy = copyStore(cfg)!;
-    seed = (await seedFrom(cfg, copy, origin, ask.name)).seed;
+    seed = (await seedFrom(cfg, copy, copy, origin, ask.name)).seed;
   }
   try {
     const folder = layServer(cfg, origin, seed);
@@ -238,24 +260,33 @@ async function home(c: PlaceContext, ask: PlaceAsk, now: Placed): Promise<void> 
   const { cfg, say, apply } = c;
   if (now.place === "here") throw new Refused("the app already lives here (access me closes it to other devices; restore puts a copy back)");
   if (now.place === "server" && !ask.from) throw new Refused("bring its last copy from the server first (sudo sh install.sh copy says where it is), then: place here --from <that file> --apply");
-  const cloud = now.place === "cloudflare" ? cloudOf(c, now.origin!) : null;
-  if (!apply) return say(`would ${cloud && !ask.from ? `close ${now.origin}, bring its data` : `put ${ask.from}`} back here, for this computer alone. --apply does it`);
-  let copy: string;
-  if (ask.from) copy = findCopy(cfg, ask.from);
+  const cloud = now.place === "cloudflare" && !ask.gone ? cloudOf(c, now) : null;
+  const from = ask.from ? findCopy(cfg, ask.from) : null;
+  if (!apply) return say(`would ${cloud ? `close ${now.origin}, bring its data here` : ""}${cloud && from ? " as a copy, " : ""}${from ? `put ${from} back here` : ""}, for this computer alone. --apply does it`);
+  let copy = from;
+  // The copy never vouches for itself: with nothing else to say who gets in today, that is said.
+  if (!cloud) await putStore(c, from!, { level: "me", origin: now.origin! }, null);
   else {
-    // Closed first: nobody writes there what the copy would miss.
-    await cloud!.close();
+    const level = await cloud.level();
+    // Closed first, whichever copy is taken: nobody writes there what this computer would miss, and nobody is left there.
+    await cloud.close();
     try {
-      copy = await cloud!.pull();
+      const there = await cloud.pull().catch((e: unknown) => {
+        if (!from) throw e;
+        say(`what is at ${now.origin} could not be copied here (${(e as Error).message}): its database ${now.database!.name} still has it`);
+        return null;
+      });
+      if (there && from) say(`what was at ${now.origin}, copied here: ${there}`);
+      copy = from ?? there!;
+      await putStore(c, copy, { level: "me", origin: now.origin! }, there);
     } catch (e) {
-      await cloud!.reopen();
-      throw e;
+      await afterFailure(e, () => cloud.putBack(level), `${now.origin} is as it was`, `${now.origin} is still closed: the same command again puts it right, or brings the app here`);
     }
   }
-  await putStore(c, copy, { level: "me", origin: now.origin! });
   writePlace(cfg, { place: "here" });
   say(`lives on this computer again, for it alone; its data: ${copy}`);
   if (cloud) say(`Cloudflare still holds the app, closed, and its database ${now.database!.name}: yours to delete there once all is well here`);
+  else if (ask.gone) say(`nothing was asked of Cloudflare: if the app is still at ${now.origin}, it is still open. Delete it there`);
   else say("the server still runs it if you did not stop it: sudo systemctl disable --now " + cfg.app);
 }
 
@@ -294,18 +325,23 @@ const openingOf = (cfg: AloneConfig): Promise<OpeningState | null> => (existsSyn
 
 /**
  * Puts a copy in the store's place, proves the app starts on it, and goes back to what was there otherwise. Who reaches
- * the app is not in the copy's hands: `opening` is kept as it was, when there is one to keep.
+ * the app is not in the copy's hands: `opening` is kept as it was, when there is one to keep, and who gets in is as
+ * `today` says, the store it replaces when it is not given (./entry.ts).
  */
-async function putStore(c: PlaceContext, copy: string, opening: OpeningState | null): Promise<string | null> {
+async function putStore(c: PlaceContext, copy: string, opening: OpeningState | null, today?: string | null): Promise<string | null> {
   const { cfg } = c;
   await c.stop();
   if ((await answering(cfg)) !== "none") throw new Refused(`something still answers on port ${cfg.port}: stop it first, nothing was changed`);
   // The store of today is the one it goes back to, were it a damaged one.
+  const broken = existsSync(cfg.store) && isDamaged(cfg.store);
   const aside = existsSync(cfg.store) ? await copyAside(c) : null;
   try {
     putBack(cfg, copy);
     const lost = differences(contentOfFile(copy), contentOfFile(cfg.store));
     if (lost.length) throw new Error(`the store is not the copy: ${lost.join(", ")}`);
+    if (!asToday(cfg.store, today !== undefined ? today : broken ? null : aside) && hasWaysIn(copy)) {
+      c.say("nothing here says who gets in today: whoever could when this copy was made can again, a device or a person taken off since included. Look at the people and their devices");
+    }
     if (opening) {
       await withOpening(cfg.store, cfg.localUser, async (s) => {
         if (opening.level === "me") return s.close();
@@ -345,6 +381,8 @@ async function copyAside(c: PlaceContext): Promise<string> {
   return file;
 }
 const STORE_FILES = ["-wal", "-shm", ""];
+const hasWaysIn = (file: string) =>
+  readStore(file, (db) => ["credentials", "push_subscriptions", "alert_ways"].some((t) => db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(t) !== undefined && db.prepare(`SELECT 1 FROM ${t}`).get() !== undefined));
 
 /** Whether SQLite itself says the store is no whole database (SQLITE_CORRUPT, SQLITE_NOTADB, or its own check). */
 function isDamaged(file: string): boolean {
@@ -377,18 +415,32 @@ export async function restore(c: PlaceContext, asked: string | undefined): Promi
     say(`restored, and the app starts on it; the data from before: ${aside ?? "there was none"}`);
     return { done: true };
   }
-  const cloud = cloudOf(c, now.origin!);
-  const before = await cloud.pull();
-  say(`the data from before: ${before}`);
-  // A copy from before the app was opened has no account: the owner keeps the name they have there.
-  const ownerIn = (file: string) => withOpening(file, cfg.localUser, async (s) => (await s.people()).find((p) => p.owner)?.name ?? null);
-  if (!(await ownerIn(copy))) say("this copy is from before the app was opened: make your passkey again (place key), and invite the others again");
-  const { seed } = await seedFrom(cfg, copy, now.origin!, (await ownerIn(before)) ?? undefined);
+  const cloud = cloudOf(c, now);
+  // Closed meanwhile: what is written, and who is taken off, would otherwise be missed.
+  const level = await cloud.level();
+  await cloud.close();
+  let database: Database | null = null;
   try {
-    const database = await cloud.fill(seed);
+    const before = await cloud.pull();
+    say(`the data from before: ${before}`);
+    const { seed } = await seedFrom(cfg, copy, before, now.origin!, undefined, level);
+    database = await cloud.fill(seed);
     await cloud.publish(database);
-    writePlace(cfg, { ...now, database, former: now.database! });
-    say(`restored at ${now.origin}: ${database.name} filled, read back, the same as the copy. The former database, ${now.database!.name}, is yours to delete there`);
+  } catch (e) {
+    const made = database;
+    await afterFailure(e, async () => {
+      if (made) {
+        cloud.use(made);
+        await cloud.close();
+      }
+      cloud.use(now.database!);
+      await cloud.putBack(level);
+      if (made) await cloud.publish(now.database!);
+    }, `${now.origin} is on its former database again`, `${now.origin} may answer nobody: place cloudflare --apply publishes it again on its former database`);
+  }
+  try {
+    writePlace(cfg, { ...now, database: database!, former: now.database! });
+    say(`restored at ${now.origin}: ${database!.name} filled, read back, the same as the copy. The former database, ${now.database!.name}, is yours to delete there; everybody signs in again${level === "me" ? ". The address was closed, and still is" : ""}`);
   } finally {
     dropSeed(cfg);
   }
@@ -419,5 +471,5 @@ function putFiles(cfg: AloneConfig, kept: { folder: string; files: string[] }): 
 export async function copyFromPlace(c: PlaceContext): Promise<string | null> {
   const now = readPlace(c.cfg);
   if (now.place === "server") throw new Refused("the app lives on your server, which copies its data each day: sudo sh install.sh copy says where");
-  return now.place === "cloudflare" ? cloudOf(c, now.origin!).pull() : null;
+  return now.place === "cloudflare" ? cloudOf(c, now).pull() : null;
 }

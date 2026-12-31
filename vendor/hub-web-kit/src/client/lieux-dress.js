@@ -1,5 +1,4 @@
-// Lieux dressed, the part without a screen (ADR-2026-12-25-lieux-dressed-view), taken from Theatre's La Générale
-// (web/rendu-core.js): the side walls and the curtains of a stage that says nothing, which walls the audience looks
+// Lieux dressed, the part without a screen (ADR-2026-12-25-lieux-dressed-view), taken from the kit's first app with a stage: the side walls and the curtains of a stage that says nothing, which walls the audience looks
 // through, what the walls and the floor are painted, the light of each mood and which things give light. Nothing here is
 // written in the place: it is only how it is drawn. Served as it is at /kit.
 import { bbox } from "./lieux-polygon.js";

@@ -4,8 +4,8 @@
 // dependencies are installed, and while an update replaces them.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { apartOf, brainHome, dataIs, isPackage } from "./apart.ts";
 
 /** Something this command will not do, said to its reader: exit 2, nothing was changed. */
 export class Refused extends Error {}
@@ -21,10 +21,14 @@ export interface AloneConfig {
   store: string;
   /** The user id its data carries while nobody signs in (kit.json "alone.user"), the owner's account (../opening). */
   localUser: string;
+  /** A package's data, out of its folder (./apart.ts); null: data/ is the folder's own. */
+  apart: string | null;
   /** Its copies, outside the app's folder: deleted by hand, the folder does not take them along. */
   copies: string;
   /** Where they were before 0.38.0, in the folder; still read, and emptied by time alone. */
   olderCopies: string;
+  /** The folders of data/ the app keeps beside its store (kit.json "alone.beside": its photos), copied before an update. */
+  beside: string[];
   /** The app's data outside its folder (kit.json "alone.folder"), copied with the store; null: there is none. */
   folder: string | null;
   /** The app's name, for the kit's files laid in it. */
@@ -35,8 +39,6 @@ export interface AloneConfig {
   python: string[] | null;
 }
 
-/** The brain's folder on this computer, where what outlives an app's folder is kept. */
-export const brainHome = (): string => process.env.BRAIN_HOME || join(homedir(), ".brain");
 /** A folder's short mark: the same app installed twice keeps two sets of copies. */
 export const rootMark = (root: string): string => createHash("sha256").update(process.platform === "win32" ? resolve(root).toLowerCase() : resolve(root)).digest("hex").slice(0, 8);
 
@@ -48,7 +50,7 @@ interface KitJson {
   template?: unknown;
   declined?: unknown;
   kit_commit?: unknown;
-  alone?: { port?: unknown; store?: unknown; name?: unknown; python?: unknown; user?: unknown; folder?: { env?: unknown; app_data?: unknown } };
+  alone?: { port?: unknown; store?: unknown; name?: unknown; python?: unknown; user?: unknown; beside?: unknown; folder?: { env?: unknown; app_data?: unknown } };
 }
 
 /** The kit an installed app takes, from its kit.json; null for an app that commits its kit's files. */
@@ -66,6 +68,13 @@ function folderOf(said: { env?: unknown; app_data?: unknown } | undefined): stri
   if (!said) return null;
   if (typeof said.env !== "string" || typeof said.app_data !== "string" || !APP.test(said.app_data)) throw new Refused('kit.json alone.folder needs "env" and "app_data"');
   return process.env[said.env] || join(brainHome(), "app-data", said.app_data);
+}
+
+/** "beside": ["photos"], folders of data/ by their own name; what the kit keeps there is none of them. */
+function besideOf(said: unknown): string[] {
+  if (said === undefined) return [];
+  if (!Array.isArray(said) || !said.every((n) => typeof n === "string" && APP.test(n) && !["backups", "bucket", "kit", "kit-replaced", "place"].includes(n))) throw new Refused("kit.json alone.beside must be names of folders under data/, such as [\"photos\"]");
+  return said as string[];
 }
 
 /** "python": true, or the extras of pyproject.toml it needs: ["live"]. */
@@ -87,7 +96,9 @@ export function readConfig(root: string, port?: number): AloneConfig {
   const store = join(root, typeof kit.alone.store === "string" ? kit.alone.store : "data/app.db");
   const inside = relative(join(root, "data"), store);
   if (!inside || inside.startsWith("..") || isAbsolute(inside)) throw new Refused("kit.json alone.store must be a file under data/");
-  return { root, app: kit.app, port: at, declaredPort: Number(kit.alone.port ?? at), store, localUser: typeof kit.alone.user === "string" ? kit.alone.user : "local", copies: process.env.HUB_APP_COPIES || join(brainHome(), "app-copies", kit.app, rootMark(root)), olderCopies: join(root, "data", "backups"), folder: folderOf(kit.alone.folder), name: typeof kit.alone.name === "string" ? kit.alone.name : kit.app, kit: kitOf(kit), python: extrasOf(kit.alone.python) };
+  // Two folders of one packaged app share its data, so its copies too.
+  const home = apartOf(kit.app), apart = isPackage(root, kit.app) && ["none", "apart"].includes(dataIs(root, home)) ? home : null;
+  return { root, app: kit.app, port: at, declaredPort: Number(kit.alone.port ?? at), store, localUser: typeof kit.alone.user === "string" ? kit.alone.user : "local", copies: process.env.HUB_APP_COPIES || join(brainHome(), "app-copies", kit.app, rootMark(apart ?? root)), apart, olderCopies: join(root, "data", "backups"), folder: folderOf(kit.alone.folder), beside: besideOf(kit.alone.beside), name: typeof kit.alone.name === "string" ? kit.alone.name : kit.app, kit: kitOf(kit), python: extrasOf(kit.alone.python) };
 }
 
 /** The hub this copy is linked to. */

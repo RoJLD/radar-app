@@ -6,11 +6,12 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFile, type Exec } from "../ai/node.ts";
-import { copyFolder, copyStore, putBack, putFolderBack } from "./copies.ts";
+import { copyBeside, copyFolder, copyStore, putBack, putBesideBack, putFolderBack } from "./copies.ts";
 import { kitOf, readConfig, Refused, type AloneConfig } from "./config.ts";
 import { fetchKit, freeKit, layKit, readKit } from "./kit.ts";
 import { ensurePython } from "./python.ts";
 import { answering, startServer, stopServer } from "./server.ts";
+import { chooseVersion, keepSigned, sayChoice, type Choice } from "./signed.ts";
 
 export interface UpdateOptions {
   exec?: Exec;
@@ -25,6 +26,8 @@ interface Journal {
   copy: string | null;
   /** The copy of the data folder outside the app's. */
   folder?: string | null;
+  /** The copy of the folders beside the store. */
+  beside?: string | null;
   /** The commit of the kit laid before the update, for an app that does not commit its kit. */
   kit?: string | null;
 }
@@ -35,6 +38,8 @@ export interface UpdatePlan {
   news: string[];
   /** The kit's commit the published version takes, when it is not the one laid here. */
   kit: string | null;
+  /** The version chosen, by its signature once the app has signed ones. */
+  choice: Choice;
 }
 const journalOf = (cfg: AloneConfig) => join(cfg.root, "data", "update.json");
 export const readJournal = (cfg: AloneConfig): Journal | null => (existsSync(journalOf(cfg)) ? (JSON.parse(readFileSync(journalOf(cfg), "utf8")) as Journal) : null);
@@ -71,16 +76,19 @@ export async function planUpdate(cfg: AloneConfig, exec: Exec = execFile): Promi
   if (branch !== main) throw new Refused(`this folder is on ${branch}, not on ${main}: not updated`);
   if (await git("status", "--porcelain", "--untracked-files=no")) throw new Refused("the code was changed in this folder: not updated (git status shows what)");
   await git("fetch", "--quiet", "origin", main);
-  const from = await git("rev-parse", "HEAD"), to = await git("rev-parse", `origin/${main}`);
-  if (from !== to && (await exec("git", ["merge-base", "--is-ancestor", from, to], { cwd: cfg.root })).code !== 0) throw new Refused("this folder has commits the published version lacks: not updated");
+  const from = await git("rev-parse", "HEAD"), tip = await git("rev-parse", `origin/${main}`);
+  if (from !== tip && (await exec("git", ["merge-base", "--is-ancestor", from, tip], { cwd: cfg.root })).code !== 0) throw new Refused("this folder has commits the published version lacks: not updated");
+  const choice = await chooseVersion(cfg.root, "origin", from, tip, exec);
+  const { to } = choice;
+  if (to === from) await keepSigned(cfg.root, choice, exec);
   const news = (await git("log", "--format=%s", "--no-merges", "-20", `${from}..${to}`)).split("\n").filter(Boolean);
   const next = kitOf(JSON.parse(await git("show", `${to}:kit.json`)) as object);
-  if (!next) return { from, to, news, kit: null };
+  if (!next) return { from, to, news, kit: null, choice };
   const laid = readKit(cfg.root);
   if (!laid) throw new Refused("the kit here was not laid by setup.mjs: run node setup.mjs --kit <the kit's folder or address> --apply once");
   if (!next.commit) throw new Refused("the published kit.json names no kit_commit: not updated");
   await fetchKit(cfg.root, laid.source, next.commit, exec);
-  return { from, to, news, kit: next.commit === laid.commit ? null : next.commit };
+  return { from, to, news, kit: next.commit === laid.commit ? null : next.commit, choice };
 }
 
 /** The former code, data and build put back. The journal goes last: a failure here is tried again next time. */
@@ -92,6 +100,7 @@ async function goBack(cfg: AloneConfig, j: Journal, exec: Exec, platform: string
   if (existsSync(lockCopy(cfg))) copyFileSync(lockCopy(cfg), join(cfg.root, "pnpm-lock.yaml"));
   putBack(cfg, j.copy);
   putFolderBack(cfg, j.folder ?? null);
+  putBesideBack(cfg, j.beside ?? null);
   await build(former, exec, platform);
   rmSync(lockCopy(cfg), { force: true });
   rmSync(journalOf(cfg));
@@ -120,7 +129,7 @@ export async function recover(cfg: AloneConfig, options: UpdateOptions = {}): Pr
 export async function applyUpdate(cfg: AloneConfig, plan: UpdatePlan, options: UpdateOptions = {}): Promise<{ copies: string[] }> {
   const { exec = execFile, platform = process.platform, waitMs } = options;
   if ((await answering(cfg)) !== "none") throw new Refused(`something still answers on port ${cfg.port}: stop it first, nothing was changed`);
-  const j: Journal = { pid: process.pid, from: plan.from, copy: copyStore(cfg), folder: copyFolder(cfg), kit: cfg.kit ? (readKit(cfg.root)?.commit ?? null) : null };
+  const j: Journal = { pid: process.pid, from: plan.from, copy: copyStore(cfg), folder: copyFolder(cfg), beside: copyBeside(cfg), kit: cfg.kit ? (readKit(cfg.root)?.commit ?? null) : null };
   mkdirSync(join(cfg.root, "data"), { recursive: true });
   const lock = join(cfg.root, "pnpm-lock.yaml");
   if (cfg.kit && existsSync(lock)) copyFileSync(lock, lockCopy(cfg));
@@ -138,11 +147,12 @@ export async function applyUpdate(cfg: AloneConfig, plan: UpdatePlan, options: U
     try {
       await goBack(cfg, j, exec, platform);
     } catch (again) {
-      throw new Error(`the update failed (${(e as Error).message}), and so did the way back (${(again as Error).message}). The data from before is in ${[j.copy, j.folder].filter(Boolean).join(" and ") || "no copy: there was none"}; the next command tries again.`, { cause: again });
+      throw new Error(`the update failed (${(e as Error).message}), and so did the way back (${(again as Error).message}). The data from before is in ${[j.copy, j.folder, j.beside].filter(Boolean).join(" and ") || "no copy: there was none"}; the next command tries again.`, { cause: again });
     }
     throw new Error(`the update failed, the former version and its data are back: ${(e as Error).message}`, { cause: e });
   }
   rmSync(lockCopy(cfg), { force: true });
   rmSync(journalOf(cfg));
-  return { copies: [j.copy, j.folder].filter((c) => typeof c === "string") };
+  await keepSigned(cfg.root, plan.choice, exec);
+  return { copies:[j.copy, j.folder, j.beside].filter((c) => typeof c === "string") };
 }

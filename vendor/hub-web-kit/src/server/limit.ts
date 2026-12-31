@@ -9,6 +9,7 @@
 // read there: a proxy that is not Cloudflare's passes on whatever the visitor wrote in it. No entry: the bucket
 // `loopback`. A peer that is not the loopback is taken as it is, its headers ignored.
 // On Workers (no peer), CF-Connecting-IP, which Cloudflare sets.
+// An IPv6 address counts with its /64 (clientBlock): a home or a phone is given at least that many, and changes at will.
 import type { Context, MiddlewareHandler } from "hono";
 
 export interface RateLimitOptions {
@@ -18,7 +19,7 @@ export interface RateLimitOptions {
   max?: number;
   /** The methods counted: the writes by default (POST, PUT, PATCH, DELETE), so a page reading its session passes. */
   methods?: readonly string[] | "all";
-  /** The client's key (clientAddress by default). */
+  /** The client's key (`clientBlock(clientAddress(c))` by default). */
   key?: (c: Context) => string;
   /** The clients remembered at most (10 000): past it, the ended windows go, then the oldest. */
   maxKeys?: number;
@@ -58,6 +59,24 @@ export function clientAddress(c: Context): string {
   return forwarded.at(-1) ?? "loopback";
 }
 
+/** What an address counts with: itself in IPv4 (mapped in IPv6 or not), its /64 in IPv6; anything else as it is. */
+export function clientBlock(address: string): string {
+  const a = address.toLowerCase().replace(/%.*$/, "");
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  if (mapped) return mapped[1]!;
+  if (!/^[0-9a-f:.]+$/.test(a) || !a.includes(":")) return address;
+  const sides = a.split("::");
+  if (sides.length > 2) return address;
+  // An IPv4 tail stands for two groups; it is never in the first four.
+  const groups = (side: string) => (side ? side.split(":").flatMap((g) => (g.includes(".") ? ["0", "0"] : [g])) : []);
+  const head = groups(sides[0]!), tail = groups(sides[1] ?? "");
+  const missing = 8 - head.length - tail.length;
+  if (sides.length === 1 ? missing !== 0 : missing < 1) return address;
+  const all = [...head, ...Array<string>(missing).fill("0"), ...tail];
+  if (!all.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return address;
+  return `${all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 interface Bucket {
   count: number;
   reset: number;
@@ -65,7 +84,7 @@ interface Bucket {
 
 /** The middleware: counts each client's requests in a fixed window and answers 429 past `max`. */
 export function rateLimit(options: RateLimitOptions = {}): MiddlewareHandler {
-  const { windowMs = 60_000, max = 20, methods = WRITES, key = clientAddress, maxKeys = 10_000, now = Date.now } = options;
+  const { windowMs = 60_000, max = 20, methods = WRITES, key = (c) => clientBlock(clientAddress(c)), maxKeys = 10_000, now = Date.now } = options;
   if (!(windowMs > 0) || !(max >= 1)) throw new Error("rateLimit: windowMs and max must be positive");
   const counted = methods === "all" ? null : new Set(methods.map((m) => m.toUpperCase()));
   const buckets = new Map<string, Bucket>();

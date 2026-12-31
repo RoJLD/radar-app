@@ -48,6 +48,6 @@ export const TRADES: Pack[] = [
     description: "Obligations, aides, impôts et facturation des petites entreprises.",
     feeds: [FEEDS.servicePro, FEEDS.economy, FEEDS.laws],
     report: REPORT,
-    relevance: { topics: ["artisan", "entrepris", "micro-entrepr", "auto-entrepr", "tpe", "tva", "cotisation", "urssaf", "factur", "aide", "subvention", "apprenti", "chantier", "rénovation", "bâtiment", "impôt", "déclaration", "fonds de commerce", "marché public", "trésorerie", "obligation", "cfe"], context: [], excluded: ADS, minimum: 3 },
+    relevance: { topics: ["artisan", "entrepris", "micro-entrepr", "auto-entrepr", "tpe", "tva", "cotisation", "urssaf", "factur", "aide", "subvention", "apprenti", "chantie", "rénovation", "bâtiment", "impôt", "déclaration", "fonds de commerce", "marché public", "trésorerie", "obligation", "cfe"], context: [], excluded: ADS, minimum: 3 },
   },
 ];

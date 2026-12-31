@@ -1,10 +1,10 @@
 // An app on Cloudflare: its Worker (the app's src/worker.ts), its page's files, its D1 database, all through wrangler, with
 // the account its owner signed in to (`wrangler login`). A rehearsal does the same on this computer, with no account.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Exec } from "../ai/node.ts";
 import { randomToken, sha256 } from "../accounts/random.ts";
-import { OWNER_KEY_MINUTES } from "../opening/state.ts";
+import { LEVELS, OWNER_KEY_MINUTES, type Level } from "../opening/state.ts";
 import { Refused, type AloneConfig } from "./config.ts";
 import { copyFile } from "./copies.ts";
 import { contentOfFile, differences, dumpStore, storeFromSql } from "./dump.ts";
@@ -34,15 +34,18 @@ export class Cloudflare {
   readonly #platform: string;
   readonly #origin: string;
   readonly #rehearse: boolean;
+  /** The database the commands speak to: the one in service, a new one while it is filled. */
+  #database: Database | null;
   /** Where wrangler works: its configuration, the page's files, and a rehearsal's database. */
   readonly folder: string;
 
-  constructor(cfg: AloneConfig, options: { exec: Exec; platform: string; origin: string; rehearse: boolean }) {
+  constructor(cfg: AloneConfig, options: { exec: Exec; platform: string; origin: string; rehearse: boolean; database?: Database | undefined }) {
     this.#cfg = cfg;
     this.#exec = options.exec;
     this.#platform = options.platform;
     this.#origin = options.origin;
     this.#rehearse = options.rehearse;
+    this.#database = options.database ?? null;
     this.folder = join(cfg.root, "data", "place", options.rehearse ? "rehearsal" : "cloudflare");
   }
 
@@ -65,6 +68,13 @@ export class Cloudflare {
   }
   get #where(): string {
     return this.#rehearse ? "--local" : "--remote";
+  }
+
+  /** Names the database the next commands speak to, whatever a command cut short left in wrangler.json. */
+  use(database: Database): void {
+    this.#database = database;
+    mkdirSync(this.folder, { recursive: true, mode: 0o700 });
+    this.#configure(database);
   }
 
   #configure(database: Database): void {
@@ -93,6 +103,7 @@ export class Cloudflare {
 
   /** The SQL run on the database in service; read from a file, so no shell sees it. */
   async #run(what: string, sql: string): Promise<void> {
+    if (this.#database) this.use(this.#database);
     const file = join(this.folder, "run.sql");
     writeFileSync(file, sql, { encoding: "utf8", mode: 0o600 });
     try {
@@ -103,6 +114,7 @@ export class Cloudflare {
   }
 
   async #export(to: string): Promise<void> {
+    if (this.#database) this.use(this.#database);
     const file = join(this.folder, "export.sql");
     rmSync(file, { force: true });
     try {
@@ -118,19 +130,20 @@ export class Cloudflare {
     if (this.#rehearse) rmSync(this.folder, { recursive: true, force: true });
     mkdirSync(this.folder, { recursive: true, mode: 0o700 });
     const sql = dumpStore(store);
-    const serving = join(this.folder, "wrangler.json");
-    const before = existsSync(serving) ? readFileSync(serving, "utf8") : null;
+    const serving = this.#database;
+    let made = false;
     const database = { name: `${this.#cfg.app}-${now.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}`, id: "00000000-0000-0000-0000-000000000001" };
     const back = join(this.folder, "back.db");
     try {
       if (!this.#rehearse) {
         await this.#wrangler("making the database", ["d1", "create", database.name]);
+        made = true;
         const listed = await this.#wrangler("reading the databases", ["d1", "list", "--json"]);
         const found = (JSON.parse(listed.slice(listed.indexOf("["))) as { name: string; uuid: string }[]).find((d) => d.name === database.name);
         if (!found) throw new Error(`Cloudflare: the database ${database.name} was made and is not listed`);
         database.id = found.uuid;
       }
-      this.#configure(database);
+      this.use(database);
       this.#pages();
       await this.#run("sending the data", sql);
       await this.#export(back);
@@ -138,8 +151,8 @@ export class Cloudflare {
       if (lost.length) throw new Error(`Cloudflare does not give back what it was sent: ${lost.join(", ")}`);
       return database;
     } catch (e) {
-      if (before !== null) writeFileSync(serving, before, "utf8");
-      throw e;
+      if (serving) this.use(serving);
+      throw made ? new Error(`${(e as Error).message}. The database ${database.name}, which may hold some of the data, is yours to delete there`, { cause: e }) : e;
     } finally {
       rmSync(back, { force: true });
     }
@@ -148,7 +161,7 @@ export class Cloudflare {
   /** Publishes the app over a database: the migrations it lacks, then the code. */
   async publish(database: Database): Promise<void> {
     this.ready();
-    this.#configure(database);
+    this.use(database);
     this.#pages();
     await this.#wrangler("the migrations", ["d1", "migrations", "apply", "DB", this.#where]);
     if (!this.#rehearse) await this.#wrangler("publishing", ["deploy"]);
@@ -159,12 +172,23 @@ export class Cloudflare {
     return copyFile(this.#cfg, (part) => this.#export(part));
   }
 
+  /** Who the address answers, as the app's setting says there; its owner may have closed it from its page. */
+  async level(): Promise<Level> {
+    if (this.#database) this.use(this.#database);
+    const said = await this.#wrangler("reading who gets in", ["d1", "execute", "DB", this.#where, "--yes", "--json", "--command", "SELECT level FROM opening"]);
+    const [{ results } = { results: [] }] = JSON.parse(said.slice(said.indexOf("["))) as { results: { level?: Level }[] }[];
+    const level = results[0]?.level ?? "me";
+    if (!LEVELS.includes(level)) throw new Error(`Cloudflare: the app's setting there is ${String(level)}, which this version does not know`);
+    return level;
+  }
+
   /** The address answers nobody any more: the app's setting, read at each request. */
   close(): Promise<void> {
     return this.#run("closing the address", "UPDATE opening SET level = 'me' WHERE id = 1;");
   }
-  reopen(): Promise<void> {
-    return this.#run("opening the address again", "UPDATE opening SET level = 'internet' WHERE id = 1;");
+  /** The setting as it was before `close`. */
+  putBack(level: Level): Promise<void> {
+    return this.#run("putting back who gets in", `UPDATE opening SET level = ${quoted(level)} WHERE id = 1;`);
   }
 
   /** Another way in for the owner (../opening/state.ts, ownerKey), written in the database itself. */
