@@ -41,7 +41,8 @@
                 "Application",
                 "Code",
                 "Artefact",
-                "Idée ou avis"
+                "Idée ou avis",
+                "Photo"
               ]
             },
             "titre": {
@@ -59,6 +60,10 @@
             "theme": {
               "type": "string",
               "title": "Thème"
+            },
+            "photo": {
+              "type": "string",
+              "title": "La photo"
             }
           }
         },
@@ -153,7 +158,8 @@
           "name=title": "publication.titre",
           "name=body": "publication.texte",
           "name=url": "publication.lien",
-          "name=theme": "publication.theme"
+          "name=theme": "publication.theme",
+          "name=photo": "publication.photo"
         }
       }
     },
@@ -228,7 +234,8 @@
   },
   "loads": [
     "GET /api/creations",
-    "GET /api/accesses"
+    "GET /api/accesses",
+    "GET /api/creations/:id/photo"
   ],
   "states": [
     "plein",

@@ -148,10 +148,10 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The ideas proposed for the projects, newest first: [{id, projectId, title, test, article, url, answer}]; answer: taken or refused. */
     ideas: () => call('GET', '/api/ideas'),
     answerIdea: (id, answer) => call('POST', `/api/ideas/${encodeURIComponent(id)}`, { answer }),
-    /** What the user published themselves, newest first: [{id, type, title, body, url, theme, createdAt, updatedAt}]. */
+    /** What the user published themselves, newest first: [{id, type, title, body, url, theme, photo: {width, height}|null, createdAt, updatedAt}]. */
     creations: () => call('GET', '/api/creations'),
-    /** Published, or corrected when it has an id. */
-    saveCreation: (id, body) => (id ? call('PUT', `/api/creations/${encodeURIComponent(id)}`, body) : call('POST', '/api/creations', body)),
+    /** Published, or corrected when it has an id; `photo` is a JPEG in base 64. */
+    saveCreation: (id, body) => (id ? call('PUT', `/api/creations/${encodeURIComponent(id)}`, body, 60000) : call('POST', '/api/creations', body, 60000)),
     deleteCreation: (id) => call('DELETE', `/api/creations/${encodeURIComponent(id)}`),
     draft: (itemId) => call('GET', `/api/items/${encodeURIComponent(itemId)}/draft`),
     actions: () => call('GET', '/api/actions'),

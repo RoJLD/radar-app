@@ -63,7 +63,7 @@ describe("a publication of one's own", () => {
 
   it("needs a known type, a title, and a text or an https link", async () => {
     const w = await world();
-    for (const bad of [{ type: "photo" }, { title: " " }, { title: "x".repeat(201) }, { body: "", url: "" }, { body: 1 }, { url: "http://x.example" }, { url: "javascript:alert(1)" }, { url: "https://me:secret@x.example" }, { theme: "x".repeat(61) }]) {
+    for (const bad of [{ type: "video" }, { title: " " }, { title: "x".repeat(201) }, { body: "", url: "" }, { body: 1 }, { url: "http://x.example" }, { url: "javascript:alert(1)" }, { url: "https://me:secret@x.example" }, { theme: "x".repeat(61) }]) {
       expect((await w.alice("POST", "/api/creations", { ...APP, ...bad })).status, JSON.stringify(bad)).toBe(400);
     }
     expect((await w.alice("POST", "/api/creations", { ...APP, body: "" })).status).toBe(201);
@@ -71,7 +71,7 @@ describe("a publication of one's own", () => {
   });
 
   it("has the network's form, private and signed by a person", () => {
-    const c = { id: "i", ...APP, createdAt: "2027-01-03T10:00:00.000Z", updatedAt: null } as Creation;
+    const c = { id: "i", ...APP, photo: null, createdAt: "2027-01-03T10:00:00.000Z", updatedAt: null } as Creation;
     expect(publicationOfCreation(c, "Alice")).toEqual({ v: 1, id: "i", channel: "mes-creations", author: { kind: "person", name: "Alice" }, type: "app", title: "Budget", summary: "Un simulateur. Pour **décider**.", body: APP.body, url: APP.url, tags: ["theatre-co"], published_at: c.createdAt, visibility: "private", origin: { kind: "channel", ref: "mes-creations" } });
     expect(publicationOfCreation({ ...c, body: "x".repeat(900), theme: "!!" }, "A")).toMatchObject({ summary: `${"x".repeat(499)}…` });
     expect(publicationOfCreation({ ...c, theme: "!!" }, "A")).not.toHaveProperty("tags");

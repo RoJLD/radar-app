@@ -1,7 +1,11 @@
 // The user's own channel: what they publish, correct and take back (core/creations.ts).
 import { Hono, type Context } from "hono";
 import { parseCreation } from "../core/creations.ts";
+import { bytesOf } from "../core/photo.ts";
 import type { CreationStore } from "../store/creations.ts";
+
+/** A JPEG and nothing else, whatever its bytes say. */
+export const PHOTO_HEADERS = { "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff" };
 
 interface Deps {
   signedIn: (c: Context) => Promise<string>;
@@ -22,8 +26,14 @@ export function creationRoutes({ signedIn, jsonBody, creations }: Deps): Hono {
 
   app.put("/api/creations/:id", async (c) => {
     const userId = await signedIn(c);
-    const corrected = await creations.correct(userId, c.req.param("id"), parseCreation(await jsonBody(c)));
+    const id = c.req.param("id");
+    const corrected = await creations.correct(userId, id, parseCreation(await jsonBody(c), Boolean((await creations.get(userId, id))?.photo)));
     return corrected ? c.json(corrected) : missing(c);
+  });
+
+  app.get("/api/creations/:id/photo", async (c) => {
+    const photo = await creations.photo(await signedIn(c), c.req.param("id"));
+    return photo ? c.body(bytesOf(photo.data), 200, { ...PHOTO_HEADERS, "Cache-Control": "private, no-cache" }) : missing(c);
   });
 
   app.delete("/api/creations/:id", async (c) => ((await creations.remove(await signedIn(c), c.req.param("id"))) ? c.body(null, 204) : missing(c)));

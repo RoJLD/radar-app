@@ -1,6 +1,7 @@
 // What the user published themselves (core/creations.ts), for their user only.
 import type { SqlDb } from "@hub/web-kit/store";
 import type { Creation, CreationFields, CreationType } from "../core/creations.ts";
+import type { Photo } from "../core/photo.ts";
 
 interface Row {
   id: string;
@@ -11,8 +12,14 @@ interface Row {
   theme: string;
   created_at: string;
   updated_at: string | null;
+  width: number | null;
+  height: number | null;
 }
-const toCreation = (r: Row): Creation => ({ id: r.id, type: r.type, title: r.title, body: r.body, url: r.url, theme: r.theme, createdAt: r.created_at, updatedAt: r.updated_at });
+const toCreation = (r: Row): Creation => ({ id: r.id, type: r.type, title: r.title, body: r.body, url: r.url, theme: r.theme, photo: r.width && r.height ? { width: r.width, height: r.height } : null, createdAt: r.created_at, updatedAt: r.updated_at });
+
+const READ = "SELECT c.*, p.width, p.height FROM creations c LEFT JOIN creation_photos p ON p.creation_id = c.id WHERE c.user_id = ? AND c.deleted_at IS NULL";
+const KEEP = "INSERT INTO creation_photos (creation_id, data, width, height) VALUES (?, ?, ?, ?)";
+const DROP = "DELETE FROM creation_photos WHERE creation_id = ?";
 
 /** The name the server gives the one user of a Radar without accounts, who never chose it. */
 const UNNAMED = ["Local user", "Local"];
@@ -26,30 +33,47 @@ export class CreationStore {
 
   /** Newest first. */
   async list(userId: string): Promise<Creation[]> {
-    return (await this.db.all<Row>("SELECT * FROM creations WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC", [userId])).map(toCreation);
+    return (await this.db.all<Row>(`${READ} ORDER BY c.created_at DESC, c.rowid DESC`, [userId])).map(toCreation);
   }
 
   async get(userId: string, id: string): Promise<Creation | null> {
-    const r = await this.db.first<Row>("SELECT * FROM creations WHERE user_id = ? AND id = ? AND deleted_at IS NULL", [userId, id]);
+    const r = await this.db.first<Row>(`${READ} AND c.id = ?`, [userId, id]);
     return r ? toCreation(r) : null;
   }
 
-  async add(userId: string, f: CreationFields): Promise<Creation> {
+  /** Its photo; null when it has none, or is not the user's. */
+  async photo(userId: string, id: string): Promise<Photo | null> {
+    return this.db.first<Photo>("SELECT p.data, p.width, p.height FROM creation_photos p JOIN creations c ON c.id = p.creation_id WHERE c.user_id = ? AND c.id = ?", [userId, id]);
+  }
+
+  async add(userId: string, f: CreationFields & { photo?: Photo }): Promise<Creation> {
     const id = this.newId();
-    await this.db.run("INSERT INTO creations (id, user_id, type, title, body, url, theme, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [id, userId, f.type, f.title, f.body, f.url, f.theme, this.now().toISOString()]);
+    await this.db.batch([
+      { sql: "INSERT INTO creations (id, user_id, type, title, body, url, theme, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", params: [id, userId, f.type, f.title, f.body, f.url, f.theme, this.now().toISOString()] },
+      ...(f.photo ? [{ sql: KEEP, params: [id, f.photo.data, f.photo.width, f.photo.height] }] : []),
+    ]);
     return (await this.get(userId, id))!;
   }
 
-  /** Null when it is not the user's, or was taken back. */
-  async correct(userId: string, id: string, f: CreationFields): Promise<Creation | null> {
-    await this.db.run("UPDATE creations SET type = ?, title = ?, body = ?, url = ?, theme = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", [f.type, f.title, f.body, f.url, f.theme, this.now().toISOString(), userId, id]);
+  /** Null when it is not the user's, or was taken back. Its photo stays unless another comes, or it is a photo no more. */
+  async correct(userId: string, id: string, f: CreationFields & { photo?: Photo }): Promise<Creation | null> {
+    if (!(await this.get(userId, id))) return null;
+    await this.db.batch([
+      { sql: "UPDATE creations SET type = ?, title = ?, body = ?, url = ?, theme = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", params: [f.type, f.title, f.body, f.url, f.theme, this.now().toISOString(), userId, id] },
+      ...(f.photo || f.type !== "photo" ? [{ sql: DROP, params: [id] }] : []),
+      ...(f.photo ? [{ sql: KEEP, params: [id, f.photo.data, f.photo.width, f.photo.height] }] : []),
+    ]);
     return this.get(userId, id);
   }
 
   /** Erases its content; its id and the date stay, so that a tool that read it removes it too. */
   async remove(userId: string, id: string): Promise<boolean> {
-    const { changes } = await this.db.run("UPDATE creations SET title = '', body = '', url = NULL, theme = '', updated_at = NULL, deleted_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", [this.now().toISOString(), userId, id]);
-    return changes > 0;
+    if (!(await this.get(userId, id))) return false;
+    await this.db.batch([
+      { sql: DROP, params: [id] },
+      { sql: "UPDATE creations SET title = '', body = '', url = NULL, theme = '', updated_at = NULL, deleted_at = ? WHERE user_id = ? AND id = ?", params: [this.now().toISOString(), userId, id] },
+    ]);
+    return true;
   }
 
   async removed(userId: string): Promise<{ id: string; deleted_at: string }[]> {

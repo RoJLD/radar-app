@@ -1,8 +1,9 @@
 // « Publier »: the user's own channel, what they make and think, written by them. Apart from the watch: no follow, no
 // source and no report comes here. All of it is private.
 import { esc } from './logic.js';
+import { smallPhoto } from './photo.js';
 
-const TYPES = { app: 'Application', code: 'Code', artifact: 'Artefact', note: 'Idée ou avis' };
+const TYPES = { app: 'Application', code: 'Code', artifact: 'Artefact', note: 'Idée ou avis', photo: 'Photo' };
 
 const day = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -26,8 +27,10 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
   dlg.innerHTML = `<form class="src-form" id="cr-form"><h3 id="cr-h"></h3>
     <label class="field"><span>Quoi</span><select name="type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
     <label class="field"><span>Titre</span><input name="title" required maxlength="200" autocomplete="off"></label>
-    <label class="field"><span>Quelques lignes (facultatif s’il y a un lien)</span><textarea name="body" rows="5" maxlength="10000"></textarea></label>
-    <label class="field"><span>Lien (facultatif s’il y a un texte)</span><input name="url" type="url" maxlength="2000" autocomplete="off" placeholder="https://…"></label>
+    <label class="field" data-photo><span data-photo-label></span><input name="photo" type="file" accept="image/*"></label>
+    <p class="tag" data-photo>Radar en garde une copie réduite, sans le lieu ni la date de prise de vue. Ton original ne bouge pas.</p>
+    <label class="field"><span data-body></span><textarea name="body" rows="5" maxlength="10000"></textarea></label>
+    <label class="field"><span data-url></span><input name="url" type="url" maxlength="2000" autocomplete="off" placeholder="https://…"></label>
     <label class="field"><span>Thème (facultatif)</span><input name="theme" maxlength="60" autocomplete="off" list="cr-themes"></label><datalist id="cr-themes"></datalist>
     <p class="src-error" role="alert" hidden></p>
     <div class="row end"><button type="button" class="btn" id="cr-close">Annuler</button><button class="btn primary">Enregistrer</button></div></form>`;
@@ -37,12 +40,23 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
   let list = null; // null: not read yet, or offline
   let editing = null; // the id of the one being corrected
 
+  function shape() {
+    const photo = field('type').value === 'photo';
+    for (const e of form.querySelectorAll('[data-photo]')) e.hidden = !photo;
+    const kept = photo && (list || []).some((c) => c.id === editing && c.photo);
+    form.querySelector('[data-photo-label]').textContent = kept ? 'Une autre photo (facultatif)' : 'La photo';
+    field('photo').required = photo && !kept;
+    form.querySelector('[data-body]').textContent = photo ? 'Quelques lignes (facultatif)' : 'Quelques lignes (facultatif s’il y a un lien)';
+    form.querySelector('[data-url]').textContent = photo ? 'Lien vers l’original dans Immich (facultatif)' : 'Lien (facultatif s’il y a un texte)';
+  }
+  field('type').addEventListener('change', shape);
+
   function draw() {
     at.querySelector('#cr-list').innerHTML = list?.length
       ? list
           .map((c) => {
             const title = c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a>` : esc(c.title);
-            return `<div class="card action"><span class="dot" style="background:var(--blue)"></span><div><b>${title}</b>${c.body ? `<p class="said">${esc(c.body)}</p>` : ''}<small>${esc(creationLine(c))}</small></div><div class="row"><button class="btn" data-cr-edit="${esc(c.id)}" aria-label="Corriger ${esc(c.title)}">Corriger</button><button class="btn" data-cr-drop="${esc(c.id)}" aria-label="Retirer ${esc(c.title)}">Retirer</button></div></div>`;
+            return `<div class="card action"><span class="dot" style="background:var(--blue)"></span><div><b>${title}</b>${c.photo ? `<img class="photo" src="/api/creations/${esc(c.id)}/photo?${esc(c.updatedAt || '')}" width="${c.photo.width}" height="${c.photo.height}" alt="${esc(c.title)}" loading="lazy">` : ''}${c.body ? `<p class="said">${esc(c.body)}</p>` : ''}<small>${esc(creationLine(c))}</small></div><div class="row"><button class="btn" data-cr-edit="${esc(c.id)}" aria-label="Corriger ${esc(c.title)}">Corriger</button><button class="btn" data-cr-drop="${esc(c.id)}" aria-label="Retirer ${esc(c.title)}">Retirer</button></div></div>`;
           })
           .join('')
       : `<div class="empty">${list ? 'Rien encore : commence par une chose que tu as faite, avec son lien.' : 'Indisponible hors ligne.'}</div>`;
@@ -64,6 +78,7 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
     editing = c?.id ?? null;
     form.reset();
     for (const k of c ? ['type', 'title', 'body', 'url', 'theme'] : []) field(k).value = c[k] || '';
+    shape();
     dlg.querySelector('#cr-h').textContent = c ? 'Corriger' : 'Publier dans ma chaîne';
     dlg.querySelector('#cr-themes').innerHTML = themesOf(list || []).map((t) => `<option value="${esc(t)}"></option>`).join('');
     form.querySelector('.src-error').hidden = true;
@@ -78,12 +93,20 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = Object.fromEntries(new window.FormData(form));
-    if (!f.body.trim() && !f.url.trim()) return refuse('Ajoute quelques lignes ou un lien.');
-    if (f.url.trim() && !/^https:\/\//i.test(f.url.trim())) return refuse('Le lien doit commencer par https://');
+    const { photo: file, ...f } = Object.fromEntries(new window.FormData(form));
+    const photo = f.type === 'photo';
+    if (!photo && !f.body.trim() && !f.url.trim()) return refuse('Ajoute quelques lignes ou un lien.');
+    if (f.url.trim() && !(photo ? /^https?:\/\//i : /^https:\/\//i).test(f.url.trim())) return refuse(`Le lien doit commencer par ${photo ? 'http:// ou ' : ''}https://`);
     const button = form.querySelector('.primary');
     button.disabled = true;
     try {
+      if (photo && file?.size) {
+        try {
+          f.photo = await smallPhoto(file);
+        } catch {
+          return refuse('Cet appareil ne sait pas lire cette photo : choisis un JPEG ou un PNG.');
+        }
+      }
       await api.saveCreation(editing, f);
       dlg.close();
       await refresh();
