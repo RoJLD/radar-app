@@ -202,7 +202,8 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
       actions: await actions.list(userId, { all: true }),
       trials: await trials.list(userId),
       ideas: await ideas.list(userId),
-      creations: await creations.list(userId),
+      // each photo with its JPEG, in base 64
+      creations: await Promise.all((await creations.list(userId)).map(async (x) => (x.photo ? { ...x, photo: await creations.photo(userId, x.id) } : x))),
       focusUnlocks: await store.listUnlocks(userId),
       passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),
     });

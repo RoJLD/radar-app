@@ -8,6 +8,8 @@ import { DEFAULT_ALGORITHM, rank } from "../core/ranking.ts";
 import { REPORT_CSP, channelHtml, reportHtml } from "../core/report-html.ts";
 import { touching } from "../core/actions.ts";
 import { publicationOfCreation } from "../core/creations.ts";
+import { bytesOf } from "../core/photo.ts";
+import { PHOTO_HEADERS } from "./creations.ts";
 import type { ActionStore } from "../store/actions.ts";
 import type { CreationStore } from "../store/creations.ts";
 import type { SharingStore } from "../store/sharing.ts";
@@ -55,7 +57,7 @@ export function fluxRoutes({ store, sharing, actions, creations, origin, now = (
       return {
         name: "Mes publications",
         kind: "creations",
-        entries: (await creations.list(userId)).map((x) => ({ at: x.updatedAt ?? x.createdAt, publication: publicationOfCreation(x, author) })),
+        entries: (await creations.list(userId)).map((x) => ({ at: x.updatedAt ?? x.createdAt, publication: publicationOfCreation(x, author, base && `${base}/photos/${x.id}.jpg`) })),
         removed: await creations.removed(userId),
       };
     }
@@ -137,6 +139,14 @@ export function fluxRoutes({ store, sharing, actions, creations, origin, now = (
     const base = baseOf(c, c.req.param("token"));
     const opened = await open(c.req.param("token"), base);
     return opened ? c.body(rssFeed(feedOf(opened, base, "feed.xml")), 200, { "Content-Type": "application/rss+xml; charset=utf-8" }) : gone(c);
+  });
+
+  // A photo among the user's own publications.
+  app.get(`${FLUX}/:token/photos/:file`, async (c) => {
+    const access = await sharing.resolve(c.req.param("token"));
+    const id = /^([\w-]+)\.jpg$/.exec(c.req.param("file"))?.[1];
+    const photo = access && "creations" in access.target && id ? await creations?.photo(access.userId, id) : null;
+    return photo ? c.body(bytesOf(photo.data), 200, PHOTO_HEADERS) : gone(c);
   });
 
   // A channel's page, and each report shared in it.
