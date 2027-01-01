@@ -85,6 +85,16 @@ describe("what the apps propose to publish", () => {
     expect((await w.proposals()).proposals).toEqual([]);
   });
 
+  it("is dropped once its app takes it back, unless the app announces it again", async () => {
+    const back = (app: string, id: string) => row(app, "publication_retiree", { id, deleted_at: recent }, recent);
+    const rows = [publication("creation", "apps/garden"), publication("creation", "apps/forge"), back("creation", "apps/garden"), back("focus", "apps/forge")];
+    const w = await world(rows);
+    await w.allow("creation");
+    expect((await w.proposals()).proposals).toMatchObject([{ ref: "pub_creation_apps/forge", appName: "Création" }]);
+    rows.push(publication("creation", "apps/garden"));
+    expect((await w.proposals()).proposals).toHaveLength(2);
+  });
+
   it("can be dismissed, and proposed again", async () => {
     const w = await world();
     await w.allow("plantes");

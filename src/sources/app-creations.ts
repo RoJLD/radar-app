@@ -1,7 +1,8 @@
 // What the user's other apps propose to publish in their own channel (core/creations.ts), read in the hub's journal.
 // Only the apps the user allowed are read, each by its own topics; a proposal is never kept and never published by
 // itself: the page opens the form with it, and the user corrects, publishes or dismisses it.
-//   - an app's own publication (hub/<app>/publication) is one proposal;
+//   - an app's own publication (hub/<app>/publication) is one proposal, until the app takes it back
+//     (hub/<app>/publication_retiree);
 //   - the small facts of the logbook make one proposal per app, for the last finished week.
 import type { CreationType } from "../core/creations.ts";
 import { lastPeriod } from "../core/digest.ts";
@@ -24,6 +25,8 @@ export interface AppProposals {
 }
 
 const PUBLICATION = "publication";
+/** An app takes back what it proposed, by its id: hub contracts/topics.json (ADR-2027-01-01-app-announce). */
+const WITHDRAWAL = "publication_retiree";
 const DAYS = 30;
 /** Twenty pages of the journal under one topic: far above a month of one app. */
 const MAX_PAGES = 20;
@@ -83,14 +86,22 @@ export async function appProposals({ url, fetch: fetchFn, now, allowed }: { url:
   };
 
   // The apps to choose from: those of the table, and those that published. Of an app not allowed, only the id is taken here.
-  const published = await read(`hub/+/${PUBLICATION}`, new Date(now.getTime() - DAYS * 86_400_000).toISOString());
+  const since = new Date(now.getTime() - DAYS * 86_400_000).toISOString();
+  const published = await read(`hub/+/${PUBLICATION}`, since);
   const names = new Set([...Object.keys(WEEKLY), ...allowed, ...published.map((r) => factOf(r)?.app).filter((a): a is string => a !== undefined)]);
   names.delete("radar");
   const apps = [...names].map((id) => ({ id, name: nameOf(id), allowed: allowed.includes(id) })).sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
   const found = new Map<string, AppProposal>(); // the last message of a publication is the one that counts
-  for (const row of published) {
-    if (!allowed.includes(factOf(row)?.app ?? "")) continue;
+  const withdrawn = published.length && allowed.length ? await read(`hub/+/${WITHDRAWAL}`, since) : [];
+  const order = (r: JournalRow) => (typeof r.id === "number" ? r.id : 0);
+  for (const row of [...published, ...withdrawn].sort((a, b) => order(a) - order(b))) {
+    const fact = factOf(row);
+    if (fact?.name === WITHDRAWAL) {
+      found.delete(`pub_${fact.app}_${String(value(fact.data, "id"))}`);
+      continue;
+    }
+    if (!allowed.includes(fact?.app ?? "")) continue;
     const p = ofPublication(row);
     if (p && p.app !== "radar") found.set(p.ref, p);
   }
