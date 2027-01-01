@@ -28,7 +28,7 @@ export function setupCreations({ api, toast, failed, accesses, canOpen, publishe
   dlg.innerHTML = `<form class="src-form" id="cr-form"><h3 id="cr-h"></h3>
     <label class="field"><span>Quoi</span><select name="type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
     <label class="field"><span>Titre</span><input name="title" required maxlength="200" autocomplete="off"></label>
-    <label class="field" data-photo><span data-photo-label></span><input name="photo" type="file" accept="image/*"></label>
+    <label class="field" data-photo><span data-photo-label></span><input name="photo" type="file" accept="image/*,.heic,.heif"></label>
     <p class="tag" data-photo>Radar en garde une copie réduite, sans le lieu ni la date de prise de vue. Ton original ne bouge pas.</p>
     <label class="field"><span data-body></span><textarea name="body" rows="5" maxlength="10000"></textarea></label>
     <label class="field"><span data-url></span><input name="url" type="url" maxlength="2000" autocomplete="off" placeholder="https://…"></label>

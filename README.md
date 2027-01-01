@@ -224,7 +224,7 @@ The Publier tab is your own channel: an application, some code, an artefact, an 
 
 On the PC that runs the hub, your other apps can propose a publication there, from the journal the hub's bridge keeps. You choose which ones in the Digest tab, « Ce que tes apps peuvent proposer »: all are off at first, and one turned off proposes nothing more. « Relire et publier » opens the form already filled; nothing is published without you, and « Écarter » ends a proposal. App Focus and Plantes propose one line for the week that ended; any other app proposes what it sends itself on `hub/<app>/publication`. Radar keeps no copy of a proposal, only your answer (`src/sources/app-creations.ts`).
 
-Of a photo, Radar keeps a copy of 2048 pixels and 1.4 MB at most, made on your device, and removes what the file says of the place, the date and the camera (`src/core/photo.ts`). It can carry a link to the original, in Immich for instance; the copy shows whether that library answers or not. An original at an `http` address, such as a library at home, is shown to you and not told to your tools.
+Of a photo, Radar keeps a copy of 2048 pixels and 1.4 MB at most, made on your device, and removes what the file says of the place, the date and the camera (`src/core/photo.ts`). It can carry a link to the original, in Immich for instance; the copy shows whether that library answers or not. An iPhone's photo (HEIC) is read on your device too, by [libheif](https://github.com/strukturag/libheif) where the browser cannot. An original at an `http` address, such as a library at home, is shown to you and not told to your tools.
 
 ### Reading Radar elsewhere
 
