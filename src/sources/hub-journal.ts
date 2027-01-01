@@ -17,7 +17,7 @@ export const LOGBOOK: Record<string, { title: string; summary?: string }> = {
 };
 
 /** The names the page shows for the apps of the table. */
-export const APPS: Record<string, string> = { focus: "App Focus", plantes: "Plantes", radar: "Radar" };
+export const APPS: Record<string, string> = { creation: "Création", focus: "App Focus", plantes: "Plantes", radar: "Radar" };
 
 const DEFAULT_URL = "http://127.0.0.1:8795";
 const TIMEOUT_MS = 10_000;
