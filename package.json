@@ -32,17 +32,17 @@
   },
   "packageManager": "pnpm@12.26.0",
   "dependencies": {
-    "@hono/node-server": "^2.1.13",
+    "@hono/node-server": "^2.2.0",
     "@hub/web-kit": "file:vendor/hub-web-kit",
     "@peculiar/x509": "^2.2.0",
     "@simplewebauthn/server": "^14.2.1",
-    "fast-xml-parser": "^5.12.1",
-    "hono": "^5.0.3",
+    "fast-xml-parser": "^5.12.2",
+    "hono": "^5.0.5",
     "imapflow": "^2.15.2",
     "libheif-js": "1.23.7",
-    "mqtt": "5.18.0",
+    "mqtt": "5.18.1",
     "node-html-parser": "9.0.23",
-    "nodemailer": "^11.1.0",
+    "nodemailer": "^11.2.1",
     "postal-mime": "^4.3.1",
     "reflect-metadata": "^0.2.2",
     "yaml": "^2.9.1"
@@ -52,11 +52,11 @@
     "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
     "@vitest/coverage-v8": "5.1.2",
-    "aedes": "2.1.0",
+    "aedes": "2.2.1",
     "eslint": "^10.17.0",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }
