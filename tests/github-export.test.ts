@@ -193,7 +193,7 @@ describe("the API's routes", () => {
     let u = 0;
     const gh = fakeGithub({ repo: REPO, token: TOKEN });
     const make = (account?: string) =>
-      createRadar({ db, accounts: accountsOf(db), auth: { mode: "passkey", origin, lib, newUserId: () => `user-${++u}` }, fetch: gh.fetch, github: githubConfigFrom({ ...ENV, ...(account && { RADAR_GITHUB_ACCOUNT: account }) }) });
+      createRadar({ db, accounts: accountsOf(db), auth: { mode: "passkey", origin, signup: "open", lib, newUserId: () => `user-${++u}` }, fetch: gh.fetch, github: githubConfigFrom({ ...ENV, ...(account && { RADAR_GITHUB_ACCOUNT: account }) }) });
     const signUp = async (app: ReturnType<typeof make>, name: string) => {
       const opts = await app.request("/auth/register/options", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ displayName: name }) });
       const challenge = opts.headers.getSetCookie().find((c) => c.startsWith("radar_challenge="))!.split(";")[0]!;

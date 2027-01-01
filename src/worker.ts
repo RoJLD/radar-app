@@ -16,6 +16,8 @@ import { SourceStore } from "./store/sources.ts";
 interface WorkerEnv {
   DB: D1Like;
   RADAR_ORIGIN?: string;
+  /** The first account's code, a secret: without it nobody signs up, since anybody can reach the address. */
+  RADAR_INVITE?: string;
   RADAR_INGEST_TOKEN?: string;
   RADAR_YOUTUBE_KEY?: string;
   RADAR_GITHUB_REPO?: string;
@@ -27,7 +29,7 @@ interface WorkerEnv {
 // The kit's Workers entry: RADAR_ORIGIN checked as an origin, D1 from the binding DB, the page's guards added.
 export default workerEntry<WorkerEnv>({
   originVar: "RADAR_ORIGIN",
-  create: ({ db, origin, env }) => createRadar({ db, auth: { mode: "passkey", origin }, ingestToken: env.RADAR_INGEST_TOKEN, adapters: adaptersFor(env), github: githubConfigFrom(env) }),
+  create: ({ db, origin, env }) => createRadar({ db, auth: { mode: "passkey", origin, firstNeedsCode: true, ...(env.RADAR_INVITE && { invite: env.RADAR_INVITE }) }, ingestToken: env.RADAR_INGEST_TOKEN, adapters: adaptersFor(env), github: githubConfigFrom(env) }),
   async scheduled(_event, env) {
     const r = await runIngest({ sink: new SourceStore(d1Db(env.DB)).sink(), adapters: adaptersFor(env), limit: 50 });
     console.log(`radar ingest: ${r.checked} checked, ${r.added} new, ${r.failed.length} failed`);

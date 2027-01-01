@@ -87,6 +87,8 @@ import { Store } from "../store/store.ts";
 import { seedFile } from "./seed.ts";
 import { shareDoor } from "../api/flux.ts";
 import { doorOf } from "../auth/door.ts";
+import { accountsOf, type Tell } from "../auth/sign-in.ts";
+import { type Accounts, tidyHourly } from "@hub/web-kit/accounts";
 import { readPlace, startPrivateDoor } from "./private-door.ts";
 import { voiceFrom } from "./voice.ts";
 import type { Voice } from "../api/audio.ts";
@@ -115,7 +117,11 @@ export function localHostAllowed(host: string | undefined, port: number): boolea
 export function authFrom(env: Record<string, string | undefined>, port: number): AuthMode {
   const mode = env.RADAR_AUTH ?? "local";
   if (mode === "local") return { mode: "local", userId: LOCAL_USER, displayName: "Local user" };
-  if (mode === "passkey") return { mode: "passkey", origin: env.RADAR_ORIGIN ?? `http://localhost:${port}` };
+  if (mode === "passkey") {
+    const signup = env.RADAR_SIGNUP ?? "invited";
+    if (signup !== "invited" && signup !== "open") throw new Error(`radar: RADAR_SIGNUP must be invited or open, not ${signup}`);
+    return { mode: "passkey", origin: env.RADAR_ORIGIN ?? `http://localhost:${port}`, signup, ...(env.RADAR_INVITE && { invite: env.RADAR_INVITE }) };
+  }
   throw new Error(`radar: RADAR_AUTH must be local or passkey, not ${mode}`);
 }
 
@@ -123,13 +129,15 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
  * /devkit, /kit, the page, and the page again for an unknown path: its router's).
  */
-export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, products, brain, services, startup, update, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; products?: (userId: string) => Promise<Product[]>; brain?: (userId: string) => BrainProject[]; services?: Services | null; startup?: Startup | null; update?: Hono; webRoot?: string; devkitRoot?: string }): Hono {
+export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, products, brain, services, startup, update, accounts = accountsOf(db), webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; /** passkey mode's, with the way to tell their person (main) */ accounts?: Accounts; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; products?: (userId: string) => Promise<Product[]>; brain?: (userId: string) => BrainProject[]; services?: Services | null; startup?: Startup | null; update?: Hono; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
-    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(products && { products }), ...(brain && { brain }), services, startup, ...(update && { update }) }),
+    routes: createRadar({ db, auth, accounts, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(products && { products }), ...(brain && { brain }), services, startup, ...(update && { update }) }),
     port,
     webRoot,
     mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
     ...(auth.mode === "local" && auth.door && { admit: auth.door.admit }),
+    // a client stopped for a while is noted among the refusals, which the alarm counts
+    authLimit: { onBlocked: () => (auth.mode === "local" ? auth.door?.accounts : accounts)?.note("refused-too-many") },
     csp: CSP,
     spaFallback: true,
   });
@@ -197,7 +205,13 @@ export async function main(): Promise<void> {
   const sqlite = openSqlite(dbPath);
   const applied = migrate(sqlite, MIGRATIONS_DIR);
   const db = sqliteDb(sqlite);
-  const auth: AuthMode = mode.mode === "local" ? { ...mode, door: doorOf(db, { port, userId: mode.userId }) } : mode;
+  const push = pushSetup(dirname(dbPath));
+  // A new device and unusual refusals are told by the app's notifications, where the person turned them on.
+  const notify = push.send ? createPush({ db, ...push }).notify : null;
+  const tell: Tell | undefined = notify ? (userId, m) => notify(userId, m) : undefined;
+  const auth: AuthMode = mode.mode === "local" ? { ...mode, door: doorOf(db, { port, userId: mode.userId, tell }) } : mode;
+  const accounts = accountsOf(db, undefined, tell);
+  if (auth.mode === "passkey") tidyHourly(accounts, console.log); // in local mode, the door does it
   const store = new Store(db);
   if (auth.mode === "local") await store.ensureUser(auth.userId, auth.displayName ?? "Local user");
   // RADAR_SEED: an invented sample for the local user, when they follow nothing yet
@@ -230,7 +244,6 @@ export async function main(): Promise<void> {
   const github = githubConfigFrom(process.env);
   const mailer = mailerFrom(process.env);
   const ai = aiRunnerFrom(process.env);
-  const push = pushSetup(dirname(dbPath));
   const hubNotices = hubDigestFrom(hubDigestPath(process.env));
   const brain = brainFrom(process.env.RADAR_BRAIN);
   const httpsDir = join(dirname(dbPath), "https");
@@ -245,7 +258,7 @@ export async function main(): Promise<void> {
     routine?.poke();
   });
   const update = createUpdate({ root: REPO, port });
-  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), signals, voice: voiceFrom(process.env, join(dirname(dbPath), "audio")), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), ...(products && { products: products.others }), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []), ...(auth.mode === "local" && process.env.RADAR_ROUTINE !== "off" && { services }), ...(auth.mode === "local" && { startup: startupOf({ root: REPO, port }) }), update: update.routes });
+  const app = buildServer({ db, auth, accounts, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), signals, voice: voiceFrom(process.env, join(dirname(dbPath), "audio")), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), ...(products && { products: products.others }), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []), ...(auth.mode === "local" && process.env.RADAR_ROUTINE !== "off" && { services }), ...(auth.mode === "local" && { startup: startupOf({ root: REPO, port }) }), update: update.routes });
   const reports = new ReportStore(db, undefined, undefined, signals);
   if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), actions: new ActionStore(db), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   if (place) {

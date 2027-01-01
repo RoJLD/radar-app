@@ -2,10 +2,11 @@
 // offline on what it last saw. Writes need the network: a failed write throws, the page says so and keeps its state.
 
 export class ApiError extends Error {
-  constructor(status, message, field) {
+  constructor(status, message, field, code) {
     super(message);
     this.status = status; // 0 when the network or the server did not answer
     this.field = field;
+    this.code = code; // « recheck »: the server wants the passkey again (the kit's signIn.sure)
   }
 }
 
@@ -37,7 +38,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     } catch {
       /* a body that is not JSON */
     }
-    if (!res.ok) throw new ApiError(res.status, (data && data.error) || `erreur ${res.status}`, data && data.field);
+    if (!res.ok) throw new ApiError(res.status, (data && data.error) || `erreur ${res.status}`, data && data.field, data && data.code);
     return data;
   }
 
@@ -91,6 +92,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     setStartup: (on) => call('PUT', '/api/startup', { on }, 60000),
     /** {mode, invite}: whether a new account needs an invitation. */
     authMode: () => call('GET', '/auth/mode'),
+    /** Whether this Radar is its owner's PC opened to their devices (src/auth/door.ts), which takes no new account. */
+    doorHere: () => call('GET', '/api/opening').then(() => true, (e) => { if (e.status === 404 || e.status === 401) return false; throw e; }),
     authPost: (path, body = {}) => call('POST', `/auth/${path}`, body),
     deleteAccount: () => call('DELETE', '/api/account'),
     /** The private export to the user's GitHub repo: its state {repo, branch, missing, allowed, account}, and a run. */

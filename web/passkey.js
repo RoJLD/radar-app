@@ -54,8 +54,8 @@ export function authenticationJSON(cred) {
 export const passkeysAvailable = () => typeof window !== 'undefined' && window.isSecureContext && 'PublicKeyCredential' in window;
 
 /** Sign-up (a new account named displayName) or, signed in, another passkey for the account. */
-export async function registerPasskey(api, { displayName, deviceLabel } = {}) {
-  const options = await api.authPost('register/options', displayName ? { displayName } : {});
+export async function registerPasskey(api, { displayName, invite, deviceLabel } = {}) {
+  const options = await api.authPost('register/options', displayName ? { displayName, ...(invite && { invite }) } : {});
   const cred = await navigator.credentials.create({ publicKey: creationOptions(options) });
   return api.authPost('register/verify', { response: registrationJSON(cred), deviceLabel });
 }

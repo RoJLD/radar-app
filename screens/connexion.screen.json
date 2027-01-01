@@ -24,6 +24,10 @@
             "prenom": {
               "type": "string",
               "title": "Ton prénom ou un pseudo"
+            },
+            "code": {
+              "type": "string",
+              "title": "Ton code d'invitation, après le premier compte"
             }
           }
         },
@@ -59,7 +63,8 @@
       "leads_to": "radar.premiers-pas",
       "saves": {
         "#signup": {
-          "signup-name": "nouveau-compte.prenom"
+          "signup-name": "nouveau-compte.prenom",
+          "signup-code": "nouveau-compte.code"
         }
       }
     }
