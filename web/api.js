@@ -148,6 +148,11 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The ideas proposed for the projects, newest first: [{id, projectId, title, test, article, url, answer}]; answer: taken or refused. */
     ideas: () => call('GET', '/api/ideas'),
     answerIdea: (id, answer) => call('POST', `/api/ideas/${encodeURIComponent(id)}`, { answer }),
+    /** What the user published themselves, newest first: [{id, type, title, body, url, theme, createdAt, updatedAt}]. */
+    creations: () => call('GET', '/api/creations'),
+    /** Published, or corrected when it has an id. */
+    saveCreation: (id, body) => (id ? call('PUT', `/api/creations/${encodeURIComponent(id)}`, body) : call('POST', '/api/creations', body)),
+    deleteCreation: (id) => call('DELETE', `/api/creations/${encodeURIComponent(id)}`),
     draft: (itemId) => call('GET', `/api/items/${encodeURIComponent(itemId)}/draft`),
     actions: () => call('GET', '/api/actions'),
     addAction: (body) => call('POST', '/api/actions', body),
@@ -175,7 +180,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     setVisibility: (id, visibility) => call('PATCH', `/api/publications/${encodeURIComponent(id)}`, { visibility }),
     /** The addresses that read a recipe's feed, a channel or a project: {origin, accesses: [{id, name, recipe, channelId, projectId, lastUsedAt}]}. */
     accesses: () => call('GET', '/api/accesses'),
-    /** target: {recipe}, {channelId} or {projectId}. The token is in this answer only: {access, token}. */
+    /** target: {recipe}, {channelId}, {projectId} or {creations: true}. The token is in this answer only: {access, token}. */
     openAccess: (name, target) => call('POST', '/api/accesses', { name, ...target }),
     cutAccess: (id) => call('DELETE', `/api/accesses/${encodeURIComponent(id)}`),
     /** What the user read or kept that answers a question: {words, period, scope, total, sources, missing, elsewhere, undated, ai}. */

@@ -37,6 +37,7 @@
   <button role="tab" data-v="digest" aria-selected="false">Digest</button>
   <button role="tab" data-v="rapports" aria-selected="false">Rapports</button>
   <button role="tab" data-v="gardes" aria-selected="false">Gardés</button>
+  <button role="tab" data-v="publier" aria-selected="false">Publier</button>
 </div></nav>
 
 <main class="wrap">
@@ -121,6 +122,8 @@
     <div class="account-box"><input id="lib-q" type="search" placeholder="Chercher dans ce que tu as gardé" aria-label="Chercher"><a class="btn" id="lib-xlsx" href="/api/library.xlsx" download>Exporter vers Excel</a></div>
     <div id="lib" style="margin-top:12px"></div>
   </section>
+
+  <section id="v-publier" hidden></section>
 
   <section id="v-rapports" hidden>
     <h2>Tes rapports</h2>

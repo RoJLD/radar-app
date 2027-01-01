@@ -1,0 +1,115 @@
+// « Publier »: the user's own channel, what they make and think, written by them. Apart from the watch: no follow, no
+// source and no report comes here. All of it is private.
+import { esc } from './logic.js';
+
+const TYPES = { app: 'Application', code: 'Code', artifact: 'Artefact', note: 'Idée ou avis' };
+
+const day = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** « Application · Théâtre · 3 janvier 2027 · corrigé le 5 janvier 2027 ». */
+export const creationLine = (c) => [TYPES[c.type], c.theme, day(c.createdAt), c.updatedAt && `corrigé le ${day(c.updatedAt)}`].filter(Boolean).join(' · ');
+
+/** The themes already used, each once, for the field to offer. */
+export const themesOf = (list) => [...new Set(list.map((c) => c.theme).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+
+export function setupCreations({ api, toast, failed, accesses, canOpen }) {
+  const at = document.getElementById('v-publier');
+  at.innerHTML = `<h2>Mes publications</h2>
+    <p class="tag">Ce que tu fais et ce que tu penses, écrit par toi. Tout est privé, et rien de ta veille n’arrive ici.</p>
+    <div class="row"><button class="btn primary" id="cr-new">Publier</button></div>
+    <div id="cr-list" style="margin-top:12px"></div>
+    <h3 class="group">Lire cette chaîne dans tes outils</h3>
+    <div class="channel"><p class="tag">Une adresse secrète, à garder pour toi, donne ces publications à un lecteur de flux ou à un de tes outils.</p><div id="cr-accesses"></div><div class="row"><button class="btn" id="cr-open">Créer une adresse</button></div></div>`;
+  const dlg = document.createElement('dialog');
+  dlg.id = 'cr-dlg';
+  dlg.setAttribute('aria-labelledby', 'cr-h');
+  dlg.innerHTML = `<form class="src-form" id="cr-form"><h3 id="cr-h"></h3>
+    <label class="field"><span>Quoi</span><select name="type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+    <label class="field"><span>Titre</span><input name="title" required maxlength="200" autocomplete="off"></label>
+    <label class="field"><span>Quelques lignes (facultatif s’il y a un lien)</span><textarea name="body" rows="5" maxlength="10000"></textarea></label>
+    <label class="field"><span>Lien (facultatif s’il y a un texte)</span><input name="url" type="url" maxlength="2000" autocomplete="off" placeholder="https://…"></label>
+    <label class="field"><span>Thème (facultatif)</span><input name="theme" maxlength="60" autocomplete="off" list="cr-themes"></label><datalist id="cr-themes"></datalist>
+    <p class="src-error" role="alert" hidden></p>
+    <div class="row end"><button type="button" class="btn" id="cr-close">Annuler</button><button class="btn primary">Enregistrer</button></div></form>`;
+  document.body.append(dlg);
+  const form = dlg.querySelector('form');
+  const field = (n) => form.elements.namedItem(n);
+  let list = null; // null: not read yet, or offline
+  let editing = null; // the id of the one being corrected
+
+  function draw() {
+    at.querySelector('#cr-list').innerHTML = list?.length
+      ? list
+          .map((c) => {
+            const title = c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a>` : esc(c.title);
+            return `<div class="card action"><span class="dot" style="background:var(--blue)"></span><div><b>${title}</b>${c.body ? `<p class="said">${esc(c.body)}</p>` : ''}<small>${esc(creationLine(c))}</small></div><div class="row"><button class="btn" data-cr-edit="${esc(c.id)}" aria-label="Corriger ${esc(c.title)}">Corriger</button><button class="btn" data-cr-drop="${esc(c.id)}" aria-label="Retirer ${esc(c.title)}">Retirer</button></div></div>`;
+          })
+          .join('')
+      : `<div class="empty">${list ? 'Rien encore : commence par une chose que tu as faite, avec son lien.' : 'Indisponible hors ligne.'}</div>`;
+    at.querySelector('#cr-accesses').innerHTML = accesses();
+    at.querySelector('#cr-open').disabled = !canOpen();
+  }
+
+  async function refresh() {
+    try {
+      list = await api.creations();
+    } catch {
+      list = null; // offline, or an older server
+    }
+    at.querySelector('#cr-new').disabled = !list;
+    draw();
+  }
+
+  function open(c) {
+    editing = c?.id ?? null;
+    form.reset();
+    for (const k of c ? ['type', 'title', 'body', 'url', 'theme'] : []) field(k).value = c[k] || '';
+    dlg.querySelector('#cr-h').textContent = c ? 'Corriger' : 'Publier dans ma chaîne';
+    dlg.querySelector('#cr-themes').innerHTML = themesOf(list || []).map((t) => `<option value="${esc(t)}"></option>`).join('');
+    form.querySelector('.src-error').hidden = true;
+    dlg.showModal();
+  }
+
+  function refuse(text) {
+    const p = form.querySelector('.src-error');
+    p.textContent = text;
+    p.hidden = false;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new window.FormData(form));
+    if (!f.body.trim() && !f.url.trim()) return refuse('Ajoute quelques lignes ou un lien.');
+    if (f.url.trim() && !/^https:\/\//i.test(f.url.trim())) return refuse('Le lien doit commencer par https://');
+    const button = form.querySelector('.primary');
+    button.disabled = true;
+    try {
+      await api.saveCreation(editing, f);
+      dlg.close();
+      await refresh();
+      toast(editing ? 'Corrigé' : 'Publié dans ta chaîne, en privé');
+    } catch (err) {
+      refuse(err && err.status ? `Refusé : ${err.message}` : 'Hors ligne : réessaie quand la connexion revient');
+    } finally {
+      button.disabled = false;
+    }
+  });
+  dlg.querySelector('#cr-close').addEventListener('click', () => dlg.close());
+
+  at.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (b?.id === 'cr-new') return open(null);
+    if (b?.dataset.crEdit) return open(list.find((c) => c.id === b.dataset.crEdit));
+    if (!b?.dataset.crDrop) return;
+    if (!window.confirm('Retirer cette publication ? Son contenu est effacé. Un outil qui l’a déjà lue peut en garder une copie.')) return;
+    try {
+      await api.deleteCreation(b.dataset.crDrop);
+      await refresh();
+      toast('Retirée');
+    } catch (err) {
+      failed(err);
+    }
+  });
+
+  return { refresh, draw };
+}
