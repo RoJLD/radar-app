@@ -1,5 +1,5 @@
 // What a reader elsewhere may ask, with an address the user gave them and nothing else: a recipe's feed, a
-// channel or a project's news, as JSON Feed, RSS, a page, or the reading API for our tools. Reads only. No account, no cookie: the token is the
+// channel, a project's news or the user's own publications, as JSON Feed, RSS, a page, or the reading API for our tools. Reads only. No account, no cookie: the token is the
 // right, limited to the one thing it opens. A wrong or a cut one answers 404, as an unknown path does.
 import { Hono, type Context } from "hono";
 import { InputError } from "../core/model.ts";
@@ -7,7 +7,9 @@ import { jsonFeed, publicationOfItem, publicationOfReport, rssFeed, sharedReport
 import { DEFAULT_ALGORITHM, rank } from "../core/ranking.ts";
 import { REPORT_CSP, channelHtml, reportHtml } from "../core/report-html.ts";
 import { touching } from "../core/actions.ts";
+import { publicationOfCreation } from "../core/creations.ts";
 import type { ActionStore } from "../store/actions.ts";
+import type { CreationStore } from "../store/creations.ts";
 import type { SharingStore } from "../store/sharing.ts";
 import type { Store } from "../store/store.ts";
 
@@ -15,20 +17,22 @@ export const FLUX = "/api/flux";
 const FEED_LENGTH = 50;
 const MAX_LENGTH = 200;
 
-/** A publication and when it reached its reader: when Radar found it, or when the user shared it. */
+/** A publication and when it reached its reader: when Radar found it, when the user shared it, or when they last wrote it. */
 type Entry = { publication: Publication; at: string };
-type Opened = { name: string; kind: "recipe" | "channel" | "project"; entries: Entry[] };
+type Opened = { name: string; kind: "recipe" | "channel" | "project" | "creations"; entries: Entry[]; removed?: { id: string; deleted_at: string }[] };
 
 export interface FluxDeps {
   store: Store;
   sharing: SharingStore;
   actions: ActionStore;
+  /** None: an address of the user's own publications opens nothing. */
+  creations?: CreationStore;
   /** The origin the readers use, when it is not the request's (RADAR_SHARE_ORIGIN). */
   origin?: string;
   now?: () => Date;
 }
 
-export function fluxRoutes({ store, sharing, actions, origin, now = () => new Date() }: FluxDeps): Hono {
+export function fluxRoutes({ store, sharing, actions, creations, origin, now = () => new Date() }: FluxDeps): Hono {
   const app = new Hono();
   const baseOf = (c: Context, token: string) => `${origin ?? new URL(c.req.url).origin}${FLUX}/${token}`;
 
@@ -45,6 +49,16 @@ export function fluxRoutes({ store, sharing, actions, origin, now = () => new Da
     const access = await sharing.resolve(token);
     if (!access) return null;
     const { userId, target } = access;
+    if ("creations" in target) {
+      if (!creations) return null;
+      const author = await creations.author(userId);
+      return {
+        name: "Mes publications",
+        kind: "creations",
+        entries: (await creations.list(userId)).map((x) => ({ at: x.updatedAt ?? x.createdAt, publication: publicationOfCreation(x, author) })),
+        removed: await creations.removed(userId),
+      };
+    }
     if ("channelId" in target) {
       const channel = await sharing.shared(target.channelId);
       return (
@@ -101,12 +115,13 @@ export function fluxRoutes({ store, sharing, actions, origin, now = () => new Da
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LENGTH) throw new InputError("limit", `limit must be an integer from 1 to ${MAX_LENGTH}`);
     const from = since === undefined ? -Infinity : Date.parse(since);
     const entries = opened.entries.filter((e) => Date.parse(e.at) > from);
-    return c.json({ v: 1, name: opened.name, kind: opened.kind, total: entries.length, publications: entries.slice(0, limit).map((e) => e.publication) });
+    const removed = opened.removed?.filter((r) => Date.parse(r.deleted_at) > from);
+    return c.json({ v: 1, name: opened.name, kind: opened.kind, total: entries.length, publications: entries.slice(0, limit).map((e) => e.publication), ...(removed && { removed }) });
   });
 
   const feedOf = (o: Opened, base: string, file: string): Feed => ({
     title: o.name,
-    description: o.kind === "channel" ? `Les rapports partagés de « ${o.name} ».` : o.kind === "project" ? `Ce que Radar a trouvé pour « ${o.name} ».` : "Les nouveautés de Radar, dans l’ordre de cette recette.",
+    description: o.kind === "creations" ? "Ce que j’ai publié moi-même." : o.kind === "channel" ? `Les rapports partagés de « ${o.name} ».` : o.kind === "project" ? `Ce que Radar a trouvé pour « ${o.name} ».` : "Les nouveautés de Radar, dans l’ordre de cette recette.",
     ...(o.kind === "channel" && { page: base }),
     self: `${base}/${file}`,
     publications: o.entries.slice(0, FEED_LENGTH).map((e) => e.publication),

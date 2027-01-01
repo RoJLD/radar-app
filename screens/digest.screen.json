@@ -289,6 +289,12 @@
         "label": "Gardés",
         "verb": "aller-a-gardes",
         "order": 25
+      },
+      {
+        "id": "aller-a-publier",
+        "label": "Publier",
+        "verb": "aller-a-publier",
+        "order": 26
       }
     ]
   },
@@ -507,6 +513,12 @@
       "leads_to": "radar.gardes",
       "buttons": [
         "v=gardes"
+      ]
+    },
+    "aller-a-publier": {
+      "leads_to": "radar.publier",
+      "buttons": [
+        "v=publier"
       ]
     }
   },

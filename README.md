@@ -218,9 +218,13 @@ Without the hub nothing changes.
 
 Optional; everything else works without it. `.\tools\settings.ps1` asks for it too. `RADAR_AI=claude` uses the Claude CLI of the machine, `RADAR_AI=api` the Claude API with `ANTHROPIC_API_KEY` from the environment. The titles and extracts of a report are then sent to it, for the follows where you ask for it.
 
+### Publishing what you make
+
+The Publier tab is your own channel: an application, some code, an artefact, an idea or an opinion, each with a title, a few lines or an https link, and a theme. You write it, correct it and take it back. All of it is private, and nothing of your watch goes there: no follow, no source, no report. Your own tools can read it by an address of its own (« Créer une adresse »), as below; the reading API also lists what you took back since a date, in `removed`. The code is in `src/core/creations.ts`.
+
 ### Reading Radar elsewhere
 
-Each « recette » can be read as an RSS or JSON feed, from the panel « Régler ». Each theme that has a report has a channel in the Rapports tab: its finished reports arrive there private, and the channel's link shows only those you share. Every address holds its own secret, opens one recipe, one channel or one project for reading, and can be cut. Radar shows it once and keeps only its hash.
+Each « recette » can be read as an RSS or JSON feed, from the panel « Régler ». Each theme that has a report has a channel in the Rapports tab: its finished reports arrive there private, and the channel's link shows only those you share. Every address holds its own secret, opens one recipe, one channel, one project or your own publications for reading, and can be cut. Radar shows it once and keeps only its hash.
 
 A project's news go to the app that works on it: « Montrer ailleurs », on the project in the Gardés tab, gives a key. Paste it in the project's page of the Console, or in any tool that reads the API below. It opens that project's news, read or not, newest first, without those marked « Pas pour moi ».
 

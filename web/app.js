@@ -3,6 +3,7 @@ import { ApiError, createApi } from './api.js';
 import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc, feedView, fmtClock, followLine, following, hubNotices, itemLine, libraryView, packsToAdd, relevanceBody, relevanceForm, reportEvery, reportLine, reported, githubExportDone, githubExportView, kindsFor, mailView, offerLabel, offersLinks, progressAt, unitFor, replacePlan, resumeLabel, rewardEarned, rewardLock, rewardPick, sourceBody, sourceLine, storedDigestView, unseen, watchlist } from './logic.js';
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, algorithmKeeper, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
+import { setupCreations } from './creations.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
@@ -21,7 +22,7 @@ const $ = (id) => document.getElementById(id);
 
 const S = { follows: [], items: [], settings: { filter: 'all', reward: false, digestFrequency: 'weekly', focusBridge: false, algorithm: null, discover: false }, digest: null, reward: null, offline: false, savedAt: null, me: null, github: null, packs: null, reports: null, mail: null, ai: null, suggestions: null, channels: null, sharing: null, hub: [], stories: [], links: {}, trials: null };
 const pendingDeletes = new Map(); // follow id -> timer: hidden now, deleted after the toast unless undone
-const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes'];
+const VIEWS = ['fil', 'suivis', 'digest', 'rapports', 'gardes', 'publier'];
 // a notification opens /?v=rapports
 const asked = new URLSearchParams(window.location.search).get('v');
 let view = VIEWS.includes(asked) ? asked : sharedLink(window.location.search) ? 'gardes' : 'fil';
@@ -138,7 +139,7 @@ function renderAlgo() {
   $('algo-name').value = typed;
 }
 
-/** The addresses given for one recipe, one channel or one project, each with « Couper ». */
+/** The addresses given for one recipe, one channel, one project or the user's own publications, each with « Couper ». */
 function accessList(of) {
   return ((S.sharing && S.sharing.accesses) || [])
     .filter(of)
@@ -171,6 +172,7 @@ async function loadSharing() {
     S.channels = S.sharing = null; // offline, or an older server
   }
   actions.draw();
+  creations.draw();
 }
 
 async function setVisibility(b) {
@@ -685,6 +687,7 @@ async function load() {
   door.refresh();
   void services.refresh();
   actions.refresh();
+  creations.refresh();
   trials.refresh();
 }
 
@@ -1181,6 +1184,7 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.openRecipe) return askAccess({ recipe: b.dataset.openRecipe }, `Un flux de « ${b.dataset.openRecipe} »`, 'Tes nouveautés non vues, dans l’ordre de cette recette. Ce flux est privé : garde son adresse pour toi.');
   if (b.dataset.openChannel) return askAccess({ channelId: b.dataset.openChannel }, 'Un lien de partage', 'Il montre les rapports partagés de cette chaîne, ceux d’aujourd’hui et les prochains que tu partageras. Donne un lien par groupe, pour pouvoir en couper un seul.');
   if (b.dataset.openProject) return askAccess({ projectId: b.dataset.openProject }, `Les nouvelles de « ${b.dataset.name} »`, 'Une autre app, comme la Console, montrera les nouvelles de ce projet, et rien d’autre de Radar. Donne une clé par app, pour pouvoir en couper une seule.');
+  if (b.id === 'cr-open') return askAccess({ creations: true }, 'Une adresse pour tes outils', 'Elle montre tout ce que tu as publié ici, et rien d’autre de Radar. C’est privé : garde-la pour toi.');
   if (b.id === 'acc-close') return $('acc-dlg').close();
   if (b.dataset.copy) {
     try {
@@ -1458,6 +1462,14 @@ const actions = setupActions({
     renderFeed();
     renderLibrary();
   },
+});
+
+const creations = setupCreations({
+  api,
+  toast,
+  failed,
+  accesses: () => accessList((x) => x.creations),
+  canOpen: () => Boolean(S.sharing),
 });
 
 setupRecall({ api, failed });

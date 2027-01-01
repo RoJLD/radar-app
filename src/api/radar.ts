@@ -28,6 +28,8 @@ import { ActionStore } from "../store/actions.ts";
 import { actionRoutes } from "./actions.ts";
 import { trialRoutes } from "./trials.ts";
 import { ideaRoutes } from "./ideas.ts";
+import { creationRoutes } from "./creations.ts";
+import { CreationStore } from "../store/creations.ts";
 import { IdeaStore } from "../store/ideas.ts";
 import { TrialStore } from "../store/trials.ts";
 import type { BrainProject } from "../core/brain.ts";
@@ -57,6 +59,7 @@ export interface RadarDeps {
   actions?: ActionStore;
   trials?: TrialStore;
   ideas?: IdeaStore;
+  creations?: CreationStore;
   adapters?: Record<string, Adapter>;
   /** The ingest API's token (RADAR_INGEST_TOKEN); without one, /ingest/* answers 404. */
   ingestToken?: string;
@@ -118,7 +121,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   throw new InputError("body", "the body must be a JSON object");
 }
 
-export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, update, actions = new ActionStore(db), trials = new TrialStore(db), ideas = new IdeaStore(db), shareOrigin, packs = () => [], hubDigest = () => [], products, brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
+export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, voice = null, store = new Store(db), accounts = accountsOf(db), sources = new SourceStore(db), reports = new ReportStore(db, undefined, undefined, signals), suggestions = new SuggestionStore(db, store, sources), adapters = ADAPTERS, ingestToken, fetch: fetchFn = (input, init) => globalThis.fetch(input, init), bridge, github = githubConfigFrom({}), mailer = NO_MAILER, ai = false, answer, sharing = new SharingStore(db, reports), services = null, startup = null, update, actions = new ActionStore(db), trials = new TrialStore(db), ideas = new IdeaStore(db), creations = new CreationStore(db), shareOrigin, packs = () => [], hubDigest = () => [], products, brain = () => [], push = { publicKey: null, send: null } }: RadarDeps): Hono {
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
@@ -177,7 +180,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   if (update && auth.mode === "local") app.route("/", update);
 
   // The readers elsewhere, by their address alone.
-  app.route("/", fluxRoutes({ store, sharing, actions, ...(shareOrigin && { origin: shareOrigin }) }));
+  app.route("/", fluxRoutes({ store, sharing, actions, creations, ...(shareOrigin && { origin: shareOrigin }) }));
 
   // --- the account: everything of the user's, as JSON; and its erasure ---
   app.get("/api/account/export", async (c) => {
@@ -199,6 +202,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
       actions: await actions.list(userId, { all: true }),
       trials: await trials.list(userId),
       ideas: await ideas.list(userId),
+      creations: await creations.list(userId),
       focusUnlocks: await store.listUnlocks(userId),
       passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),
     });
@@ -354,6 +358,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
 
   // --- what the user's projects could take from what they follow (api/ideas.ts) ---
   app.route("/", ideaRoutes({ signedIn, ideas }));
+  app.route("/", creationRoutes({ signedIn, jsonBody, creations }));
 
   // --- what Radar proposes to follow (core/suggest.ts) ---
   /** The hub's other apps' notices, shown at the end of the digest: [{title, body, app, at}]. */
@@ -400,7 +405,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
 
   app.get("/api/accesses", async (c) => c.json({ origin: shareOrigin ?? null, accesses: await sharing.accesses(await signedIn(c)) }));
 
-  // {name, recipe}, {name, channelId} or {name, projectId}: the token comes in this answer only.
+  // {name, recipe}, {name, channelId}, {name, projectId} or {name, creations: true}: the token comes in this answer only.
   app.post("/api/accesses", async (c) => {
     const userId = await signedIn(c);
     const b = await jsonBody(c);
@@ -414,6 +419,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
       const opened = await sharing.open(userId, name, { projectId: b.projectId });
       return opened ? c.json(opened, 201) : c.json({ error: "no such project" }, 404);
     }
+    if (b.creations === true) return c.json(await sharing.open(userId, name, { creations: true }), 201);
     const { profiles } = (await store.getSettings(userId)).algorithm ?? DEFAULT_ALGORITHM;
     if (!profiles.some((p) => p.name === b.recipe)) throw new InputError("recipe", "recipe must name a saved recipe");
     return c.json(await sharing.open(userId, name, { recipe: b.recipe as string }), 201);

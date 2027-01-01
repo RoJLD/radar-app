@@ -263,6 +263,12 @@
         "label": "Couper une clé",
         "verb": "couper-une-cle",
         "order": 20
+      },
+      {
+        "id": "aller-a-publier",
+        "label": "Publier",
+        "verb": "aller-a-publier",
+        "order": 21
       }
     ]
   },
@@ -454,6 +460,12 @@
       "on_device": "demande confirmation",
       "buttons": [
         "cut=*"
+      ]
+    },
+    "aller-a-publier": {
+      "leads_to": "radar.publier",
+      "buttons": [
+        "v=publier"
       ]
     }
   },

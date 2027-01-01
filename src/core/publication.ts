@@ -25,6 +25,7 @@ export interface Publication {
   body?: string;
   url?: string;
   media?: { kind: "image" | "audio" | "video" | "file"; url: string; alt?: string }[];
+  tags?: string[];
   lang?: string;
   updated_at?: string;
 }
@@ -114,6 +115,7 @@ export function jsonFeed(f: Feed): object {
       date_published: p.published_at,
       ...(p.updated_at && { date_modified: p.updated_at }),
       authors: [{ name: p.author.name }],
+      ...(p.tags && { tags: p.tags }),
       ...(p.lang && { language: p.lang }),
       ...(p.media && { attachments: p.media.map((m) => ({ url: m.url, mime_type: mimeOf(m.url) })) }),
       _sigma: { v: p.v, type: p.type, ...(p.channel && { channel: p.channel }), visibility: p.visibility, origin: p.origin, author: p.author },
