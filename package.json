@@ -39,6 +39,7 @@
     "fast-xml-parser": "^5.12.1",
     "hono": "^5.0.3",
     "imapflow": "^2.15.2",
+    "libheif-js": "1.23.7",
     "mqtt": "5.18.0",
     "node-html-parser": "9.0.23",
     "nodemailer": "^11.1.0",

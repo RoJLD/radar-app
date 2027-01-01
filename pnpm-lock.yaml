@@ -206,6 +206,9 @@ importers:
       imapflow:
         specifier: ^2.15.2
         version: 2.15.2
+      libheif-js:
+        specifier: 1.23.7
+        version: 1.23.7
       mqtt:
         specifier: 5.18.0
         version: 5.18.0
@@ -1219,6 +1222,10 @@ packages:
   libbase64@1.4.1:
     resolution: {integrity: sha512-Nyh3H90B3gRtrcxIe56Ayy7635J0jmh6AbxbQgQae8wrSPQMH5wFqJChiMTB13yKG512L3YspbA5DzumhFTITA==}
     engines: {node: '>=20.0.0'}
+
+  libheif-js@1.23.7:
+    resolution: {integrity: sha512-jX25Uc3WYfIG3w3FJAMOIsW+H1mbnjcTA9S0E+a272o4WKQNgUBXMhWpPFijvwzHU2D0nKVuNx0zJY4qYk0dwg==}
+    engines: {node: '>=8.0.0'}
 
   libmime@5.6.5:
     resolution: {integrity: sha512-2mbKYlwUP2mWys7kUE0MBHNdOndOe++8TIdmGXtt/hMYWSgbjHkSIXyC4jCpVSc/sAox3GSxWn1dSmyiQimLNA==}
@@ -2678,6 +2685,8 @@ snapshots:
       type-check: 0.4.0
 
   libbase64@1.4.1: {}
+
+  libheif-js@1.23.7: {}
 
   libmime@5.6.5:
     dependencies:
