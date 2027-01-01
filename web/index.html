@@ -109,6 +109,11 @@
     <label class="switch"><span><b>Me proposer des choses à suivre</b><br><span class="tag">D’après tes suivis. Pour chercher, Radar envoie à AniList le numéro d’un anime que tu suis, et à Apple Podcasts deux ou trois mots d’un thème. Rien d’autre, et rien n’est suivi sans toi.</span></span><input type="checkbox" id="discover-on"></label>
     <label class="switch"><span><b>Mode récompense</b><br><span class="tag">Le fil se débloque après une session Pomodoro de 25 min.</span></span><input type="checkbox" id="reward"></label>
     <label class="switch"><span><b>Débloquer avec App Focus</b><br><span class="tag">Une session terminée dans App Focus ouvre le fil pendant 30 min (le bus du hub, sur le PC) ; sans lui, le minuteur de la page.</span></span><input type="checkbox" id="focus-bridge"></label>
+    <div id="pr-settings" style="scroll-margin-top:72px" hidden>
+      <h3 class="group">Ce que tes apps peuvent proposer</h3>
+      <p class="tag">Une app allumée peut te proposer une publication dans l’onglet Publier, d’après le journal de tes apps sur ce PC. Rien n’est publié sans toi. Éteinte, elle ne propose rien et Radar n’en montre que le nom ; ce que tu as déjà publié reste.</p>
+      <div id="pr-apps"></div>
+    </div>
     <h3 class="group">Compte</h3>
     <div class="account-box" id="account"></div>
     <div id="door" hidden><h3 class="group">Sur ton téléphone</h3><div class="account-box" id="door-box"></div></div>

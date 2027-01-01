@@ -13,11 +13,12 @@ export const creationLine = (c) => [TYPES[c.type], c.theme, day(c.createdAt), c.
 /** The themes already used, each once, for the field to offer. */
 export const themesOf = (list) => [...new Set(list.map((c) => c.theme).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
 
-export function setupCreations({ api, toast, failed, accesses, canOpen }) {
+export function setupCreations({ api, toast, failed, accesses, canOpen, published = () => {} }) {
   const at = document.getElementById('v-publier');
   at.innerHTML = `<h2>Mes publications</h2>
     <p class="tag">Ce que tu fais et ce que tu penses, écrit par toi. Tout est privé, et rien de ta veille n’arrive ici.</p>
     <div class="row"><button class="btn primary" id="cr-new">Publier</button></div>
+    <div id="cr-proposals"></div>
     <div id="cr-list" style="margin-top:12px"></div>
     <h3 class="group">Lire cette chaîne dans tes outils</h3>
     <div class="channel"><p class="tag">Une adresse secrète, à garder pour toi, donne ces publications à un lecteur de flux ou à un de tes outils.</p><div id="cr-accesses"></div><div class="row"><button class="btn" id="cr-open">Créer une adresse</button></div></div>`;
@@ -39,6 +40,7 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
   const field = (n) => form.elements.namedItem(n);
   let list = null; // null: not read yet, or offline
   let editing = null; // the id of the one being corrected
+  let proposal = null; // the reference of the app's proposal the form was filled with
 
   function shape() {
     const photo = field('type').value === 'photo';
@@ -74,10 +76,13 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
     draw();
   }
 
-  function open(c) {
+  /** `from`: an app's proposal, {ref, type, title, body, url}, which fills the form and is answered once published. */
+  function open(c, from = null) {
     editing = c?.id ?? null;
+    proposal = from?.ref ?? null;
     form.reset();
-    for (const k of c ? ['type', 'title', 'body', 'url', 'theme'] : []) field(k).value = c[k] || '';
+    const filled = c || from;
+    for (const k of filled ? ['type', 'title', 'body', 'url', 'theme'] : []) field(k).value = filled[k] || '';
     shape();
     dlg.querySelector('#cr-h').textContent = c ? 'Corriger' : 'Publier dans ma chaîne';
     dlg.querySelector('#cr-themes').innerHTML = themesOf(list || []).map((t) => `<option value="${esc(t)}"></option>`).join('');
@@ -107,9 +112,11 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
           return refuse('Cet appareil ne sait pas lire cette photo : choisis un JPEG ou un PNG.');
         }
       }
+      if (proposal) f.proposal = proposal;
       await api.saveCreation(editing, f);
       dlg.close();
       await refresh();
+      if (proposal) published();
       toast(editing ? 'Corrigé' : 'Publié dans ta chaîne, en privé');
     } catch (err) {
       refuse(err && err.status ? `Refusé : ${err.message}` : 'Hors ligne : réessaie quand la connexion revient');
@@ -134,5 +141,5 @@ export function setupCreations({ api, toast, failed, accesses, canOpen }) {
     }
   });
 
-  return { refresh, draw };
+  return { refresh, draw, propose: (p) => open(null, p) };
 }

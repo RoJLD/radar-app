@@ -152,6 +152,10 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     creations: () => call('GET', '/api/creations'),
     /** Published, or corrected when it has an id; `photo` is a JPEG in base 64. */
     saveCreation: (id, body) => (id ? call('PUT', `/api/creations/${encodeURIComponent(id)}`, body, 60000) : call('POST', '/api/creations', body, 60000)),
+    /** What the user's other apps propose to publish: {available, apps: [{id, name, allowed}], proposals: [{ref, app, appName, type, title, body, url, at}], problem}. */
+    proposals: () => call('GET', '/api/creations/proposals'),
+    dismissProposal: (ref, dismissed) => call('POST', '/api/creations/proposals', { ref, dismissed }),
+    allowApp: (id, allowed) => call('PUT', `/api/creations/apps/${encodeURIComponent(id)}`, { allowed }),
     deleteCreation: (id) => call('DELETE', `/api/creations/${encodeURIComponent(id)}`),
     draft: (itemId) => call('GET', `/api/items/${encodeURIComponent(itemId)}/draft`),
     actions: () => call('GET', '/api/actions'),

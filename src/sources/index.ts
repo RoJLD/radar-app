@@ -29,10 +29,13 @@ export interface SourcesEnv {
   HUB_JOURNAL_URL?: string;
 }
 
+/** The address of the hub's journal, where Radar runs with the hub; "" is the usual one. Null: without the hub. */
+export const journalUrl = (env: SourcesEnv): string | null => (env.HUB_JOURNAL_URL?.trim() || env.HUB_BUS_URL?.trim() ? (env.HUB_JOURNAL_URL?.trim() ?? "") : null);
+
 export function adaptersFor(env: SourcesEnv, inbox?: Inbox, others?: () => Promise<Product[]>): Record<string, Adapter> {
   const key = env.RADAR_YOUTUBE_KEY?.trim();
-  const hub = env.HUB_JOURNAL_URL?.trim() || env.HUB_BUS_URL?.trim();
-  const list = [anilist, mangaupdates, ...(key ? [youtube(key)] : []), peertube, venue, events, hal, arxiv, bnf, packages, price, ...(inbox ? [LEBONCOIN, DEALABS, IDEALO].map((site) => mailAlerts(site, inbox, others)) : []), renewal, ...(hub ? [hubJournal(env.HUB_JOURNAL_URL)] : []), page, rss];
+  const hub = journalUrl(env);
+  const list = [anilist, mangaupdates, ...(key ? [youtube(key)] : []), peertube, venue, events, hal, arxiv, bnf, packages, price, ...(inbox ? [LEBONCOIN, DEALABS, IDEALO].map((site) => mailAlerts(site, inbox, others)) : []), renewal, ...(hub !== null ? [hubJournal(hub)] : []), page, rss];
   return Object.fromEntries(list.map((a) => [a.id, a]));
 }
 
