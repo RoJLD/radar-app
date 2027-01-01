@@ -68,6 +68,19 @@
           }
         },
         "order": 2
+      },
+      "propositions": {
+        "kind": "table",
+        "title": "Proposé par tes apps",
+        "rows": {
+          "sample": [
+            {
+              "label": "Ma semaine avec App Focus",
+              "detail": "App Focus · 4 janvier 2027"
+            }
+          ]
+        },
+        "order": 13
       }
     },
     "actions": [
@@ -136,6 +149,24 @@
         "label": "Gardés",
         "verb": "aller-a-gardes",
         "order": 12
+      },
+      {
+        "id": "relire-et-publier",
+        "label": "Relire et publier",
+        "verb": "relire-et-publier",
+        "order": 14
+      },
+      {
+        "id": "ecarter",
+        "label": "Écarter",
+        "verb": "ecarter",
+        "order": 15
+      },
+      {
+        "id": "choisir-mes-apps",
+        "label": "Choisir mes apps",
+        "verb": "choisir-mes-apps",
+        "order": 16
       }
     ]
   },
@@ -230,12 +261,34 @@
       "buttons": [
         "v=gardes"
       ]
+    },
+    "relire-et-publier": {
+      "leads_to": "same",
+      "buttons": [
+        "pr-use=*"
+      ]
+    },
+    "ecarter": {
+      "calls": [
+        "POST /api/creations/proposals"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "pr-drop=*"
+      ]
+    },
+    "choisir-mes-apps": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "pr-choose"
+      ]
     }
   },
   "loads": [
     "GET /api/creations",
     "GET /api/accesses",
-    "GET /api/creations/:id/photo"
+    "GET /api/creations/:id/photo",
+    "GET /api/creations/proposals"
   ],
   "states": [
     "plein",

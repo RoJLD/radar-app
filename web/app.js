@@ -4,6 +4,7 @@ import { CATS, accessLine, accessUrls, PRIO, PRIO_ORDER, blips, digestView, esc,
 import { CRITERIA, DEFAULT_ALGORITHM, FEED_END, activeProfile, rank, rankSuggestions, algorithmKeeper, tastesOf, whyLines, withProfile, withTaste, withWeight, withoutProfile } from './algo.js';
 import { setupActions, touchLine } from './actions.js';
 import { setupCreations } from './creations.js';
+import { setupProposals } from './proposals.js';
 import { setupTrials, trialButton } from './trials.js';
 import { setupLinks, sharedLink } from './links.js';
 import { foldStories, storyLine } from './stories.js';
@@ -688,6 +689,7 @@ async function load() {
   void services.refresh();
   actions.refresh();
   creations.refresh();
+  void proposals.refresh();
   trials.refresh();
 }
 
@@ -1470,7 +1472,9 @@ const creations = setupCreations({
   failed,
   accesses: () => accessList((x) => x.creations),
   canOpen: () => Boolean(S.sharing),
+  published: () => void proposals.refresh(),
 });
+const proposals = setupProposals({ api, toast, failed, publish: creations.propose, goToSettings: () => document.querySelector('[role=tab][data-v=digest]').click() });
 
 setupRecall({ api, failed });
 const trials = setupTrials({

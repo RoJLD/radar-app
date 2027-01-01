@@ -17,13 +17,13 @@ export const LOGBOOK: Record<string, { title: string; summary?: string }> = {
 };
 
 /** The names the page shows for the apps of the table. */
-const APPS: Record<string, string> = { focus: "App Focus", plantes: "Plantes", radar: "Radar" };
+export const APPS: Record<string, string> = { focus: "App Focus", plantes: "Plantes", radar: "Radar" };
 
 const DEFAULT_URL = "http://127.0.0.1:8795";
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 const FIRST_DAYS = 7;
-const LIMIT = 500;
+export const LIMIT = 500;
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const ALL = "tout";
 
@@ -37,7 +37,7 @@ export interface JournalRow {
   msg?: { source?: unknown; ts?: unknown; data?: unknown } | null;
 }
 
-const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+export const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 const instant = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
 const fill = (text: string, data: unknown): string =>
   text
@@ -49,11 +49,19 @@ const fill = (text: string, data: unknown): string =>
     .trim();
 
 /** An app's own publication (hub/<app>/publication): told only while it is private and signed by its app. */
-function ownPublication(data: unknown): { title: string; summary: string; url: string | null } | null {
+export function ownPublication(data: unknown): { title: string; summary: string; url: string | null } | null {
   const p = data as { v?: unknown; title?: unknown; summary?: unknown; url?: unknown; visibility?: unknown; author?: { kind?: unknown }; origin?: { kind?: unknown } } | null;
   if (p?.v !== 1 || p.visibility !== "private" || p.author?.kind !== "app" || p.origin?.kind !== "app") return null;
   if (typeof p.title !== "string" || !p.title.trim()) return null;
   return { title: p.title.trim(), summary: typeof p.summary === "string" ? p.summary : "", url: typeof p.url === "string" && /^https:\/\//i.test(p.url) ? p.url : null };
+}
+
+/** The fact a row tells: null for a row the journal refused or saw twice, and for a message that is not its app's own. */
+export function factOf(row: JournalRow): { topic: string; app: string; name: string; ts: string; data: unknown } | null {
+  if (row.valid === false || row.duplicate) return null;
+  const m = typeof row.topic === "string" ? /^hub\/([a-z0-9][a-z0-9_-]{0,63})\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(row.topic) : null;
+  const ts = instant(row.msg?.ts);
+  return m && ts && row.msg?.source === m[1] ? { topic: m[0], app: m[1]!, name: m[2]!, ts, data: row.msg?.data } : null;
 }
 
 /**
@@ -61,21 +69,19 @@ function ownPublication(data: unknown): { title: string; summary: string; url: s
  * is not its app's own, a fact the table does not tell, and Radar's own facts, which its feed already holds.
  */
 export function entryOfRow(row: JournalRow, only: string | null): Entry | null {
-  if (row.valid === false || row.duplicate) return null;
-  const m = typeof row.topic === "string" ? /^hub\/([a-z0-9][a-z0-9_-]{0,63})\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(row.topic) : null;
-  const ts = instant(row.msg?.ts);
-  if (!m || !ts || row.msg?.source !== m[1]) return null;
-  const [topic, app, name] = m as unknown as [string, string, string];
+  const fact = factOf(row);
+  if (!fact) return null;
+  const { topic, app, name, ts, data } = fact;
   if (app === "radar" || (only && app !== only)) return null;
   const externalId = typeof row.eventId === "string" && row.eventId ? `evt_${row.eventId}` : `evt_${app}.${name}.${ts}`;
   const by = APPS[app] ?? app;
   if (name === "publication") {
-    const p = ownPublication(row.msg?.data);
+    const p = ownPublication(data);
     return p && { externalId, kind: "article", title: cut(p.title, 200), detail: cut([by, p.summary].filter(Boolean).join(" · "), 300), url: p.url, publishedAt: ts };
   }
   const line = LOGBOOK[topic];
   if (!line) return null;
-  const summary = line.summary ? fill(line.summary, row.msg?.data) : "";
+  const summary = line.summary ? fill(line.summary, data) : "";
   return { externalId, kind: "article", title: line.title, detail: cut([by, summary].filter(Boolean).join(" · "), 300), publishedAt: ts };
 }
 
@@ -93,6 +99,28 @@ export function journalBase(url: string | undefined): string {
   return u.origin;
 }
 
+/** One page of the journal's rows, oldest first; `base` is journalBase's. */
+export async function readJournal(fetchFn: typeof fetch, base: string, query: Record<string, string>): Promise<JournalRow[]> {
+  let res: Response;
+  try {
+    res = await fetchFn(`${base}/api/journal?${new URLSearchParams({ ...query, limit: String(LIMIT) })}`, { headers: { "user-agent": USER_AGENT, accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch {
+    throw new SourceError("the hub's journal does not answer on this computer: the hub's bridge (hub-bus) is not running here");
+  }
+  if (!res.ok) throw new SourceError(`the hub's journal answered HTTP ${res.status}`);
+  try {
+    const doc = JSON.parse(await readCapped(res, MAX_BYTES, "the hub's journal")) as { events?: unknown };
+    if (!Array.isArray(doc.events)) throw new Error("no events");
+    return doc.events.map((r) => (r ?? {}) as JournalRow);
+  } catch (e) {
+    if (e instanceof SourceError) throw e;
+    throw new SourceError("the hub's journal did not answer as a journal");
+  }
+}
+
+/** The id of a page's last row, from which the next one goes on. */
+export const lastId = (rows: JournalRow[]): number | null => rows.reduce<number | null>((max, r) => (typeof r.id === "number" && Number.isInteger(r.id) && (max === null || r.id > max) ? r.id : max), null);
+
 export function hubJournal(url?: string): Adapter {
   return {
     id: "hub-journal",
@@ -107,28 +135,10 @@ export function hubJournal(url?: string): Adapter {
     async fetch({ ref, cursor, fetch: fetchFn, now }) {
       const base = journalBase(url);
       const after = cursor && /^\d+$/.test(cursor) ? cursor : null;
-      const q = new URLSearchParams({ topic: "hub/#", limit: String(LIMIT) });
-      if (after) q.set("after", after);
-      else q.set("since", new Date(now.getTime() - FIRST_DAYS * 86_400_000).toISOString());
-      let res: Response;
-      try {
-        res = await fetchFn(`${base}/api/journal?${q}`, { headers: { "user-agent": USER_AGENT, accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
-      } catch {
-        throw new SourceError("the hub's journal does not answer on this computer: the hub's bridge (hub-bus) is not running here");
-      }
-      if (!res.ok) throw new SourceError(`the hub's journal answered HTTP ${res.status}`);
-      let rows: JournalRow[];
-      try {
-        const doc = JSON.parse(await readCapped(res, MAX_BYTES, "the hub's journal")) as { events?: unknown };
-        if (!Array.isArray(doc.events)) throw new Error("no events");
-        rows = doc.events as JournalRow[];
-      } catch (e) {
-        if (e instanceof SourceError) throw e;
-        throw new SourceError("the hub's journal did not answer as a journal");
-      }
+      const rows = await readJournal(fetchFn, base, { topic: "hub/#", ...(after ? { after } : { since: new Date(now.getTime() - FIRST_DAYS * 86_400_000).toISOString() }) });
       const only = ref === ALL ? null : ref;
-      const entries = rows.map((r) => entryOfRow(r ?? {}, only)).filter((e): e is Entry => e !== null);
-      const last = rows.reduce<number | null>((max, r) => (typeof r?.id === "number" && Number.isInteger(r.id) && (max === null || r.id > max) ? r.id : max), null);
+      const entries = rows.map((r) => entryOfRow(r, only)).filter((e): e is Entry => e !== null);
+      const last = lastId(rows);
       return { name: only ? `Journal de bord : ${APPS[only] ?? only}` : "Journal de bord du hub", entries, cursor: last === null ? after : String(last) };
     },
   };

@@ -19,6 +19,7 @@ const toCreation = (r: Row): Creation => ({ id: r.id, type: r.type, title: r.tit
 
 const READ = "SELECT c.*, p.width, p.height FROM creations c LEFT JOIN creation_photos p ON p.creation_id = c.id WHERE c.user_id = ? AND c.deleted_at IS NULL";
 const KEEP = "INSERT INTO creation_photos (creation_id, data, width, height) VALUES (?, ?, ?, ?)";
+const ANSWER = "INSERT INTO creation_answers (user_id, ref, answer, answered_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, ref) DO UPDATE SET answer = excluded.answer, answered_at = excluded.answered_at";
 const DROP = "DELETE FROM creation_photos WHERE creation_id = ?";
 
 /** The name the server gives the one user of a Radar without accounts, who never chose it. */
@@ -46,13 +47,36 @@ export class CreationStore {
     return this.db.first<Photo>("SELECT p.data, p.width, p.height FROM creation_photos p JOIN creations c ON c.id = p.creation_id WHERE c.user_id = ? AND c.id = ?", [userId, id]);
   }
 
-  async add(userId: string, f: CreationFields & { photo?: Photo }): Promise<Creation> {
+  /** `proposal`: the reference of the app's proposal it comes from, which is then answered. */
+  async add(userId: string, f: CreationFields & { photo?: Photo }, proposal?: string): Promise<Creation> {
     const id = this.newId();
     await this.db.batch([
       { sql: "INSERT INTO creations (id, user_id, type, title, body, url, theme, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", params: [id, userId, f.type, f.title, f.body, f.url, f.theme, this.now().toISOString()] },
       ...(f.photo ? [{ sql: KEEP, params: [id, f.photo.data, f.photo.width, f.photo.height] }] : []),
+      ...(proposal ? [{ sql: ANSWER, params: [userId, proposal, "published", this.now().toISOString()] }] : []),
     ]);
     return (await this.get(userId, id))!;
+  }
+
+  /** The apps whose journal the user lets propose something. */
+  async allowedApps(userId: string): Promise<string[]> {
+    return (await this.db.all<{ app: string }>("SELECT app FROM creation_apps WHERE user_id = ? ORDER BY app", [userId])).map((r) => r.app);
+  }
+
+  async allowApp(userId: string, app: string, allowed: boolean): Promise<void> {
+    if (allowed) await this.db.run("INSERT INTO creation_apps (user_id, app, allowed_at) VALUES (?, ?, ?) ON CONFLICT (user_id, app) DO NOTHING", [userId, app, this.now().toISOString()]);
+    else await this.db.run("DELETE FROM creation_apps WHERE user_id = ? AND app = ?", [userId, app]);
+  }
+
+  /** The proposals not to make again. */
+  async answered(userId: string): Promise<Set<string>> {
+    return new Set((await this.db.all<{ ref: string }>("SELECT ref FROM creation_answers WHERE user_id = ?", [userId])).map((r) => r.ref));
+  }
+
+  /** Dismissed, or proposed again; one that was published stays answered. */
+  async dismiss(userId: string, ref: string, dismissed: boolean): Promise<void> {
+    if (dismissed) await this.db.run("INSERT INTO creation_answers (user_id, ref, answer, answered_at) VALUES (?, ?, 'dismissed', ?) ON CONFLICT (user_id, ref) DO NOTHING", [userId, ref, this.now().toISOString()]);
+    else await this.db.run("DELETE FROM creation_answers WHERE user_id = ? AND ref = ? AND answer = 'dismissed'", [userId, ref]);
   }
 
   /** Null when it is not the user's, or was taken back. Its photo stays unless another comes, or it is a photo no more. */
