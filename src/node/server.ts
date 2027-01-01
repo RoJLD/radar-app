@@ -105,6 +105,9 @@ export const DEVKIT_ROOT = join(REPO, "devkit");
 /** The kit's client modules (the account's panel, the notifications). */
 export const KIT_ROOT = join(REPO, "vendor", "hub-web-kit", "src", "client");
 
+/** The reader of an iPhone's photos (LGPL-3.0), served as its package gives it: web/heic-worker.js asks for it. */
+export const HEIF_ROOT = join(REPO, "node_modules", "libheif-js", "libheif");
+
 /** The page's policy: the kit's (its own origin only; inline styles for the radar's SVG and the devkit's panel). */
 export const CSP = DEFAULT_CSP;
 
@@ -122,14 +125,14 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
 
 /**
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
- * /devkit, /kit, the page, and the page again for an unknown path: its router's).
+ * /devkit, /kit, /heif, the page, and the page again for an unknown path: its router's).
  */
 export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, products, brain, services, startup, update, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; products?: (userId: string) => Promise<Product[]>; brain?: (userId: string) => BrainProject[]; services?: Services | null; startup?: Startup | null; update?: Hono; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
     routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(products && { products }), ...(brain && { brain }), services, startup, ...(update && { update }) }),
     port,
     webRoot,
-    mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
+    mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }, { prefix: "/heif", dir: HEIF_ROOT }],
     ...(auth.mode === "local" && auth.door && { admit: auth.door.admit }),
     csp: CSP,
     spaFallback: true,
