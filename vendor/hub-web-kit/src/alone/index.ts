@@ -7,6 +7,7 @@
 //   node tools/app.mjs update [--apply [--expect <commit>]]
 //   node tools/app.mjs uninstall [--erase-data <app> | --erase-everywhere <app>] [--apply]
 //   node tools/app.mjs link --hub <hub folder> [--apply] | unlink [--apply]
+//   node tools/app.mjs rescue [<name or id>] [--at <https address>] [--apply]
 //   node tools/app.mjs access [me | phone | private | internet | key] [--at <https address>] [--name <your name>] [--apply]
 //
 // Exit 0 done, 1 failed, 2 refused with nothing changed (the lifecycle contract's codes).
@@ -18,12 +19,13 @@ import { execFile, type Exec } from "../ai/node.ts";
 import { OpeningRefused } from "../opening/state.ts";
 import { access, accessLine, ownerKeyOf, withdraw } from "./access.ts";
 import { apartOf, isPackage, putApart } from "./apart.ts";
-import { readConfig, readLink, Refused, writeLink, type AloneConfig } from "./config.ts";
+import { hereOf, readConfig, readLink, Refused, writeLink, type AloneConfig } from "./config.ts";
 import { closeCopies, copiesOf, copyFolder, copyStore, dailyCopy, folderCopiesOf, proveCopy, readMarks } from "./copies.ts";
 import { placesOf } from "./everywhere.ts";
 import { filesBeside, keptData, register, uninstall } from "./uninstall.ts";
 import { closeData } from "./private.ts";
 import { copyFromPlace, firstStart, place, readPlace, restore, type PlaceContext } from "./place.ts";
+import { rescue } from "./rescue.ts";
 import { beginAsked, endAsked, faultOf, VersionMoved } from "./progress.ts";
 import { Hub, sameFolder } from "./hub.ts";
 import { Tailscale, type Resolve } from "./tailscale.ts";
@@ -47,7 +49,7 @@ export interface AloneOptions {
   addressWaitMs?: number;
 }
 
-const USAGE = "status | open [--no-window] | stop | copy [--daily] | restore [<copy>] [--apply] | place [here|network|cloudflare|server|key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply|--rehearse] | update [--apply [--expect <commit>]] | uninstall [--erase-data <app> | --erase-everywhere <app>] [--apply] | link --hub <folder> [--apply] | unlink [--apply] | access [me|phone|private|internet|key] [--at <https address>] [--name <your name>] [--apply]";
+const USAGE = "status | open [--no-window] | stop | copy [--daily] | restore [<copy>] [--apply] | place [here|network|cloudflare|server|key] [--at <https address>] [--name <your name>] [--from <copy>] [--apply|--rehearse] | update [--apply [--expect <commit>]] | uninstall [--erase-data <app> | --erase-everywhere <app>] [--apply] | link --hub <folder> [--apply] | unlink [--apply] | access [me|phone|private|internet|key] [--at <https address>] [--name <your name>] [--apply] | rescue [<name or id>] [--at <https address>] [--apply]";
 
 /* v8 ignore start: real windows, opened by hand only */
 function showPage(url: string): void {
@@ -85,7 +87,7 @@ export async function runAlone(root: string, argv: readonly string[], options: A
     icon = v.icon === true;
     const command = positionals[0] ?? "status";
     const run = commands[command];
-    if (!run || positionals.length > (["access", "place", "restore"].includes(command) ? 2 : 1)) throw new Refused(`unknown command: ${positionals.join(" ")} (${USAGE})`);
+    if (!run || positionals.length > (["access", "place", "restore", "rescue"].includes(command) ? 2 : 1)) throw new Refused(`unknown command: ${positionals.join(" ")} (${USAGE})`);
     const port = v.port === undefined ? undefined : Number(v.port);
     let cfg = readConfig(root, port);
     if (!["status", "stop", "uninstall"].includes(command) && (await setApart(cfg, command === "open", exec, platform, (l) => say(`${cfg.app}: ${l}`)))) cfg = readConfig(root, port);
@@ -213,25 +215,25 @@ async function open(c: Context): Promise<void> {
   if (who === "app" && !hub && !(await ownProcess(cfg, c.exec, c.platform))) {
     throw new Refused(`${cfg.app} already runs on port ${cfg.port}, started from another folder or by hand: its data may not be this folder's. Stop it first.`);
   }
-  say(`http://127.0.0.1:${cfg.port}/`);
+  say(`${hereOf(cfg, c.platform)}/`);
   if (c.window) await showApp(c);
 }
 
 /** The app's window; the holder of this computer enters without a passkey when the app asks for one. */
-async function showApp({ cfg, show }: Context): Promise<void> {
+async function showApp({ cfg, show, platform }: Context): Promise<void> {
   const key = await ownerKeyOf(cfg);
-  show(`http://127.0.0.1:${cfg.port}/${key ? `#key=${key}` : ""}`);
+  show(`${hereOf(cfg, platform)}/${key ? `#key=${key}` : ""}`);
 }
 
 const commands: Record<string, (c: Context) => Promise<void>> = {
   open,
 
-  async status({ cfg, hub, exec, say }) {
+  async status({ cfg, hub, exec, say, platform }) {
     const at = await exec("git", ["log", "-1", "--format=%h %cs"], { cwd: cfg.root });
     say(`version ${at.code === 0 ? at.out.trim() : "unknown (not a git clone)"}, in ${cfg.root}`);
     say(hub ? `linked to the hub in ${hub.link.hub}${hub.there ? "" : " (which is not there)"}` : "alone");
     const who = await answering(cfg);
-    say(who === "app" ? `running on http://127.0.0.1:${cfg.port}/` : who === "other" ? `stopped, and another program uses port ${cfg.port}` : "stopped");
+    say(who === "app" ? `running on ${hereOf(cfg, platform)}/` : who === "other" ? `stopped, and another program uses port ${cfg.port}` : "stopped");
     const { place: where, origin } = readPlace(cfg);
     if (where !== "here") say(`lives on ${where === "server" ? "your server" : "Cloudflare"}, at ${origin}: the data here is what it left with`);
     const opened = where === "here" ? await accessLine(cfg) : null;
@@ -249,6 +251,12 @@ const commands: Record<string, (c: Context) => Promise<void>> = {
     if (where !== "here") throw new Refused(`the app lives at ${origin}: who comes in is set on its page there`);
     await access(cfg, { what, origin: at, name, apply }, new Tailscale(cfg, exec, platform, resolveName), say);
     if (what === "phone" && apply && (await answering(cfg)) !== "app") say("the app is stopped: start it (node tools/app.mjs open), then use the link");
+  },
+
+  async rescue({ cfg, platform, say, what, at, apply }) {
+    const { place: where, origin } = readPlace(cfg);
+    if (where !== "here") throw new Refused(`the app lives at ${origin}: its accounts are there, not in this folder`);
+    await rescue(cfg, { who: what, at, apply, here: hereOf(cfg, platform) }, say);
   },
 
   async place(c) {

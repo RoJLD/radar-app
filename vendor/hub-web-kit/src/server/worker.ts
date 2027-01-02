@@ -5,9 +5,11 @@
 //
 //   export default workerEntry({ originVar: "PLANTES_ORIGIN",
 //     create: ({ db, origin }) => createPlantes({ db, auth: { mode: "passkey", origin } }) });
+import { Hono } from "hono";
 import { d1Db, type D1Like, type SqlDb } from "../store/db.ts";
 import { bodyMaxFrom, TOO_LARGE, withinBody } from "./body.ts";
 import { originFrom, setHsts, setSecurityHeaders, type HeaderOptions } from "./headers.ts";
+import { rateLimit, REFUSALS, type RateLimitOptions } from "./limit.ts";
 import { FOREIGN_WRITE, writeAllowed } from "./writes.ts";
 
 /** What the app's factory answers: anything with Hono's fetch. */
@@ -24,6 +26,12 @@ export interface WorkerOptions<E> extends HeaderOptions {
   create(deps: { db: SqlDb; origin: string; env: E }): FetchApp;
   /** The largest body a request may have, in bytes (BODY_MAX, 32 MiB, by default); a larger one is answered 413. */
   bodyMax?: number;
+  /**
+   * The rate limit on the sign-in routes, as buildServer's: 20 writes a minute and 30 refusals an hour per client. Counted
+   * in the app's store, for Cloudflare runs many copies of the app: add LIMITS_MIGRATION (./limit.ts) to its migrations.
+   * Until then each copy counts alone, and its log says so. Options to change it, false for none.
+   */
+  authLimit?: RateLimitOptions | false;
   /** A cron trigger (Radar's ingestor), passed through as is. */
   scheduled?(event: unknown, env: E, ctx: unknown): Promise<void>;
 }
@@ -39,6 +47,10 @@ const refuse = (error: string) => Response.json({ error }, { status: 500 });
 export function workerEntry<E extends object>(options: WorkerOptions<E>): WorkerEntry<E> {
   const binding = options.binding ?? "DB";
   const max = bodyMaxFrom(options.bodyMax);
+  const { authLimit = {} } = options;
+  const limit = authLimit
+    ? rateLimit({ refusals: REFUSALS, db: (c) => d1Db((c.env as Record<string, unknown>)[binding] as D1Like), ...authLimit })
+    : null;
   const entry: WorkerEntry<E> = {
     async fetch(asked, env, ctx) {
       const url = new URL(asked.url);
@@ -65,7 +77,10 @@ export function workerEntry<E extends object>(options: WorkerOptions<E>): Worker
       }
       const d1 = vars[binding] as D1Like | undefined;
       if (!d1) return refuse(`the D1 binding ${binding} is missing`);
-      const res = await options.create({ db: d1Db(d1), origin, env }).fetch(request, env, ctx);
+      const answer = async () => options.create({ db: d1Db(d1), origin, env }).fetch(request, env, ctx);
+      const res = limit && url.pathname.startsWith("/auth/")
+        ? await new Hono().use("*", limit).all("*", answer).fetch(request, env, ctx as never)
+        : await answer();
       // A WebSocket upgrade's answer cannot be copied; it carries no page.
       if (res.status === 101) return res;
       const out = new Response(res.body, res);

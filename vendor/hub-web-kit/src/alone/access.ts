@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { openSqlite, sqliteDb } from "../store/sqlite-node.ts";
 import { openingStore, type OpeningStore } from "../opening/state.ts";
 import { certificateFolder, doorPort, keyOpenToOthers } from "./certificate.ts";
-import { Refused, type AloneConfig } from "./config.ts";
+import { hereOf, Refused, type AloneConfig } from "./config.ts";
 import { qrLines } from "./qr.ts";
 import { answering } from "./server.ts";
 import type { Tailscale } from "./tailscale.ts";
@@ -18,7 +18,7 @@ async function withOpening<T>(cfg: AloneConfig, work: (store: OpeningStore) => P
   const db = openSqlite(cfg.store);
   try {
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'opening'").get()) return null;
-    return await work(openingStore(sqliteDb(db), { localUser: cfg.localUser }));
+    return await work(openingStore(sqliteDb(db), { localUser: cfg.localUser, atMost: cfg.atMost }));
   } finally {
     db.close();
   }
@@ -75,6 +75,7 @@ export async function withdraw(tailscale: Tailscale, say: (line: string) => void
 
 /** `access phone`: the app on its owner's own devices, by Tailscale: the address, then the setting, then the way in. */
 async function phone(s: OpeningStore, cfg: AloneConfig, ask: AccessAsk, tailscale: Tailscale, say: (line: string) => void): Promise<void> {
+  s.allowed("private");
   const { at, way, until } = await tailscale.address();
   const before = await s.read();
   await s.plan(at, ask.name);
@@ -118,8 +119,9 @@ export async function access(cfg: AloneConfig, ask: AccessAsk, tailscale: Tailsc
     } else if (what === "key") {
       if (before.level === "me") throw new Refused("the app asks nobody to sign in: no key is needed");
       const key = await s.ownerKey();
-      say(`your way in, for ten minutes and one use, at one or the other: http://127.0.0.1:${cfg.port}/#key=${key} or ${before.origin}/#key=${key}`);
+      say(`your way in, for ten minutes and one use, at one or the other: ${hereOf(cfg)}/#key=${key} or ${before.origin}/#key=${key}`);
     } else if (what === "private" || what === "internet") {
+      s.allowed(what);
       const plan = await s.plan(ask.origin, ask.name);
       if (!apply) return say(`would open (${what}) at ${plan}: everybody signs in, on this computer too. --apply does it`);
       const { origin } = await s.open(what, ask.origin, ask.name);

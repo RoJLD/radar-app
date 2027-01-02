@@ -138,8 +138,24 @@ export function createSignIn(options = {}) {
   const post = async (path, body = {}) => {
     const res = await ask(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(json.error || failed(res.status)), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(json.error || failed(res.status)), { status: res.status, ...(json.code ? { code: json.code } : {}) });
     return json;
+  };
+  /** Asks the signed-in person for their passkey again. */
+  const recheck = async () => {
+    const publicKey = requestOptions(await post("recheck/options"));
+    const cred = await device(() => credentials().get({ publicKey }));
+    return post("recheck/verify", { response: authenticationJSON(cred) });
+  };
+  /** @template T @param {() => Promise<T>} work @returns {Promise<T>} */
+  const sure = async (work) => {
+    try {
+      return await work();
+    } catch (e) {
+      if (/** @type {any} */ (e)?.code !== "recheck") throw e;
+    }
+    await recheck();
+    return work();
   };
 
   /** @param {string} path */
@@ -153,10 +169,11 @@ export function createSignIn(options = {}) {
   return {
     /**
      * A new account named `displayName` (with the host's code if it asks one) or, signed in, one more passkey for it.
+     * With `recovery`, a new account's answer holds the code to note (`{ user, recovery }`): showRecoveryCode() of ./account.js.
      * @param {{ displayName?: string, invite?: string, deviceLabel?: string }} [who]
      */
     async register({ displayName, invite, deviceLabel: label } = {}) {
-      const publicKey = creationOptions(await post("register/options", { displayName, invite }));
+      const publicKey = creationOptions(await sure(() => post("register/options", { displayName, invite })));
       const cred = await device(() => credentials().create({ publicKey }));
       try {
         return await post("register/verify", { response: registrationJSON(cred), deviceLabel: label });
@@ -177,8 +194,13 @@ export function createSignIn(options = {}) {
      * @param {string} id
      */
     async removePasskey(id) {
-      return post("passkeys/remove", { id });
+      return sure(() => post("passkeys/remove", { id }));
     },
+    /**
+     * Does a serious act, asking for the passkey first when the server wants it (an error whose `code` is « recheck »):
+     * `signIn.sure(() => opening.invite("Bo"))`. @template T @param {() => Promise<T>} work @returns {Promise<T>}
+     */
+    sure,
     async signOut() {
       const res = await ask("logout", { method: "POST" });
       if (!res.ok) throw new Error(failed(res.status));
@@ -187,9 +209,35 @@ export function createSignIn(options = {}) {
     async signOutElsewhere() {
       return post("logout/others");
     },
+    /**
+     * Every passkey lost: the code noted makes another one on this device and signs in. Answers the new code to note, and until when
+     * the account is held: `{ user, recovery, until }`. @param {string} code @param {{ deviceLabel?: string }} [who]
+     */
+    async recover(code, { deviceLabel: label } = {}) {
+      const publicKey = creationOptions(await post("recover/options", { code }));
+      const cred = await device(() => credentials().create({ publicKey }));
+      try {
+        return await post("recover/verify", { code, response: registrationJSON(cred), deviceLabel: label });
+      } catch (e) {
+        await Promise.resolve().then(() => signal({ rpId: publicKey.rp.id, credentialId: cred.id })).catch(() => undefined);
+        throw e;
+      }
+    },
+    /** A new recovery code in place of the former: `{ code }`, given here alone. */
+    async drawRecovery() {
+      return sure(() => post("recovery"));
+    },
+    /** « This was not me »: puts out whoever came in by the code. Answers another one to note: `{ recovery }`. */
+    async undoRecovery() {
+      return sure(() => post("recover/undo"));
+    },
     /** The account's open sessions: `[{ id, device, createdAt, expiresAt, current }]`, the newest first. */
     async sessions() {
       return (await get("sessions")).sessions;
+    },
+    /** What is kept of somebody and how long, in days: `{ sessionDays, idleDays, traceDays, copyDays, more }`, signed in or not. */
+    async kept() {
+      return get("kept");
     },
     /** What happened on the account lately, the newest first: `[{ at, kind, device }]`; none when the app keeps no trace. */
     async events() {
@@ -198,6 +246,22 @@ export function createSignIn(options = {}) {
     /** Ends one of them, by its id in `sessions()`. @param {string} id */
     async closeSession(id) {
       return post("sessions/close", { id });
+    },
+    /** How one comes in, signed in or not: `{ mode, invite }`, `invite` when a new account needs a code. */
+    async mode() {
+      return get("mode");
+    },
+    /** Whether the person may invite, and the invitations under way: `{ may, invitations?: [{ id, label, createdAt, expiresAt }] }`. */
+    async invitations() {
+      return get("invitations");
+    },
+    /** An invitation for one person, once, for seven days: `{ code, invitation }`. The code is given here alone. @param {string} name */
+    async drawInvitation(name) {
+      return sure(() => post("invitations", { name }));
+    },
+    /** Ends one that was not used yet. @param {string} id */
+    async withdrawInvitation(id) {
+      return post("invitations/withdraw", { id });
     },
     /** Who is signed in, or null. */
     async me() {

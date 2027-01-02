@@ -8,11 +8,11 @@ import { readStore } from "./dump.ts";
 type Row = Record<string, string | number | bigint | Uint8Array | null>;
 
 /** Ways in that live a short time, or belong to one browser: gone with any copy. */
-const PASSING = ["auth_sessions", "auth_challenges", "door_keys", "common_account_trips"];
+const PASSING = ["auth_sessions", "auth_session_care", "auth_challenges", "door_keys", "common_account_trips"];
 /** The columns of a table of sessions, whatever its name: an older app keeps its own (accounts' `sessions` option). */
 const SESSION = ["token_hash", "user_id", "expires_at"];
 /** What lets a person in: today's rows, whole, for the accounts the store has. */
-const WAYS_IN = ["credentials", "common_accounts"];
+const WAYS_IN = ["credentials", "common_accounts", "auth_devices", "auth_recovery", "auth_holds"];
 /** Where the app tells something: today's rows, whole, with or without accounts. An app one opens alone has these too. */
 const TOLD = ["push_subscriptions", "alert_ways"];
 
@@ -26,17 +26,22 @@ function put(db: DatabaseSync, table: string, row: Row): void {
   db.prepare(`INSERT INTO ${table} (${names.map((n) => `"${n}"`).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...names.map((n) => row[n]!));
 }
 
+/** Where the invitations to sign up are: the second name is for an app that has invitations of its own. */
+const CODES = ["invitations", "sign_up_codes"];
+
 /**
  * Makes `store`, a copy just laid, let in who gets in today. `today` is the store that was in service, null when there is
- * none to read. Answers false when it could not say: then the people and passkeys are the copy's, which its caller tells.
+ * none to read; `gone`, the accounts erased since as the copies noted it (./copies.ts), is then all that says who left.
+ * Answers false when it could not say: then the people and passkeys are the copy's, which its caller tells.
  */
-export function asToday(store: string, today: string | null): boolean {
+export function asToday(store: string, today: string | null, gone: string[] = []): boolean {
   const now = today === null ? null : readStore(today, (db) => ({
     users: rowsIn(db, "users"),
     ways: WAYS_IN.map((table) => rowsIn(db, table)),
     told: TOLD.map((table) => rowsIn(db, table)),
     memberships: rowsIn(db, "memberships"),
     links: rowsIn(db, "links"),
+    codes: CODES.map((table) => rowsIn(db, table)),
   }));
   // An app installed a moment ago knows nobody: that is no word on who was taken off.
   const known = now !== null && now.users.length > 0;
@@ -52,6 +57,11 @@ export function asToday(store: string, today: string | null): boolean {
       }
       // An app installed again has none: its devices ask again, which is better than a lost phone told everything.
       if (now) TOLD.forEach((table, i) => replace(db, table, now.told[i]!));
+      // One used or withdrawn since would serve again: today's alone, and none when nothing says which those are.
+      CODES.forEach((table, i) => {
+        if (has(db, table) && db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'code_hash'`).get()) replace(db, table, now?.codes[i] ?? []);
+      });
+      if (!known && has(db, "users")) for (const id of gone) leave(db, id);
       if (known && has(db, "users")) {
         people(db, now.users);
         const account = db.prepare("SELECT 1 FROM users WHERE id = ?");
@@ -81,12 +91,18 @@ function people(db: DatabaseSync, today: Row[]): void {
   const there = new Set(rowsIn(db, "users").map((u) => u.id));
   for (const u of today) if (!there.has(u.id)) put(db, "users", u);
   for (const id of there) {
-    if (now.has(id)) continue;
-    try {
-      db.prepare("DELETE FROM users WHERE id = ?").run(id as string);
-    } catch {
-      // The app keeps something under this name: the name stays, with no way in.
-    }
+    if (!now.has(id)) leave(db, id as string);
+  }
+}
+
+/** Takes an account off, with what hangs on it. */
+function leave(db: DatabaseSync, id: string): void {
+  try {
+    db.prepare("DELETE FROM users WHERE id = ?").run(id);
+  } catch {
+    // The app keeps something under this name: the name stays, with no way in.
+    for (const t of WAYS_IN) if (has(db, t)) db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(id);
+    if (has(db, "memberships")) db.prepare("UPDATE memberships SET role = 'member', user_id = NULL WHERE user_id = ?").run(id);
   }
 }
 

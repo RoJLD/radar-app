@@ -115,7 +115,7 @@ export async function mountUpdate(options = {}) {
     if (shown === as) return; // drawn again, it would close the news someone reads
     shown = as;
     // Opened on this computer, and still no button: the server was started by hand.
-    const here = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(globalThis.location.hostname);
+    const here = /^(127\.0\.0\.1|([a-z0-9-]+\.)?localhost|\[::1\])$/.test(globalThis.location.hostname);
     const go = may && h("button", { type: "button", class: "btn primary", on: { click: () => start(offer, go) } }, t("go"));
     say(
       h("p", { role: "status", style: STYLE.first }, t("title")),

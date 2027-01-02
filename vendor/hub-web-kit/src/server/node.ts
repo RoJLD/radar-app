@@ -14,10 +14,10 @@ import { certificateFolder, doorPort } from "../alone/certificate.ts";
 import { bodyMaxFrom, TOO_LARGE, withinBody } from "./body.ts";
 import { openDoor } from "./door.ts";
 import { setHsts, setSecurityHeaders, type HeaderOptions } from "./headers.ts";
-import { rateLimit, type RateLimitOptions } from "./limit.ts";
+import { rateLimit, REFUSALS, type RateLimitOptions } from "./limit.ts";
 import { FOREIGN_WRITE, writeAllowed } from "./writes.ts";
 
-export { clientAddress, clientBlock, isLoopback, peerAddress, rateLimit, type RateLimitOptions } from "./limit.ts";
+export { clientAddress, clientBlock, isLoopback, peerAddress, rateLimit, REFUSALS, type RateLimitOptions } from "./limit.ts";
 export { FOREIGN_WRITE, writeAllowed } from "./writes.ts";
 export { BODY_MAX, TOO_LARGE } from "./body.ts";
 
@@ -40,7 +40,7 @@ export interface ServerOptions<E extends Env = Env, S extends Schema = Schema, B
   /** Other folders served under a path (the kit's devkit, a core shared by the page and the API). */
   mounts?: readonly StaticMount[];
   /**
-   * Host headers answered besides 127.0.0.1:<port> and localhost:<port>: none by default (Radar's). An app behind an
+   * Host headers answered besides 127.0.0.1:<port>, localhost:<port> and <name>.localhost:<port>: none by default (Radar's). An app behind an
    * HTTPS proxy names its public host here, e.g. [hostOf(origin)] (Plantes' passkey origin).
    */
   allowedHosts?: readonly string[];
@@ -53,7 +53,8 @@ export interface ServerOptions<E extends Env = Env, S extends Schema = Schema, B
   spaFallback?: boolean;
   /**
    * The rate limit on the sign-in routes, /auth/* (./limit.ts): 20 writes a minute per client by default, the client
-   * read loopback-aware; options to change it, false for none (an app that limits them itself).
+   * read loopback-aware, and 30 refusals an hour (REFUSALS; `refusals: false` for none); options to change it, false for
+   * none (an app that limits them itself).
    */
   authLimit?: RateLimitOptions | false;
   /** The largest body a request may have, in bytes (BODY_MAX, 32 MiB, by default); a larger one is answered 413. */
@@ -63,10 +64,21 @@ export interface ServerOptions<E extends Env = Env, S extends Schema = Schema, B
 /** Whether the visitor came by HTTPS, by the word of the local proxy in front (the server itself speaks http). */
 const byHttps = (forwardedProto: string | undefined) => forwardedProto?.split(",").at(-1)?.trim().toLowerCase() === "https";
 
+/**
+ * A name under .localhost ("garden.localhost") is this computer's too: RFC 6761 keeps it from ever being a public name.
+ * Cookies ignore the port, so at 127.0.0.1 each app receives the others'; at a name of its own it receives its own alone.
+ */
+const OWN_NAME = /^[a-z0-9][a-z0-9-]{0,62}\.localhost$/;
+/** Whether a Host header names this computer, with this port. */
+export const isHere = (host: string, port: number): boolean => {
+  const at = host.lastIndexOf(":"), name = host.slice(0, at);
+  return host.slice(at + 1) === String(port) && (name === LOOPBACK || name === "localhost" || OWN_NAME.test(name));
+};
+
 /** Whether a Host header is the server's own: its loopback names with its port, or one the app allowed. */
 export function hostAllowed(host: string | undefined, port: number, allowedHosts: readonly string[] = []): boolean {
   if (!host) return false;
-  return host === `${LOOPBACK}:${port}` || host === `localhost:${port}` || allowedHosts.includes(host);
+  return isHere(host, port) || allowedHosts.includes(host);
 }
 
 /** A mount's path: segments of letters, digits, `.`, `_`, `-`, none starting with a dot (no `..`). */
@@ -124,7 +136,7 @@ export function buildServer<E extends Env, S extends Schema, B extends string>(o
     if (https && !/:\d+$/.test(c.req.header("host") ?? "")) setHsts(c.res.headers);
   });
   // The sign-in routes are rate limited per client (a guess at a code or a flood of challenges stops at 429).
-  if (authLimit) root.use("/auth/*", rateLimit(authLimit));
+  if (authLimit) root.use("/auth/*", rateLimit({ refusals: REFUSALS, ...authLimit }));
   root.use("/manifest.webmanifest", async (c, next) => {
     await next();
     c.header("Content-Type", "application/manifest+json; charset=utf-8");

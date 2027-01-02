@@ -34,7 +34,7 @@ export interface OpeningState {
   origin: string | null;
 }
 
-export type OpeningRefusal = "origin" | "name" | "owner" | "unknown" | "closed";
+export type OpeningRefusal = "too-far" | "origin" | "name" | "owner" | "unknown" | "closed";
 
 /** A change the rules refuse; an app words `code` for its page. */
 export class OpeningRefused extends Error {
@@ -62,7 +62,32 @@ export interface Person {
 export interface OpeningStoreOptions {
   /** The user id the app's data carries while nobody signs in; the owner's account takes it. "local" by default. */
   localUser?: string;
+  /**
+   * The furthest this app may ever be opened, for one that keeps money, health or secrets: "private", or "me". Opening it
+   * further is refused, and a store that says otherwise (an older version's, a copy put back) is read as closed.
+   */
+  atMost?: Level;
   now?: () => Date;
+}
+
+const further = (level: Level, atMost: Level) => LEVELS.indexOf(level) > LEVELS.indexOf(atMost);
+
+/** kit.json's "open_at_most", checked; "internet" when it says nothing. */
+export function atMostOf(said: unknown): Level {
+  if (said === undefined) return "internet";
+  if (!LEVELS.includes(said as Level)) throw new Error(`kit.json open_at_most must be one of ${LEVELS.join(", ")}`);
+  return said as Level;
+}
+
+/** Whether an address is one of a home's or a private network's, never one of the internet's: 10/8, 172.16/12, 192.168/16, 100.64/10 (Tailscale, Headscale), link-local, fc00::/7. */
+export function privateAddress(address: string): boolean {
+  const a = address.toLowerCase().replace(/^::ffff:(?=\d+\.)/, "").replace(/%.*$/, "");
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(a);
+  if (v4) {
+    const [x, y] = [Number(v4[1]), Number(v4[2])];
+    return x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127) || (x === 169 && y === 254);
+  }
+  return /^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):[0-9a-f:]+$/.test(a);
 }
 
 /** A host name as the DNS and a certificate take it. A URL allows more: `$(id).example.org` is one, and a script would run it. */
@@ -89,12 +114,13 @@ export type OpeningStore = ReturnType<typeof openingStore>;
 
 export function openingStore(db: SqlDb, options: OpeningStoreOptions = {}) {
   const localUser = options.localUser ?? "local";
+  const atMost = options.atMost ?? "internet";
   const now = options.now ?? (() => new Date());
   const iso = (offsetMs = 0) => new Date(now().getTime() + offsetMs).toISOString();
 
   const read = async (): Promise<OpeningState> => {
     const r = await db.first<{ level: Level; origin: string | null }>("SELECT level, origin FROM opening WHERE id = 1");
-    return r ? { level: r.level, origin: r.origin } : { level: "me", origin: null };
+    return r ? { level: further(r.level, atMost) ? "me" : r.level, origin: r.origin } : { level: "me", origin: null };
   };
   const cleanName = (raw: unknown): string => {
     const name = typeof raw === "string" ? raw.trim() : "";
@@ -125,8 +151,14 @@ export function openingStore(db: SqlDb, options: OpeningStoreOptions = {}) {
       )
     ).map((p) => ({ id: p.id, name: p.name, owner: p.id === localUser, ready: p.ready === 1 }));
 
+  const allowed = (level: Level): void => {
+    if (further(level, atMost)) throw new OpeningRefused("too-far", atMost === "me" ? "this app is never opened: it stays on this computer" : "this app is never opened to the internet, for what it keeps: its owner's own devices at most");
+  };
+
   return {
     localUser,
+    atMost,
+    allowed,
     read,
     people,
     ownerKey: () => drawKey(localUser, OWNER_KEY_MINUTES * MINUTE),
@@ -137,6 +169,7 @@ export function openingStore(db: SqlDb, options: OpeningStoreOptions = {}) {
     },
     /** Opens the app at an address. The first time, `name` makes the owner's account, on the id the data already has. */
     async open(level: "private" | "internet", origin: unknown, name?: unknown): Promise<OpeningState> {
+      allowed(level);
       const { at, owner } = await ready(origin, name);
       await db.batch([
         ...(owner === null ? [] : [{ sql: "INSERT INTO users (id, display_name, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", params: [localUser, owner, iso()] }]),

@@ -5,6 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { settled } from "../store/sqlite-node.ts";
 import type { AloneConfig } from "./config.ts";
+import { readStore } from "./dump.ts";
 
 export const KEEP_DAYS = 14;
 const COPY = /^app-\d{4}-\d{2}-\d{2}T\d{9}Z\.db$/;
@@ -64,7 +65,7 @@ export function copyStore(cfg: AloneConfig, now = new Date()): string | null {
     rmSync(part, { force: true });
     throw new Error(`the data could not be copied: ${(e as Error).message}`, { cause: e });
   }
-  return keepPart(cfg, file, part);
+  return keepPart(cfg, file, part, now);
 }
 
 /** A copy made by `make` (the data of an app that lives elsewhere, ./cloudflare.ts), checked and kept like the others. */
@@ -76,7 +77,7 @@ export async function copyFile(cfg: AloneConfig, make: (part: string) => Promise
     rmSync(part, { force: true });
     throw new Error(`the data could not be copied: ${(e as Error).message}`, { cause: e });
   }
-  return keepPart(cfg, file, part);
+  return keepPart(cfg, file, part, now);
 }
 
 function partOf(cfg: AloneConfig, now: Date): { file: string; part: string } {
@@ -87,7 +88,7 @@ function partOf(cfg: AloneConfig, now: Date): { file: string; part: string } {
 }
 
 /** A copy counts once it is checked. */
-function keepPart(cfg: AloneConfig, file: string, part: string): string {
+function keepPart(cfg: AloneConfig, file: string, part: string, now: Date): string {
   try {
     const copy = new DatabaseSync(part, { readOnly: true });
     try {
@@ -102,6 +103,7 @@ function keepPart(cfg: AloneConfig, file: string, part: string): string {
   renameSync(part, file);
   const marks = readMarks(cfg);
   marks.sums[basename(file)] = sumOf(file);
+  notePeople(marks, peopleIn(file), now);
   for (const n of Object.keys(marks.sums)) if (!existsSync(join(cfg.copies, n))) delete marks.sums[n];
   writeMarks(cfg, marks);
   closeCopies(cfg);
@@ -113,11 +115,44 @@ const sumOf = (file: string) => createHash("sha256").update(readFileSync(file)).
 /** What each copy was when it was made, and the last one proven. */
 interface Marks {
   sums: Record<string, string>;
+  /** The accounts of the store when it was last copied or put back, and the ones gone since, with the day it was seen. */
+  people?: string[];
+  gone?: Record<string, string>;
   proven?: { at: string; copy: string };
 }
 const marksOf = (cfg: AloneConfig) => join(cfg.copies, "copies.json");
 export const readMarks = (cfg: AloneConfig): Marks => (existsSync(marksOf(cfg)) ? (JSON.parse(readFileSync(marksOf(cfg), "utf8")) as Marks) : { sums: {} });
 const writeMarks = (cfg: AloneConfig, marks: Marks) => writeFileSync(marksOf(cfg), JSON.stringify(marks, null, 2) + "\n", "utf8");
+
+const peopleIn = (file: string): string[] =>
+  readStore(file, (db) => (db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'id'").get() ? (db.prepare("SELECT id FROM users").all() as { id: unknown }[]).map((u) => String(u.id)) : []));
+
+/**
+ * Who left since the last copy, by the id alone: the day the store is lost, nothing else says that somebody had their
+ * account erased. A store that has nobody of the last one is another store, which says nothing of who left.
+ */
+function notePeople(marks: Marks, now: string[], at: Date): void {
+  if (!now.length) return;
+  const here = new Set(now);
+  if (marks.people?.some((id) => here.has(id))) for (const id of marks.people) if (!here.has(id)) (marks.gone ??= {})[id] ??= at.toISOString().slice(0, 10);
+  for (const id of now) delete marks.gone?.[id];
+  marks.people = now;
+}
+
+/** The accounts erased since, as the copies here and the ones beside `copy` (a folder brought from another computer) know them. */
+export function goneSince(cfg: AloneConfig, copy: string): string[] {
+  const beside = join(dirname(copy), "copies.json");
+  return [...new Set([readMarks(cfg), existsSync(beside) ? (JSON.parse(readFileSync(beside, "utf8")) as Marks) : null].flatMap((m) => Object.keys(m?.gone ?? {})))];
+}
+
+/** After a copy was put back: whoever it lacks did not leave, the copy is from before them. */
+export function samePeople(cfg: AloneConfig): void {
+  if (!existsSync(marksOf(cfg))) return;
+  const marks = readMarks(cfg);
+  marks.people = peopleIn(cfg.store);
+  for (const id of marks.people) delete marks.gone?.[id];
+  writeMarks(cfg, marks);
+}
 
 /** A copy is proven every 28 days, by whoever makes the day's copy. */
 export const PROOF_DAYS = 28;

@@ -225,7 +225,8 @@ export function commonAccount(accounts: Accounts, signIn: PasskeyAuth, options: 
     if (trip.purpose === "sign-in") return "unknown";
     const name = trip.display_name ?? who.name;
     if (!name) return "failed";
-    const userId = signIn.newUserId();
+    const userId = trip.user_id ?? signIn.newUserId();
+    if (!(await signIn.takesIn(userId))) return "ended";
     // The account and its common account in one write; of two sign-ups at once, the second changes nothing.
     await db.batch([
       {
@@ -269,9 +270,17 @@ export function commonAccount(accounts: Accounts, signIn: PasskeyAuth, options: 
     const purpose = b.purpose as Purpose;
     const userId = purpose === "join" ? await signIn.currentUser(c) : null;
     if (purpose === "join" && !userId) return c.json({ error: say.signedOut }, 401);
+    // Another way in is not for somebody a recovery code let in: it would outlive their hold.
+    const no = purpose === "join" ? await signIn.held(c) : null;
+    if (no) return no;
     const displayName = purpose === "sign-up" ? shortText(b.displayName) : null;
     if (displayName === undefined) return c.json({ error: say.name, field: "displayName" }, 400);
-    if (purpose === "sign-up" && !(await signIn.admits(b.invite))) return c.json({ error: say.invite, field: "invite" }, 403);
+    // The account's id is drawn now: the invitation is held for it until the person is back.
+    const newUser = purpose === "sign-up" ? signIn.newUserId() : null;
+    if (newUser && !(await signIn.admits(b.invite, newUser))) {
+      await accounts.note("refused-invite");
+      return c.json({ error: say.invite, field: "invite" }, 403);
+    }
 
     const trip = { state: lib.generateRandomState(), nonce: lib.generateRandomNonce(), verifier: lib.generateRandomCodeVerifier() };
     let url: URL;
@@ -297,7 +306,7 @@ export function commonAccount(accounts: Accounts, signIn: PasskeyAuth, options: 
       { sql: "DELETE FROM common_account_trips WHERE expires_at < ?", params: [iso()] },
       {
         sql: "INSERT INTO common_account_trips (id_hash, purpose, issuer, state, nonce, verifier, user_id, display_name, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        params: [await sha256(id), purpose, p.issuer, trip.state, trip.nonce, trip.verifier, userId, displayName, iso(CHALLENGE_MINUTES * 60_000)],
+        params: [await sha256(id), purpose, p.issuer, trip.state, trip.nonce, trip.verifier, newUser ?? userId, displayName, iso(CHALLENGE_MINUTES * 60_000)],
       },
     ]);
     // Lax, not Strict: the person comes back from another site.
@@ -313,6 +322,8 @@ export function commonAccount(accounts: Accounts, signIn: PasskeyAuth, options: 
   routes.post("/auth/common/leave", async (c) => {
     const userId = await signIn.currentUser(c);
     if (!userId) return c.json({ error: say.signedOut }, 401);
+    const no = await signIn.held(c);
+    if (no) return no;
     // Allowed with no provider set too. The passkey is checked in the write itself.
     const left = await db.run("DELETE FROM common_accounts WHERE user_id = ? AND EXISTS (SELECT 1 FROM credentials WHERE user_id = ?)", [userId, userId]);
     if (!left.changes && (await db.first("SELECT 1 AS x FROM common_accounts WHERE user_id = ?", [userId]))) return c.json({ error: say.ownKey }, 409);
