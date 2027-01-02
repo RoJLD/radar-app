@@ -230,6 +230,8 @@ The Publier tab is your own channel: an application, some code, an artefact, an 
 
 The box at the top publishes in one go: a few words, whose first line becomes the title and whose link is found, or photos (`web/quick.js`). What you write there stays on the device until it is sent. « Garder en brouillon » keeps a publication that is not finished: no address, feed or tool shows it, publishing it dates it that day, and deleting it leaves nothing.
 
+« Aperçu » shows the publication as the channel will, with its photos, and says who will read it: you, or also whoever has one of the channel's addresses, by their names. « Modifier » goes back, « Publier » sends it. It is optional while you are the only reader; once an address exists, or when that cannot be checked, « Publier » shows it first.
+
 On an Android phone where Radar is installed, share photos or a text from another app to Radar and the box opens filled; a link goes to the Gardés tab as before, with « Le publier plutôt ». A long press on Radar's icon offers « Publier ». An iPhone gives installed pages neither: open the tab there.
 
 On the PC that runs the hub, your other apps can propose a publication there, from the journal the hub's bridge keeps. You choose which ones in the Digest tab, « Ce que tes apps peuvent proposer »: all are off at first, and one turned off proposes nothing more. « Relire et publier » opens the form already filled; nothing is published without you, and « Écarter » ends a proposal. App Focus and Plantes propose one line for the week that ended; any other app proposes what it sends itself on `hub/<app>/publication`, until it takes it back (`hub/<app>/publication_retiree`). Radar keeps no copy of a proposal, only your answer (`src/sources/app-creations.ts`).

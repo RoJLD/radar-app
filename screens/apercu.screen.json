@@ -1,0 +1,91 @@
+{
+  "v": 0,
+  "id": "apercu",
+  "app": "radar",
+  "name": "Aperçu",
+  "for": [
+    "chacun, pour ce qu’il fait"
+  ],
+  "question": "À quoi ressemblera ma publication, et qui la verra ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Aperçu",
+    "about": "À quoi ressemblera ma publication, et qui la verra ?",
+    "wireframe": true,
+    "panels": {
+      "publication": {
+        "kind": "table",
+        "title": "La publication, comme dans la chaîne",
+        "rows": {
+          "sample": [
+            {
+              "label": "Un simulateur de budget",
+              "detail": "Application · Argent · 3 janvier 2027"
+            },
+            {
+              "label": "Qui le verra",
+              "detail": "toi uniquement"
+            }
+          ]
+        },
+        "order": 0
+      }
+    },
+    "actions": [
+      {
+        "id": "modifier",
+        "label": "Modifier",
+        "verb": "modifier",
+        "order": 1
+      },
+      {
+        "id": "publier",
+        "label": "Publier",
+        "verb": "publier",
+        "order": 2
+      }
+    ]
+  },
+  "acts": {
+    "modifier": {
+      "leads_to": "radar.publier",
+      "buttons": [
+        "pv-back"
+      ]
+    },
+    "publier": {
+      "calls": [
+        "POST /api/creations",
+        "PUT /api/creations/:id"
+      ],
+      "leads_to": "radar.publier",
+      "buttons": [
+        "pv-publish"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/accesses",
+    "GET /api/creations/:id/photo"
+  ],
+  "states": [
+    "toi uniquement",
+    "une adresse a été donnée",
+    "à vérifier",
+    "refusée"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Publier",
+      "Aperçu"
+    ]
+  }
+}
