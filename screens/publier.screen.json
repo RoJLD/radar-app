@@ -63,7 +63,7 @@
             },
             "photo": {
               "type": "string",
-              "title": "La photo"
+              "title": "La photo, ou plusieurs"
             }
           }
         },
@@ -94,7 +94,7 @@
             },
             "photo": {
               "type": "string",
-              "title": "Une photo"
+              "title": "Des photos"
             }
           }
         },
@@ -112,6 +112,20 @@
           ]
         },
         "order": 18
+      },
+      "recherche": {
+        "kind": "form",
+        "title": "Chercher dans mes publications",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "mots": {
+              "type": "string",
+              "title": "Chercher dans mes publications"
+            }
+          }
+        },
+        "order": 23
       }
     },
     "actions": [
@@ -222,6 +236,18 @@
         "label": "Supprimer",
         "verb": "supprimer",
         "order": 22
+      },
+      {
+        "id": "mon-annee",
+        "label": "Mon année",
+        "verb": "mon-annee",
+        "order": 24
+      },
+      {
+        "id": "retirer-une-photo",
+        "label": "Retirer une photo",
+        "verb": "retirer-une-photo",
+        "order": 25
       }
     ]
   },
@@ -387,6 +413,24 @@
       "on_device": "demande confirmation",
       "buttons": [
         "cr-discard=*"
+      ]
+    },
+    "recherche": {
+      "leads_to": "same",
+      "unsaved": {
+        "cr-q": "recherche.mots"
+      }
+    },
+    "mon-annee": {
+      "leads_to": "radar.mon-annee",
+      "buttons": [
+        "cr-year"
+      ]
+    },
+    "retirer-une-photo": {
+      "leads_to": "same",
+      "buttons": [
+        "cr-unphoto=*"
       ]
     }
   },

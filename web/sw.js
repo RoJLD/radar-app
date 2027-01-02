@@ -1,7 +1,7 @@
 // Radar's service worker: the app shell from its cache, so the app opens offline; the API is never cached here
 // (web/api.js keeps the last feed). Raise VERSION with any change of the shell's files.
 const VERSION = 'radar-shell-v56';
-const SHARED = 'radar-shared'; // a photo another app shares, until the page takes it (web/quick.js)
+const SHARED = 'radar-shared'; // the photos another app shares, until the page takes them (web/quick.js)
 const SHELL = [
   '/',
   '/index.html',
@@ -27,6 +27,7 @@ const SHELL = [
   '/actions.js',
   '/creations.js',
   '/quick.js',
+  '/year.js',
   '/proposals.js',
   '/photo.js',
   '/heic.js',
@@ -70,10 +71,14 @@ async function received(request) {
   const form = await request.formData();
   const to = new URLSearchParams();
   for (const k of ['title', 'text', 'url']) if (form.get(k)) to.set(k, form.get(k));
-  const photo = form.getAll('photos').find((f) => typeof f !== 'string' && f.size);
-  if (photo) await (await caches.open(SHARED)).put('/shared/photo', new Response(photo, { headers: { 'Content-Type': photo.type } }));
-  if (photo) to.set('photo', '1');
-  if (photo || !/https?:\/\//i.test([...to.values()].join(' '))) to.set('v', 'publier');
+  const photos = form.getAll('photos').filter((f) => typeof f !== 'string' && f.size);
+  if (photos.length) {
+    await caches.delete(SHARED); // those of a share nobody took
+    const kept = await caches.open(SHARED);
+    for (const [i, photo] of photos.entries()) await kept.put(`/shared/photo-${i}`, new Response(photo, { headers: { 'Content-Type': photo.type } }));
+    to.set('photo', '1');
+  }
+  if (photos.length || !/https?:\/\//i.test([...to.values()].join(' '))) to.set('v', 'publier');
   return Response.redirect(`/?${to}`, 303);
 }
 

@@ -57,7 +57,7 @@ export function fluxRoutes({ store, sharing, actions, creations, origin, now = (
       return {
         name: "Mes publications",
         kind: "creations",
-        entries: (await creations.list(userId)).map((x) => ({ at: x.updatedAt ?? x.createdAt, publication: publicationOfCreation(x, author, base && `${base}/photos/${x.id}.jpg`) })),
+        entries: (await creations.list(userId)).map((x) => ({ at: x.updatedAt ?? x.createdAt, publication: publicationOfCreation(x, author, base ? (place) => `${base}/photos/${x.id}${place ? `.${place + 1}` : ""}.jpg` : undefined) })),
         removed: await creations.removed(userId),
       };
     }
@@ -141,11 +141,11 @@ export function fluxRoutes({ store, sharing, actions, creations, origin, now = (
     return opened ? c.body(rssFeed(feedOf(opened, base, "feed.xml")), 200, { "Content-Type": "application/rss+xml; charset=utf-8" }) : gone(c);
   });
 
-  // A photo among the user's own publications.
+  // A photo among the user's own publications: « <id>.jpg », and « <id>.2.jpg » for the second of an album.
   app.get(`${FLUX}/:token/photos/:file`, async (c) => {
     const access = await sharing.resolve(c.req.param("token"));
-    const id = /^([\w-]+)\.jpg$/.exec(c.req.param("file"))?.[1];
-    const photo = access && "creations" in access.target && id ? await creations?.photo(access.userId, id) : null;
+    const [, id, nth] = /^([\w-]+)(?:\.([2-9]|\d\d))?\.jpg$/.exec(c.req.param("file")) ?? [];
+    const photo = access && "creations" in access.target && id ? await creations?.photo(access.userId, id, { place: nth ? Number(nth) - 1 : 0 }) : null;
     return photo ? c.body(bytesOf(photo.data), 200, PHOTO_HEADERS) : gone(c);
   });
 

@@ -95,12 +95,13 @@ export function creationRoutes({ signedIn, jsonBody, creations, journal, fetch: 
     if (!was) return missing(c);
     const [wasDraft, draft] = [await creations.isDraft(userId, id), isDraft(b)];
     if (draft && !wasDraft) throw new InputError("draft", "it is published already");
-    const corrected = await creations.correct(userId, id, (draft ? parseDraft : parseCreation)(b, Boolean(was.photo)), wasDraft && !draft);
+    const corrected = await creations.correct(userId, id, (draft ? parseDraft : parseCreation)(b, was.photos.length), wasDraft && !draft);
     return corrected ? c.json(corrected) : missing(c);
   });
 
+  // ?place=2: the third of an album.
   app.get("/api/creations/:id/photo", async (c) => {
-    const photo = await creations.photo(await signedIn(c), c.req.param("id"), true);
+    const photo = await creations.photo(await signedIn(c), c.req.param("id"), { drafts: true, place: Number(c.req.query("place")) || 0 });
     return photo ? c.body(bytesOf(photo.data), 200, { ...PHOTO_HEADERS, "Cache-Control": "private, no-cache" }) : missing(c);
   });
 
