@@ -232,7 +232,7 @@ Of a photo, Radar keeps a copy of 2048 pixels and 1.4 MB at most, made on your d
 
 ### Reading Radar elsewhere
 
-Each « recette » can be read as an RSS or JSON feed, from the panel « Régler ». Each theme that has a report has a channel in the Rapports tab: its finished reports arrive there private, and the channel's link shows only those you share. Every address holds its own secret, opens one recipe, one channel, one project or your own publications for reading, and can be cut. Radar shows it once and keeps only its hash.
+Each « recette » can be read as an RSS or JSON feed, from the panel « Régler ». Each theme that has a report has a channel in the Rapports tab: its finished reports arrive there private, and the channel's link shows only those you share, with the titles, links and publishers they cite; the page says so before you share. Every address holds its own secret, opens one recipe, one channel, one project or your own publications for reading, and can be cut. Radar shows it once and keeps only its hash.
 
 A project's news go to the app that works on it: « Montrer ailleurs », on the project in the Gardés tab, gives a key. Paste it in the project's page of the Console, or in any tool that reads the API below. It opens that project's news, read or not, newest first, without those marked « Pas pour moi ».
 
