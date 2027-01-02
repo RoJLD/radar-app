@@ -29,6 +29,7 @@ import { actionRoutes } from "./actions.ts";
 import { trialRoutes } from "./trials.ts";
 import { ideaRoutes } from "./ideas.ts";
 import { creationRoutes } from "./creations.ts";
+import type { Creation } from "../core/creations.ts";
 import { CreationStore } from "../store/creations.ts";
 import { IdeaStore } from "../store/ideas.ts";
 import { TrialStore } from "../store/trials.ts";
@@ -192,6 +193,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
     const userId = await signedIn(c);
     c.header("Content-Disposition", 'attachment; filename="radar-export.json"');
     const follows = await store.listFollows(userId);
+    const withPhotos = (list: Creation[]) => Promise.all(list.map(async (x) => (x.photo ? { ...x, photo: await creations.photo(userId, x.id, true) } : x)));
     return c.json({
       format: "radar-export/1",
       exportedAt: new Date().toISOString(),
@@ -208,7 +210,8 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
       trials: await trials.list(userId),
       ideas: await ideas.list(userId),
       // each photo with its JPEG, in base 64
-      creations: await Promise.all((await creations.list(userId)).map(async (x) => (x.photo ? { ...x, photo: await creations.photo(userId, x.id) } : x))),
+      creations: await withPhotos(await creations.list(userId)),
+      creationDrafts: await withPhotos(await creations.drafts(userId)),
       creationApps: await creations.allowedApps(userId),
       focusUnlocks: await store.listUnlocks(userId),
       passkeys: (await accounts.passkeysOf(userId)).map((p) => ({ deviceLabel: p.deviceLabel, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt })),

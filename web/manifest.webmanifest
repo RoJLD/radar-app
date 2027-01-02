@@ -7,7 +7,15 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "share_target": { "action": "/", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } },
+  "share_target": {
+    "action": "/partage",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "photos", "accept": ["image/*"] }] }
+  },
+  "shortcuts": [
+    { "name": "Publier", "description": "Écrire une ligne ou poser une photo dans ma chaîne", "url": "/?v=publier&ecrire=1", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
   "background_color": "#0e1116",
   "theme_color": "#0a1e4d",
   "icons": [

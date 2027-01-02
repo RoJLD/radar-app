@@ -11,6 +11,8 @@ export class ApiError extends Error {
 }
 
 const SNAPSHOT = 'radar:snapshot';
+/** The few words being written in the Publier tab, kept on this device until they are sent (creations.js). */
+export const WRITTEN = 'radar:written';
 
 export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage = globalThis.localStorage, base = '', timeoutMs = 5000, now = () => new Date() } = {}) {
   async function call(method, path, body, wait = timeoutMs, keepalive = false) {
@@ -103,6 +105,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     forget: () => {
       try {
         storage.removeItem(SNAPSHOT);
+        storage.removeItem(WRITTEN);
       } catch {
         /* nothing kept */
       }
@@ -154,6 +157,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** What the user published themselves, newest first: [{id, type, title, body, url, theme, photo: {width, height}|null, createdAt, updatedAt}]. */
     creations: () => call('GET', '/api/creations'),
     /** Published, or corrected when it has an id; `photo` is a JPEG in base 64. */
+    /** The same, not finished: seen by the user alone, here only. `draft: true` in saveCreation keeps one. */
+    creationDrafts: () => call('GET', '/api/creations/drafts'),
     saveCreation: (id, body) => (id ? call('PUT', `/api/creations/${encodeURIComponent(id)}`, body, 60000) : call('POST', '/api/creations', body, 60000)),
     /** What the user's other apps propose to publish: {available, apps: [{id, name, allowed}], proposals: [{ref, app, appName, type, title, body, url, at}], problem}. */
     proposals: () => call('GET', '/api/creations/proposals'),

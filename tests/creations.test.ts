@@ -16,7 +16,11 @@ import { SharingStore } from "../src/store/sharing.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
-import { creationLine, themesOf } from "../web/creations.js";
+import { creationLine, draftLine, draftName, themesOf } from "../web/creations.js";
+// @ts-expect-error the same
+import { quickFields, sharedWords } from "../web/quick.js";
+// @ts-expect-error the same
+import { sharedLink } from "../web/links.js";
 
 const APP = { type: "app", title: "Budget", body: "Un simulateur.\n\nPour **décider**.", url: "https://x.example/budget", theme: "Théâtre & co" };
 
@@ -119,4 +123,87 @@ it("the page says what each one is, and offers the themes already used", () => {
   expect(creationLine(c)).toBe("Idée ou avis · Management · 3 janvier 2027");
   expect(creationLine({ ...c, theme: "", updatedAt: "2027-01-05T12:00:00.000Z" })).toBe("Idée ou avis · 3 janvier 2027 · corrigé le 5 janvier 2027");
   expect(themesOf([c, c, { theme: "" }, { theme: "Argent" }])).toEqual(["Argent", "Management"]);
+});
+
+describe("a draft", () => {
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 10, 8, 0, 2, 0, 3, 1, 1, 17, 0xff, 0xda, 0, 5, 1, 1, 0, 7, 0xff, 0xd9]).toString("base64");
+
+  it("is its user's alone, told to no reader, until it is published, dated that day", async () => {
+    const w = await world();
+    const made = await w.alice("POST", "/api/creations", { type: "photo", photo: JPEG, draft: true });
+    expect(made).toMatchObject({ status: 201, json: { title: "", photo: { width: 3, height: 2 } } });
+    const path = `/api/creations/${made.json.id}`;
+    const { token } = (await w.alice("POST", "/api/accesses", { name: "r", creations: true })).json as { token: string };
+    const read = async () => (await (await w.door.request("/api/flux/publications", { headers: { authorization: `Bearer ${token}` } })).json()) as { total: number; removed: object[] };
+    const photo = async () => (await w.door.request(`/api/flux/${token}/photos/${made.json.id}.jpg`)).status;
+    expect((await w.alice("GET", "/api/creations")).json).toEqual([]);
+    expect((await w.alice("GET", "/api/creations/drafts")).json).toHaveLength(1);
+    expect((await w.bob("GET", "/api/creations/drafts")).json).toEqual([]);
+    expect((await w.bob("PUT", path, { type: "note", title: "x" })).status).toBe(404);
+    expect(await read()).toMatchObject({ total: 0, removed: [] });
+    expect(await photo()).toBe(404);
+    expect((await w.alice("GET", "/api/account/export")).json).toMatchObject({ creations: [], creationDrafts: [{ photo: { data: JPEG } }] });
+
+    w.at("2027-01-04T10:00:00Z");
+    expect((await w.alice("PUT", path, { type: "photo", title: "Un soir", draft: true })).json).toMatchObject({ title: "Un soir", photo: { width: 3 }, updatedAt: "2027-01-04T10:00:00.000Z" });
+    expect(await read()).toMatchObject({ total: 0 });
+    w.at("2027-01-06T10:00:00Z");
+    expect((await w.alice("PUT", path, { type: "photo", title: "Un soir" })).json).toMatchObject({ createdAt: "2027-01-06T10:00:00.000Z", updatedAt: null, photo: { width: 3 } });
+    expect((await w.alice("GET", "/api/creations/drafts")).json).toEqual([]);
+    expect(await read()).toMatchObject({ total: 1 });
+    expect(await photo()).toBe(200);
+    expect((await w.alice("PUT", path, { type: "photo", title: "Un soir", draft: true })).status).toBe(400);
+  });
+
+  it("may lack anything but not everything, keeps the limits, and leaves nothing once deleted", async () => {
+    const w = await world();
+    for (const bad of [{ type: "note" }, { type: "photo" }, { type: "video", title: "x" }, { type: "note", url: "javascript:alert(1)" }, { type: "note", photo: JPEG }, { type: "note", title: "x", draft: "yes" }]) expect((await w.alice("POST", "/api/creations", { draft: true, ...bad })).status, JSON.stringify(bad)).toBe(400);
+    const { id } = (await w.alice("POST", "/api/creations", { type: "photo", photo: JPEG, draft: true, proposal: "pub_x_1" })).json as Creation;
+    expect(await w.db.all("SELECT ref FROM creation_answers")).toEqual([{ ref: "pub_x_1" }]);
+    expect((await w.alice("PUT", `/api/creations/${id}`, { type: "app", title: "x" })).status).toBe(400); // not enough to publish
+    expect((await w.alice("DELETE", `/api/creations/${id}`)).status).toBe(204);
+    for (const table of ["creations", "creation_photos"]) expect(await w.db.all(`SELECT * FROM ${table}`)).toEqual([]);
+  });
+
+  it("is named by what it has", () => {
+    const c = { type: "note", title: "", body: "Une idée\net la suite", url: null, theme: "", createdAt: "2027-01-03T12:00:00.000Z", updatedAt: null };
+    expect([c, { ...c, title: "T" }, { ...c, body: "", url: "https://x.example" }, { ...c, body: "" }].map(draftName)).toEqual(["Une idée", "T", "https://x.example", "Sans titre"]);
+    expect(draftLine(c)).toBe("Brouillon · Idée ou avis · écrit le 3 janvier 2027");
+  });
+});
+
+describe("a few words published in one go", () => {
+  const now = new Date("2027-01-03T12:00:00Z");
+
+  it("give the title, the text and the link, which the server takes", async () => {
+    const w = await world();
+    const long = `${"mot ".repeat(60)}fin`;
+    const cases: [string, boolean, object][] = [
+      ["  Une idée  ", false, { type: "note", title: "Une idée", body: "", url: "" }],
+      ["Une idée\n\nLa suite\nencore", false, { title: "Une idée", body: "La suite\nencore" }],
+      ["Mon app\nhttps://x.example/a.", false, { title: "Mon app", url: "https://x.example/a" }],
+      ["https://www.x.example/a", false, { title: "x.example", body: "", url: "https://www.x.example/a" }],
+      ["Deux https://a.example https://b.example", false, { url: "" }],
+      ["Chez moi http://immich.home/1", false, { url: "" }],
+      [long, false, { title: `${"mot ".repeat(48)}mot…`, body: long }],
+      ["", true, { type: "photo", title: "Photo du 3 janvier 2027", body: "", url: "" }],
+      ["Un soir\nhttps://x.example", true, { title: "Un soir", body: "https://x.example", url: "" }],
+    ];
+    for (const [said, photo, fields] of cases) {
+      const f = quickFields(said, photo, now);
+      expect(f, said).toMatchObject(fields);
+      expect(f.title.length).toBeLessThanOrEqual(200);
+      if (!photo) expect((await w.alice("POST", "/api/creations", f)).status, said).toBe(201);
+    }
+  });
+
+  it("come from another app only when they are for this tab", () => {
+    expect(sharedWords("?v=publier&title=Un+titre&text=Un+titre+et+la+suite")).toEqual({ text: "Un titre et la suite", photo: false });
+    expect(sharedWords("?v=publier&text=a&title=a&photo=1")).toEqual({ text: "a", photo: true });
+    expect(sharedWords("?v=publier&ecrire=1")).toEqual({ text: "", photo: false });
+    expect(sharedWords("?v=publier")).toBeNull();
+    expect(sharedWords("?text=https://x.example")).toBeNull();
+    expect(sharedLink("?text=https://x.example")).toMatchObject({ url: "https://x.example" });
+    expect(sharedLink("?v=publier&text=https://x.example&photo=1")).toBeNull();
+  });
 });

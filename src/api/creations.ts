@@ -1,6 +1,6 @@
 // The user's own channel: what they publish, correct and take back (core/creations.ts).
 import { Hono, type Context } from "hono";
-import { parseCreation } from "../core/creations.ts";
+import { parseCreation, parseDraft } from "../core/creations.ts";
 import { InputError } from "../core/model.ts";
 import { bytesOf } from "../core/photo.ts";
 import { SourceError } from "../core/sources.ts";
@@ -20,6 +20,12 @@ interface Deps {
   now?: () => Date;
 }
 
+/** `draft: true` keeps what is sent without publishing it. */
+const isDraft = (b: Record<string, unknown>): boolean => {
+  if (b.draft !== undefined && typeof b.draft !== "boolean") throw new InputError("draft", "draft must be a boolean");
+  return b.draft === true;
+};
+
 const MAX_REF = 300;
 const refOf = (v: unknown): string => {
   if (typeof v !== "string" || !v || v.length > MAX_REF) throw new InputError("ref", "ref must be the reference of a proposal");
@@ -32,10 +38,13 @@ export function creationRoutes({ signedIn, jsonBody, creations, journal, fetch: 
 
   app.get("/api/creations", async (c) => c.json(await creations.list(await signedIn(c))));
 
+  app.get("/api/creations/drafts", async (c) => c.json(await creations.drafts(await signedIn(c))));
+
   app.post("/api/creations", async (c) => {
     const userId = await signedIn(c);
     const b = await jsonBody(c);
-    return c.json(await creations.add(userId, parseCreation(b), b.proposal === undefined ? undefined : refOf(b.proposal)), 201);
+    const draft = isDraft(b);
+    return c.json(await creations.add(userId, draft ? parseDraft(b) : parseCreation(b), b.proposal === undefined ? undefined : refOf(b.proposal), draft), 201);
   });
 
   // What the user's apps propose to publish, read in the journal at each call and never kept:
@@ -77,15 +86,21 @@ export function creationRoutes({ signedIn, jsonBody, creations, journal, fetch: 
     return c.body(null, 204);
   });
 
+  // A publication is corrected; a draft is kept as one ({draft: true}), else published.
   app.put("/api/creations/:id", async (c) => {
     const userId = await signedIn(c);
     const id = c.req.param("id");
-    const corrected = await creations.correct(userId, id, parseCreation(await jsonBody(c), Boolean((await creations.get(userId, id))?.photo)));
+    const b = await jsonBody(c);
+    const was = await creations.get(userId, id);
+    if (!was) return missing(c);
+    const [wasDraft, draft] = [await creations.isDraft(userId, id), isDraft(b)];
+    if (draft && !wasDraft) throw new InputError("draft", "it is published already");
+    const corrected = await creations.correct(userId, id, (draft ? parseDraft : parseCreation)(b, Boolean(was.photo)), wasDraft && !draft);
     return corrected ? c.json(corrected) : missing(c);
   });
 
   app.get("/api/creations/:id/photo", async (c) => {
-    const photo = await creations.photo(await signedIn(c), c.req.param("id"));
+    const photo = await creations.photo(await signedIn(c), c.req.param("id"), true);
     return photo ? c.body(bytesOf(photo.data), 200, { ...PHOTO_HEADERS, "Cache-Control": "private, no-cache" }) : missing(c);
   });
 

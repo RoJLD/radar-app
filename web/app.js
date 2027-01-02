@@ -1498,6 +1498,10 @@ const trials = setupTrials({
 
 setupLinks({
   follows: visibleFollows,
+  publish(words) {
+    document.querySelector('[role=tab][data-v=publier]').click();
+    creations.write(words);
+  },
   api,
   toast,
   failed,

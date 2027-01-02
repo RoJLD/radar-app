@@ -81,12 +81,43 @@
           ]
         },
         "order": 13
+      },
+      "mot": {
+        "kind": "form",
+        "title": "Qu’as-tu fait ou pensé ?",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "texte": {
+              "type": "string",
+              "title": "Quelques mots, la première ligne sert de titre"
+            },
+            "photo": {
+              "type": "string",
+              "title": "Une photo"
+            }
+          }
+        },
+        "order": 17
+      },
+      "brouillons": {
+        "kind": "table",
+        "title": "Brouillons",
+        "rows": {
+          "sample": [
+            {
+              "label": "Une idée pour l’accueil",
+              "detail": "Brouillon · Idée ou avis · écrit le 3 janvier 2027"
+            }
+          ]
+        },
+        "order": 18
       }
     },
     "actions": [
       {
         "id": "publier",
-        "label": "Publier",
+        "label": "Plus de détails",
         "verb": "publier",
         "order": 0
       },
@@ -167,6 +198,30 @@
         "label": "Choisir mes apps",
         "verb": "choisir-mes-apps",
         "order": 16
+      },
+      {
+        "id": "garder-le-mot",
+        "label": "Garder en brouillon",
+        "verb": "garder-le-mot",
+        "order": 19
+      },
+      {
+        "id": "garder-en-brouillon",
+        "label": "Garder en brouillon",
+        "verb": "garder-en-brouillon",
+        "order": 20
+      },
+      {
+        "id": "reprendre",
+        "label": "Reprendre",
+        "verb": "reprendre",
+        "order": 21
+      },
+      {
+        "id": "supprimer",
+        "label": "Supprimer",
+        "verb": "supprimer",
+        "order": 22
       }
     ]
   },
@@ -192,7 +247,10 @@
           "name=theme": "publication.theme",
           "name=photo": "publication.photo"
         }
-      }
+      },
+      "buttons": [
+        "cr-save"
+      ]
     },
     "corriger": {
       "leads_to": "same",
@@ -282,13 +340,62 @@
       "buttons": [
         "pr-choose"
       ]
+    },
+    "mot": {
+      "calls": [
+        "POST /api/creations"
+      ],
+      "leads_to": "same",
+      "on_device": "garde les mots en cours d’écriture jusqu’à l’envoi",
+      "saves": {
+        "#cr-quick": {
+          "name=said": "mot.texte",
+          "name=photo": "mot.photo"
+        }
+      }
+    },
+    "garder-le-mot": {
+      "calls": [
+        "POST /api/creations"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "cr-keep"
+      ]
+    },
+    "garder-en-brouillon": {
+      "calls": [
+        "POST /api/creations",
+        "PUT /api/creations/:id"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "cr-draft"
+      ]
+    },
+    "reprendre": {
+      "leads_to": "same",
+      "buttons": [
+        "cr-resume=*"
+      ]
+    },
+    "supprimer": {
+      "calls": [
+        "DELETE /api/creations/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "cr-discard=*"
+      ]
     }
   },
   "loads": [
     "GET /api/creations",
     "GET /api/accesses",
     "GET /api/creations/:id/photo",
-    "GET /api/creations/proposals"
+    "GET /api/creations/proposals",
+    "GET /api/creations/drafts"
   ],
   "states": [
     "plein",

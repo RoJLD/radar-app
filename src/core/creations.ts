@@ -58,21 +58,36 @@ export const tagOf = (theme: string): string =>
     .slice(0, 64)
     .replace(/^-|-$/g, "");
 
-/** `kept`: the publication has a photo already, which stays when none is sent. */
-export function parseCreation(body: Record<string, unknown>, kept = false): CreationFields & { photo?: Photo } {
+/** What a publication and a draft have in common: a known type, and each field within its limits. */
+function fieldsOf(body: Record<string, unknown>, title: unknown): CreationFields {
   const type = body.type as CreationType;
   if (!CREATION_TYPES.includes(type)) throw new InputError("type", `type must be one of ${CREATION_TYPES.join(", ")}`);
-  const title = text(body.title, "title", MAX_TITLE);
-  if (!title) throw new InputError("title", "title must be a non-empty string");
-  const fields = { type, title, body: text(body.body ?? "", "body", MAX_BODY), url: link(body.url, type === "photo"), theme: text(body.theme ?? "", "theme", MAX_THEME) };
-  const sent = body.photo !== undefined && body.photo !== null;
+  return { type, title: text(title, "title", MAX_TITLE), body: text(body.body ?? "", "body", MAX_BODY), url: link(body.url, type === "photo"), theme: text(body.theme ?? "", "theme", MAX_THEME) };
+}
+const sentPhoto = (body: Record<string, unknown>): boolean => body.photo !== undefined && body.photo !== null;
+
+/** `kept`: the publication has a photo already, which stays when none is sent. A note may be its title alone. */
+export function parseCreation(body: Record<string, unknown>, kept = false): CreationFields & { photo?: Photo } {
+  const fields = fieldsOf(body, body.title);
+  if (!fields.title) throw new InputError("title", "title must be a non-empty string");
+  const { type } = fields;
+  const sent = sentPhoto(body);
   if (type === "photo") {
     if (!sent && !kept) throw new InputError("photo", "a photo is needed");
     return sent ? { ...fields, photo: parsePhoto(body.photo) } : fields;
   }
   if (sent) throw new InputError("photo", "only the type photo takes one");
-  if (!fields.body && !fields.url) throw new InputError("body", "a publication needs a text or a link");
+  if (type !== "note" && !fields.body && !fields.url) throw new InputError("body", "a publication needs a text or a link");
   return fields;
+}
+
+/** A draft may lack anything, but not everything. */
+export function parseDraft(body: Record<string, unknown>, kept = false): CreationFields & { photo?: Photo } {
+  const fields = fieldsOf(body, body.title ?? "");
+  const sent = sentPhoto(body);
+  if (sent && fields.type !== "photo") throw new InputError("photo", "only the type photo takes one");
+  if (!fields.title && !fields.body && !fields.url && !sent && !(kept && fields.type === "photo")) throw new InputError("body", "a draft needs a title, a text, a link or a photo");
+  return sent ? { ...fields, photo: parsePhoto(body.photo) } : fields;
 }
 
 /** `photoUrl`: where its reader gets the photo. An original at an http address is for the user alone: it is not told. */
