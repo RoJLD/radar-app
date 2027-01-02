@@ -1,7 +1,9 @@
 // « Publier »: the user's own channel, what they make and think, written by them. Apart from the watch: no follow, no
 // source and no report comes here. All of it is private.
 import { esc } from './logic.js';
+import { WRITTEN } from './api.js';
 import { smallPhoto } from './photo.js';
+import { quickFields, sharedPhoto, sharedWords } from './quick.js';
 
 const TYPES = { app: 'Application', code: 'Code', artifact: 'Artefact', note: 'Idée ou avis', photo: 'Photo' };
 
@@ -10,6 +12,12 @@ const day = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric',
 /** « Application · Théâtre · 3 janvier 2027 · corrigé le 5 janvier 2027 ». */
 export const creationLine = (c) => [TYPES[c.type], c.theme, day(c.createdAt), c.updatedAt && `corrigé le ${day(c.updatedAt)}`].filter(Boolean).join(' · ');
 
+/** « Brouillon · Idée ou avis · écrit le 3 janvier 2027 ». */
+export const draftLine = (c) => ['Brouillon', TYPES[c.type], c.theme, `écrit le ${day(c.updatedAt || c.createdAt)}`].filter(Boolean).join(' · ');
+
+/** What names a draft, which may have no title yet. */
+export const draftName = (c) => c.title || c.body.split('\n', 1)[0].slice(0, 80) || c.url || 'Sans titre';
+
 /** The themes already used, each once, for the field to offer. */
 export const themesOf = (list) => [...new Set(list.map((c) => c.theme).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
 
@@ -17,7 +25,13 @@ export function setupCreations({ api, toast, failed, accesses, canOpen, publishe
   const at = document.getElementById('v-publier');
   at.innerHTML = `<h2>Mes publications</h2>
     <p class="tag">Ce que tu fais et ce que tu penses, écrit par toi. Tout est privé, et rien de ta veille n’arrive ici.</p>
-    <div class="row"><button class="btn primary" id="cr-new">Publier</button></div>
+    <form class="src-form quick" id="cr-quick">
+      <label class="field"><span>Qu’as-tu fait ou pensé ?</span><textarea name="said" rows="3" maxlength="10000" placeholder="La première ligne sert de titre."></textarea></label>
+      <label class="field"><span>Une photo (facultatif)</span><input name="photo" type="file" accept="image/*,.heic,.heif"></label>
+      <p class="src-error" role="alert" hidden></p>
+      <div class="row"><button class="btn primary">Publier</button><button type="button" class="btn" id="cr-keep">Garder en brouillon</button><button type="button" class="btn" id="cr-new">Plus de détails</button></div>
+    </form>
+    <div id="cr-drafts"></div>
     <div id="cr-proposals"></div>
     <div id="cr-list" style="margin-top:12px"></div>
     <h3 class="group">Lire cette chaîne dans tes outils</h3>
@@ -34,101 +48,219 @@ export function setupCreations({ api, toast, failed, accesses, canOpen, publishe
     <label class="field"><span data-url></span><input name="url" type="url" maxlength="2000" autocomplete="off" placeholder="https://…"></label>
     <label class="field"><span>Thème (facultatif)</span><input name="theme" maxlength="60" autocomplete="off" list="cr-themes"></label><datalist id="cr-themes"></datalist>
     <p class="src-error" role="alert" hidden></p>
-    <div class="row end"><button type="button" class="btn" id="cr-close">Annuler</button><button class="btn primary">Enregistrer</button></div></form>`;
+    <div class="row end"><button type="button" class="btn" id="cr-close">Annuler</button><button type="button" class="btn" id="cr-draft">Garder en brouillon</button><button class="btn primary" id="cr-save"></button></div></form>`;
   document.body.append(dlg);
   const form = dlg.querySelector('form');
   const field = (n) => form.elements.namedItem(n);
+  const quick = at.querySelector('#cr-quick');
+  const said = quick.elements.namedItem('said');
+  const quickPhoto = quick.elements.namedItem('photo');
   let list = null; // null: not read yet, or offline
-  let editing = null; // the id of the one being corrected
+  let drafts = [];
+  let editing = null; // the id of the one being corrected, or of the draft taken up
   let proposal = null; // the reference of the app's proposal the form was filled with
 
   function shape() {
     const photo = field('type').value === 'photo';
     for (const e of form.querySelectorAll('[data-photo]')) e.hidden = !photo;
-    const kept = photo && (list || []).some((c) => c.id === editing && c.photo);
+    const kept = photo && [...(list || []), ...drafts].some((c) => c.id === editing && c.photo);
     form.querySelector('[data-photo-label]').textContent = kept ? 'Une autre photo (facultatif)' : 'La photo';
     field('photo').required = photo && !kept;
-    form.querySelector('[data-body]').textContent = photo ? 'Quelques lignes (facultatif)' : 'Quelques lignes (facultatif s’il y a un lien)';
-    form.querySelector('[data-url]').textContent = photo ? 'Lien vers l’original dans Immich (facultatif)' : 'Lien (facultatif s’il y a un texte)';
+    form.querySelector('[data-body]').textContent = photo ? 'Quelques lignes (facultatif)' : field('type').value === 'note' ? 'Quelques lignes (facultatif)' : 'Quelques lignes (facultatif s’il y a un lien)';
+    form.querySelector('[data-url]').textContent = photo ? 'Lien vers l’original dans Immich (facultatif)' : field('type').value === 'note' ? 'Lien (facultatif)' : 'Lien (facultatif s’il y a un texte)';
   }
   field('type').addEventListener('change', shape);
 
+  const photoOf = (c, name) => (c.photo ? `<img class="photo" src="/api/creations/${esc(c.id)}/photo?${esc(c.updatedAt || '')}" width="${c.photo.width}" height="${c.photo.height}" alt="${esc(name)}" loading="lazy">` : '');
+
   function draw() {
+    at.querySelector('#cr-drafts').innerHTML = drafts.length
+      ? `<h3 class="group">Brouillons</h3>${drafts
+          .map((c) => {
+            const name = draftName(c);
+            return `<div class="card action"><span class="dot" style="background:var(--mute)"></span><div><b>${esc(name)}</b>${photoOf(c, name)}${c.body && c.body !== name ? `<p class="said">${esc(c.body)}</p>` : ''}<small>${esc(draftLine(c))}</small></div><div class="row"><button class="btn primary" data-cr-resume="${esc(c.id)}" aria-label="Reprendre ${esc(name)}">Reprendre</button><button class="btn" data-cr-discard="${esc(c.id)}" aria-label="Supprimer ${esc(name)}">Supprimer</button></div></div>`;
+          })
+          .join('')}<h3 class="group">Publiées</h3>`
+      : '';
     at.querySelector('#cr-list').innerHTML = list?.length
       ? list
           .map((c) => {
             const title = c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a>` : esc(c.title);
-            return `<div class="card action"><span class="dot" style="background:var(--blue)"></span><div><b>${title}</b>${c.photo ? `<img class="photo" src="/api/creations/${esc(c.id)}/photo?${esc(c.updatedAt || '')}" width="${c.photo.width}" height="${c.photo.height}" alt="${esc(c.title)}" loading="lazy">` : ''}${c.body ? `<p class="said">${esc(c.body)}</p>` : ''}<small>${esc(creationLine(c))}</small></div><div class="row"><button class="btn" data-cr-edit="${esc(c.id)}" aria-label="Corriger ${esc(c.title)}">Corriger</button><button class="btn" data-cr-drop="${esc(c.id)}" aria-label="Retirer ${esc(c.title)}">Retirer</button></div></div>`;
+            return `<div class="card action"><span class="dot" style="background:var(--blue)"></span><div><b>${title}</b>${photoOf(c, c.title)}${c.body ? `<p class="said">${esc(c.body)}</p>` : ''}<small>${esc(creationLine(c))}</small></div><div class="row"><button class="btn" data-cr-edit="${esc(c.id)}" aria-label="Corriger ${esc(c.title)}">Corriger</button><button class="btn" data-cr-drop="${esc(c.id)}" aria-label="Retirer ${esc(c.title)}">Retirer</button></div></div>`;
           })
           .join('')
-      : `<div class="empty">${list ? 'Rien encore : commence par une chose que tu as faite, avec son lien.' : 'Indisponible hors ligne.'}</div>`;
+      : `<div class="empty">${list ? 'Rien encore : écris une ligne au-dessus, ou choisis une photo.' : 'Indisponible hors ligne.'}</div>`;
     at.querySelector('#cr-accesses').innerHTML = accesses();
     at.querySelector('#cr-open').disabled = !canOpen();
   }
 
   async function refresh() {
     try {
-      list = await api.creations();
+      [list, drafts] = await Promise.all([api.creations(), api.creationDrafts()]);
     } catch {
       list = null; // offline, or an older server
+      drafts = [];
     }
-    at.querySelector('#cr-new').disabled = !list;
+    for (const b of quick.querySelectorAll('button')) b.disabled = !list;
     draw();
   }
 
-  /** `from`: an app's proposal, {ref, type, title, body, url}, which fills the form and is answered once published. */
+  /** `from`: an app's proposal, {ref, type, title, body, url}, which fills the form and is answered once kept; or the quick words. */
   function open(c, from = null) {
+    const published = Boolean(c && list.includes(c));
     editing = c?.id ?? null;
     proposal = from?.ref ?? null;
+    fromQuick = false;
     form.reset();
     const filled = c || from;
     for (const k of filled ? ['type', 'title', 'body', 'url', 'theme'] : []) field(k).value = filled[k] || '';
     shape();
-    dlg.querySelector('#cr-h').textContent = c ? 'Corriger' : 'Publier dans ma chaîne';
+    dlg.querySelector('#cr-h').textContent = published ? 'Corriger' : 'Publier dans ma chaîne';
+    dlg.querySelector('#cr-save').textContent = published ? 'Enregistrer' : 'Publier';
+    dlg.querySelector('#cr-draft').hidden = published;
     dlg.querySelector('#cr-themes').innerHTML = themesOf(list || []).map((t) => `<option value="${esc(t)}"></option>`).join('');
     form.querySelector('.src-error').hidden = true;
     dlg.showModal();
   }
 
-  function refuse(text) {
-    const p = form.querySelector('.src-error');
+  function refuse(on, text) {
+    const p = on.querySelector('.src-error');
     p.textContent = text;
     p.hidden = false;
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const { photo: file, ...f } = Object.fromEntries(new window.FormData(form));
+  /** Sends one form, `f` being its fields and `file` its photo; true once it is kept. */
+  async function send(on, id, f, file, { draft = false, ref = null } = {}) {
     const photo = f.type === 'photo';
-    if (!photo && !f.body.trim() && !f.url.trim()) return refuse('Ajoute quelques lignes ou un lien.');
-    if (f.url.trim() && !(photo ? /^https?:\/\//i : /^https:\/\//i).test(f.url.trim())) return refuse(`Le lien doit commencer par ${photo ? 'http:// ou ' : ''}https://`);
-    const button = form.querySelector('.primary');
-    button.disabled = true;
+    on.querySelector('.src-error').hidden = true;
+    if (draft ? !f.title.trim() && !f.body.trim() && !f.url.trim() && !(photo && (file || id)) : f.type !== 'note' && !photo && !f.body.trim() && !f.url.trim()) {
+      refuse(on, draft ? 'Ce brouillon est vide : écris au moins un mot.' : 'Ajoute quelques lignes ou un lien.');
+      return false;
+    }
+    if (f.url.trim() && !(photo ? /^https?:\/\//i : /^https:\/\//i).test(f.url.trim())) {
+      refuse(on, `Le lien doit commencer par ${photo ? 'http:// ou ' : ''}https://`);
+      return false;
+    }
+    const buttons = [...on.querySelectorAll('button')].filter((b) => !b.disabled && b.id !== 'cr-close');
+    for (const b of buttons) b.disabled = true;
     try {
-      if (photo && file?.size) {
+      const body = { ...f, ...(draft && { draft }), ...(ref && { proposal: ref }) };
+      if (photo && file) {
         try {
-          f.photo = await smallPhoto(file);
+          body.photo = await smallPhoto(file);
         } catch {
-          return refuse('Cet appareil ne sait pas lire cette photo : choisis un JPEG ou un PNG.');
+          refuse(on, 'Cet appareil ne sait pas lire cette photo : choisis un JPEG ou un PNG.');
+          return false;
         }
       }
-      if (proposal) f.proposal = proposal;
-      await api.saveCreation(editing, f);
-      dlg.close();
-      await refresh();
-      if (proposal) published();
-      toast(editing ? 'Corrigé' : 'Publié dans ta chaîne, en privé');
+      await api.saveCreation(id, body);
+      return true;
     } catch (err) {
-      refuse(err && err.status ? `Refusé : ${err.message}` : 'Hors ligne : réessaie quand la connexion revient');
+      refuse(on, err && err.status ? `Refusé : ${err.message}` : 'Hors ligne : réessaie quand la connexion revient');
+      return false;
     } finally {
-      button.disabled = false;
+      for (const b of buttons) b.disabled = false;
     }
+  }
+
+  const DONE = { draft: 'Gardé en brouillon', published: 'Publié dans ta chaîne, en privé', corrected: 'Corrigé' };
+  let fromQuick = false; // the form was opened with the quick words, which go once it is kept
+
+  async function save(draft) {
+    const { photo, ...f } = Object.fromEntries(new window.FormData(form));
+    const corrected = (list || []).some((c) => c.id === editing);
+    const ref = proposal;
+    if (!(await send(form, editing, f, photo?.size ? photo : null, { draft, ref }))) return;
+    if (fromQuick) clearQuick();
+    dlg.close();
+    await refresh();
+    if (ref) published();
+    toast(DONE[draft ? 'draft' : corrected ? 'corrected' : 'published']);
+  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void save(false);
   });
+  dlg.querySelector('#cr-draft').addEventListener('click', () => void save(true));
+
+  // --- the quick words, kept on this device while they are written: a phone that closes the page loses nothing ---
+  const keepWords = () => {
+    try {
+      if (said.value) window.localStorage.setItem(WRITTEN, said.value);
+      else window.localStorage.removeItem(WRITTEN);
+    } catch {
+      /* storage full or refused: the words stay in the page */
+    }
+  };
+  function clearQuick() {
+    quick.reset();
+    keepWords();
+  }
+  said.addEventListener('input', keepWords);
+
+  async function saveQuick(draft) {
+    const file = quickPhoto.files[0] || null;
+    if (!said.value.trim() && !file) return refuse(quick, 'Écris une ligne, ou choisis une photo.');
+    if (!(await send(quick, null, quickFields(said.value, Boolean(file)), file, { draft }))) return;
+    clearQuick();
+    await refresh();
+    toast(DONE[draft ? 'draft' : 'published']);
+  }
+  quick.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void saveQuick(false);
+  });
+
+  try {
+    said.value = window.localStorage.getItem(WRITTEN) || '';
+  } catch {
+    /* nothing kept */
+  }
+  function write(words) {
+    if (words) said.value = [said.value, words].filter(Boolean).join('\n\n');
+    keepWords();
+    said.focus();
+  }
+  const shared = sharedWords(window.location.search);
+  if (shared) {
+    window.history.replaceState(null, '', '/?v=publier');
+    if (shared.photo)
+      sharedPhoto()
+        .then((file) => {
+          if (!file) return;
+          const files = new window.DataTransfer();
+          files.items.add(file);
+          quickPhoto.files = files.files;
+        })
+        .catch(() => refuse(quick, 'La photo partagée n’est pas arrivée : choisis-la ici.'));
+    write(shared.text);
+  }
+
   dlg.querySelector('#cr-close').addEventListener('click', () => dlg.close());
 
   at.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
-    if (b?.id === 'cr-new') return open(null);
+    if (b?.id === 'cr-keep') return saveQuick(true);
+    if (b?.id === 'cr-new') {
+      const file = quickPhoto.files[0];
+      const some = said.value.trim() || file;
+      open(null, some ? quickFields(said.value, Boolean(file)) : null);
+      if (file) field('photo').files = quickPhoto.files;
+      fromQuick = Boolean(some);
+      return;
+    }
+    if (b?.dataset.crResume) return open(drafts.find((c) => c.id === b.dataset.crResume));
+    if (b?.dataset.crDiscard) {
+      if (!window.confirm('Supprimer ce brouillon ? Il n’en restera rien.')) return;
+      try {
+        await api.deleteCreation(b.dataset.crDiscard);
+        await refresh();
+        toast('Brouillon supprimé');
+      } catch (err) {
+        failed(err);
+      }
+      return;
+    }
     if (b?.dataset.crEdit) return open(list.find((c) => c.id === b.dataset.crEdit));
     if (!b?.dataset.crDrop) return;
     if (!window.confirm('Retirer cette publication ? Son contenu est effacé. Un outil qui l’a déjà lue peut en garder une copie.')) return;
@@ -141,5 +273,5 @@ export function setupCreations({ api, toast, failed, accesses, canOpen, publishe
     }
   });
 
-  return { refresh, draw, propose: (p) => open(null, p) };
+  return { refresh, draw, propose: (p) => open(null, p), write };
 }
