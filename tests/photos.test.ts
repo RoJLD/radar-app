@@ -98,6 +98,34 @@ describe("a photo", () => {
     expect((await w.alice("GET", `/api/flux/${token}/photos/nope.jpg`)).status).toBe(404);
   });
 
+  it("may be one of an album, whose photos are added, moved and taken out", async () => {
+    const w = await world();
+    const [a, b, c] = [100, 200, 300].map((width) => jpeg({ width }).toString("base64"));
+    const widths = (x: Creation) => x.photos.map((p) => p.width);
+    const made = (await (await w.alice("POST", "/api/creations", { ...PHOTO, photo: undefined, photos: [a, b] })).json()) as Creation;
+    expect(widths(made)).toEqual([100, 200]);
+    expect(made.photo).toEqual({ width: 100, height: 480 });
+    const put = async (photos?: unknown) => w.alice("PUT", `/api/creations/${made.id}`, { ...PHOTO, photo: undefined, photos });
+    expect(widths((await (await put()).json()) as Creation)).toEqual([100, 200]);
+    expect(widths((await (await put([1, c, 0])).json()) as Creation)).toEqual([200, 300, 100]);
+    for (const bad of [[], [3], [-1], [0.5], [0, 0], "0", [null], Array(11).fill(a)]) expect((await put(bad)).status, JSON.stringify(bad).slice(0, 40)).toBe(400);
+    expect(((await (await w.alice("GET", "/api/creations")).json()) as Creation[]).map(widths)).toEqual([[200, 300, 100]]);
+    const exported = (await (await w.alice("GET", "/api/account/export")).json()) as { creations: { photo: { width: number }; otherPhotos: { data: string }[] }[] };
+    expect(exported.creations[0]).toMatchObject({ photo: { width: 200 }, otherPhotos: [{ width: 300 }, { width: 100 }] });
+
+    const size = async (path: string) => { const r = await w.alice("GET", path); return r.status === 200 ? bareJpeg(new Uint8Array(await r.arrayBuffer())).width : r.status; };
+    expect(await size(`/api/creations/${made.id}/photo?place=1`)).toBe(300);
+    expect(await size(`/api/creations/${made.id}/photo?place=3`)).toBe(404);
+    const { token } = (await (await w.alice("POST", "/api/accesses", { name: "x", creations: true })).json()) as { token: string };
+    const feed = (await (await w.alice("GET", `/api/flux/${token}/feed.json`)).json()) as { items: { attachments: { url: string; title: string }[] }[] };
+    const told = feed.items[0]!.attachments;
+    expect(told.map((t) => t.title)).toEqual(["Un soir (1/3)", "Un soir (2/3)", "Un soir (3/3)"]);
+    expect(await Promise.all(told.map((t) => size(new URL(t.url).pathname)))).toEqual([200, 300, 100]);
+    for (const n of ["0", "1", "4"]) expect(await size(`/api/flux/${token}/photos/${made.id}.${n}.jpg`)).toBe(404);
+    expect((await w.alice("DELETE", `/api/creations/${made.id}`)).status).toBe(204);
+    expect(await w.db.all("SELECT * FROM creation_photos")).toEqual([]);
+  });
+
   it("is made to fit, never larger", () => {
     expect(fitted(4000, 3000, 2048)).toEqual([2048, 1536]);
     expect(fitted(300, 200, 2048)).toEqual([300, 200]);
@@ -112,4 +140,12 @@ it("what was published before stays as it is", () => {
   const before = db.prepare("SELECT * FROM creations").all();
   db.exec(readFileSync(join(MIGRATIONS_DIR, "0023_photos.sql"), "utf8"));
   expect(db.prepare("SELECT * FROM creations").all()).toEqual(before);
+});
+
+it("a photo kept before the albums is the first of its own", () => {
+  const db = openSqlite(":memory:");
+  for (const f of readdirSync(MIGRATIONS_DIR).sort().filter((f) => f < "0027")) db.exec(readFileSync(join(MIGRATIONS_DIR, f), "utf8"));
+  db.exec("INSERT INTO users (id, display_name, created_at) VALUES ('u', 'U', 'x'); INSERT INTO creations (id, user_id, type, title, created_at) VALUES ('c', 'u', 'photo', 'T', 'x'); INSERT INTO creation_photos VALUES ('c', 'QUJD', 3, 2)");
+  db.exec(readFileSync(join(MIGRATIONS_DIR, "0027_photo_albums.sql"), "utf8"));
+  expect(db.prepare("SELECT * FROM creation_photos").all()).toEqual([{ creation_id: "c", position: 0, data: "QUJD", width: 3, height: 2 }]);
 });

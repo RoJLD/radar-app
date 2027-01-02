@@ -193,7 +193,14 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
     const userId = await signedIn(c);
     c.header("Content-Disposition", 'attachment; filename="radar-export.json"');
     const follows = await store.listFollows(userId);
-    const withPhotos = (list: Creation[]) => Promise.all(list.map(async (x) => (x.photo ? { ...x, photo: await creations.photo(userId, x.id, true) } : x)));
+    // « photo » is the first one, « otherPhotos » the rest of an album
+    const withPhotos = (list: Creation[]) =>
+      Promise.all(
+        list.map(async ({ photos, ...x }) => {
+          const [photo = null, ...otherPhotos] = photos.length ? await creations.photos(userId, x.id) : [];
+          return { ...x, photo, ...(otherPhotos.length && { otherPhotos }) };
+        }),
+      );
     return c.json({
       format: "radar-export/1",
       exportedAt: new Date().toISOString(),

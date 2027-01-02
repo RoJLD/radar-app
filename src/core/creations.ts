@@ -15,6 +15,7 @@ const MAX_BODY = 10_000;
 const MAX_URL = 2000;
 const MAX_THEME = 60;
 const MAX_SUMMARY = 500;
+export const MAX_PHOTOS = 10;
 
 export interface CreationFields {
   type: CreationType;
@@ -28,8 +29,10 @@ export interface CreationFields {
 
 export interface Creation extends CreationFields {
   id: string;
-  /** The size of the copy kept here; null for the other types. */
+  /** The size of the copy kept here, the first one's in an album; null for the other types. */
   photo: { width: number; height: number } | null;
+  /** Every photo's, in their order. */
+  photos: { width: number; height: number }[];
   createdAt: string;
   updatedAt: string | null;
 }
@@ -64,34 +67,42 @@ function fieldsOf(body: Record<string, unknown>, title: unknown): CreationFields
   if (!CREATION_TYPES.includes(type)) throw new InputError("type", `type must be one of ${CREATION_TYPES.join(", ")}`);
   return { type, title: text(title, "title", MAX_TITLE), body: text(body.body ?? "", "body", MAX_BODY), url: link(body.url, type === "photo"), theme: text(body.theme ?? "", "theme", MAX_THEME) };
 }
-const sentPhoto = (body: Record<string, unknown>): boolean => body.photo !== undefined && body.photo !== null;
+/** What is sent of the photos: each one a new JPEG, or the place of one already kept. Undefined: nothing said of them. */
+function sentPhotos(body: Record<string, unknown>, type: CreationType, kept: number): (Photo | number)[] | undefined {
+  const said = body.photos ?? (body.photo === undefined || body.photo === null ? undefined : [body.photo]);
+  if (said === undefined) return undefined;
+  if (!Array.isArray(said)) throw new InputError("photos", "photos must be a list");
+  if (said.length && type !== "photo") throw new InputError("photo", "only the type photo takes one");
+  if (said.length > MAX_PHOTOS) throw new InputError("photos", `a publication has ${MAX_PHOTOS} photos at most`);
+  const places = said.filter((p) => typeof p === "number");
+  if (new Set(places).size !== places.length || places.some((p) => !Number.isInteger(p) || p < 0 || p >= kept)) throw new InputError("photos", "photos must name photos that are there, each once");
+  return said.map((p: unknown) => (typeof p === "number" ? p : parsePhoto(p)));
+}
 
-/** `kept`: the publication has a photo already, which stays when none is sent. A note may be its title alone. */
-export function parseCreation(body: Record<string, unknown>, kept = false): CreationFields & { photo?: Photo } {
+/** A publication as it is sent. `photos` undefined: those it has stay. */
+export type SentCreation = CreationFields & { photos?: (Photo | number)[] };
+
+/** `kept`: how many photos the publication has already, which stay when none is said. A note may be its title alone. */
+export function parseCreation(body: Record<string, unknown>, kept = 0): SentCreation {
   const fields = fieldsOf(body, body.title);
   if (!fields.title) throw new InputError("title", "title must be a non-empty string");
-  const { type } = fields;
-  const sent = sentPhoto(body);
-  if (type === "photo") {
-    if (!sent && !kept) throw new InputError("photo", "a photo is needed");
-    return sent ? { ...fields, photo: parsePhoto(body.photo) } : fields;
-  }
-  if (sent) throw new InputError("photo", "only the type photo takes one");
-  if (type !== "note" && !fields.body && !fields.url) throw new InputError("body", "a publication needs a text or a link");
-  return fields;
+  const photos = sentPhotos(body, fields.type, kept);
+  if (fields.type === "photo" && !(photos ? photos.length : kept)) throw new InputError("photo", "a photo is needed");
+  if (fields.type !== "note" && fields.type !== "photo" && !fields.body && !fields.url) throw new InputError("body", "a publication needs a text or a link");
+  return photos ? { ...fields, photos } : fields;
 }
 
 /** A draft may lack anything, but not everything. */
-export function parseDraft(body: Record<string, unknown>, kept = false): CreationFields & { photo?: Photo } {
+export function parseDraft(body: Record<string, unknown>, kept = 0): SentCreation {
   const fields = fieldsOf(body, body.title ?? "");
-  const sent = sentPhoto(body);
-  if (sent && fields.type !== "photo") throw new InputError("photo", "only the type photo takes one");
-  if (!fields.title && !fields.body && !fields.url && !sent && !(kept && fields.type === "photo")) throw new InputError("body", "a draft needs a title, a text, a link or a photo");
-  return sent ? { ...fields, photo: parsePhoto(body.photo) } : fields;
+  const photos = sentPhotos(body, fields.type, kept);
+  const some = fields.type === "photo" && (photos ? photos.length : kept);
+  if (!fields.title && !fields.body && !fields.url && !some) throw new InputError("body", "a draft needs a title, a text, a link or a photo");
+  return photos ? { ...fields, photos } : fields;
 }
 
-/** `photoUrl`: where its reader gets the photo. An original at an http address is for the user alone: it is not told. */
-export function publicationOfCreation(c: Creation, author: string, photoUrl?: string): Publication {
+/** `photoUrl`: where its reader gets the photo at a place. An original at an http address is for the user alone: it is not told. */
+export function publicationOfCreation(c: Creation, author: string, photoUrl?: (place: number) => string): Publication {
   const tag = tagOf(c.theme);
   const flat = c.body.replace(/\s+/g, " ");
   return {
@@ -103,7 +114,7 @@ export function publicationOfCreation(c: Creation, author: string, photoUrl?: st
     title: c.title,
     ...(flat && { summary: flat.length > MAX_SUMMARY ? `${flat.slice(0, MAX_SUMMARY - 1).trimEnd()}…` : flat, body: c.body }),
     ...(c.url?.startsWith("https:") && { url: c.url }),
-    ...(c.photo && photoUrl && { media: [{ kind: "image" as const, url: photoUrl, alt: c.title }] }),
+    ...(c.photo && photoUrl && { media: c.photos.map((_, i) => ({ kind: "image" as const, url: photoUrl(i), alt: c.photos.length > 1 ? `${c.title} (${i + 1}/${c.photos.length})` : c.title })) }),
     ...(tag && { tags: [tag] }),
     published_at: c.createdAt,
     ...(c.updatedAt && { updated_at: c.updatedAt }),

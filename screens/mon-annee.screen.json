@@ -1,0 +1,87 @@
+{
+  "v": 0,
+  "id": "mon-annee",
+  "app": "radar",
+  "name": "Mon année",
+  "for": [
+    "chacun, pour ce qu’il fait"
+  ],
+  "question": "Qu’ai-je publié cette année ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Mon année",
+    "about": "Qu’ai-je publié cette année ?",
+    "wireframe": true,
+    "panels": {
+      "annee": {
+        "kind": "form",
+        "title": "Année",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "choix": {
+              "type": "string",
+              "title": "Année"
+            }
+          }
+        },
+        "order": 0
+      },
+      "mois": {
+        "kind": "table",
+        "title": "Mois par mois",
+        "rows": {
+          "sample": [
+            {
+              "label": "Un simulateur de budget",
+              "detail": "Janvier · Application · Argent"
+            }
+          ]
+        },
+        "order": 1
+      }
+    },
+    "actions": [
+      {
+        "id": "fermer",
+        "label": "Fermer",
+        "verb": "fermer",
+        "order": 2
+      }
+    ]
+  },
+  "acts": {
+    "annee": {
+      "leads_to": "same",
+      "unsaved": {
+        "year-of": "annee.choix"
+      }
+    },
+    "fermer": {
+      "leads_to": "radar.publier",
+      "buttons": [
+        "year-close"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/creations/:id/photo"
+  ],
+  "states": [
+    "plein"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Publier",
+      "Mon année"
+    ]
+  }
+}
