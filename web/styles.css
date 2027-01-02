@@ -115,8 +115,8 @@ dialog#rp-dlg::backdrop{background:rgb(0 0 0/.45)}
 @media(max-width:560px){.tabs-in{padding:0 4px}.tabs button{font-size:14px;padding:0 2px}}
 
 /* attaching a source to a follow */
-dialog#src-dlg,dialog#acc-dlg,dialog#door-dlg,dialog#act-dlg,dialog#try-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
-dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dialog#act-dlg::backdrop,dialog#try-dlg::backdrop{background:rgb(0 0 0/.45)}
+dialog#src-dlg,dialog#acc-dlg,dialog#door-dlg,dialog#act-dlg,dialog#try-dlg,dialog#cr-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
+dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dialog#act-dlg::backdrop,dialog#try-dlg::backdrop,dialog#cr-dlg::backdrop{background:rgb(0 0 0/.45)}
 .src-form{display:grid;gap:12px}
 .src-form h3{margin:0}
 .src-form .field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
@@ -188,6 +188,7 @@ main>section:not([id]){margin-top:16px!important}
 
 /* what is prepared from an article, and the projects */
 .touch{color:var(--blue);font-weight:600}
+.quick{margin:12px 0 4px}.src-form input[type=file]{padding:8px 12px}.quick .row,#cr-form .row{flex-wrap:wrap}.src-form .btn[hidden]{display:none}
 .action .row{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
 .action .btn{min-height:36px;padding:0 12px;font-size:14px}
 #v-gardes h2{margin-top:16px}

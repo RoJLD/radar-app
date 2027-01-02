@@ -18,6 +18,7 @@ interface Row {
 const toCreation = (r: Row): Creation => ({ id: r.id, type: r.type, title: r.title, body: r.body, url: r.url, theme: r.theme, photo: r.width && r.height ? { width: r.width, height: r.height } : null, createdAt: r.created_at, updatedAt: r.updated_at });
 
 const READ = "SELECT c.*, p.width, p.height FROM creations c LEFT JOIN creation_photos p ON p.creation_id = c.id WHERE c.user_id = ? AND c.deleted_at IS NULL";
+const PUBLISHED = `${READ} AND c.draft = 0`;
 const KEEP = "INSERT INTO creation_photos (creation_id, data, width, height) VALUES (?, ?, ?, ?)";
 const ANSWER = "INSERT INTO creation_answers (user_id, ref, answer, answered_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, ref) DO UPDATE SET answer = excluded.answer, answered_at = excluded.answered_at";
 const DROP = "DELETE FROM creation_photos WHERE creation_id = ?";
@@ -32,26 +33,36 @@ export class CreationStore {
     private readonly newId: () => string = () => crypto.randomUUID(),
   ) {}
 
-  /** Newest first. */
+  /** What is published, newest first. */
   async list(userId: string): Promise<Creation[]> {
-    return (await this.db.all<Row>(`${READ} ORDER BY c.created_at DESC, c.rowid DESC`, [userId])).map(toCreation);
+    return (await this.db.all<Row>(`${PUBLISHED} ORDER BY c.created_at DESC, c.rowid DESC`, [userId])).map(toCreation);
   }
 
+  /** What is not finished, the last one written first. */
+  async drafts(userId: string): Promise<Creation[]> {
+    return (await this.db.all<Row>(`${READ} AND c.draft = 1 ORDER BY COALESCE(c.updated_at, c.created_at) DESC, c.rowid DESC`, [userId])).map(toCreation);
+  }
+
+  async isDraft(userId: string, id: string): Promise<boolean> {
+    return Boolean(await this.db.first("SELECT 1 FROM creations WHERE user_id = ? AND id = ? AND draft = 1", [userId, id]));
+  }
+
+  /** Published or a draft. */
   async get(userId: string, id: string): Promise<Creation | null> {
     const r = await this.db.first<Row>(`${READ} AND c.id = ?`, [userId, id]);
     return r ? toCreation(r) : null;
   }
 
-  /** Its photo; null when it has none, or is not the user's. */
-  async photo(userId: string, id: string): Promise<Photo | null> {
-    return this.db.first<Photo>("SELECT p.data, p.width, p.height FROM creation_photos p JOIN creations c ON c.id = p.creation_id WHERE c.user_id = ? AND c.id = ?", [userId, id]);
+  /** Its photo; null when it has none, or is not the user's. A draft's only when asked: a reader elsewhere never gets it. */
+  async photo(userId: string, id: string, drafts = false): Promise<Photo | null> {
+    return this.db.first<Photo>(`SELECT p.data, p.width, p.height FROM creation_photos p JOIN creations c ON c.id = p.creation_id WHERE c.user_id = ? AND c.id = ?${drafts ? "" : " AND c.draft = 0"}`, [userId, id]);
   }
 
-  /** `proposal`: the reference of the app's proposal it comes from, which is then answered. */
-  async add(userId: string, f: CreationFields & { photo?: Photo }, proposal?: string): Promise<Creation> {
+  /** `proposal`: the reference of the app's proposal it comes from, which is then answered, by a draft too. */
+  async add(userId: string, f: CreationFields & { photo?: Photo }, proposal?: string, draft = false): Promise<Creation> {
     const id = this.newId();
     await this.db.batch([
-      { sql: "INSERT INTO creations (id, user_id, type, title, body, url, theme, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", params: [id, userId, f.type, f.title, f.body, f.url, f.theme, this.now().toISOString()] },
+      { sql: "INSERT INTO creations (id, user_id, type, title, body, url, theme, draft, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", params: [id, userId, f.type, f.title, f.body, f.url, f.theme, draft ? 1 : 0, this.now().toISOString()] },
       ...(f.photo ? [{ sql: KEEP, params: [id, f.photo.data, f.photo.width, f.photo.height] }] : []),
       ...(proposal ? [{ sql: ANSWER, params: [userId, proposal, "published", this.now().toISOString()] }] : []),
     ]);
@@ -79,20 +90,26 @@ export class CreationStore {
     else await this.db.run("DELETE FROM creation_answers WHERE user_id = ? AND ref = ? AND answer = 'dismissed'", [userId, ref]);
   }
 
-  /** Null when it is not the user's, or was taken back. Its photo stays unless another comes, or it is a photo no more. */
-  async correct(userId: string, id: string, f: CreationFields & { photo?: Photo }): Promise<Creation | null> {
+  /** Null when it is not the user's, or was taken back. Its photo stays unless another comes, or it is a photo no more.
+   *  `publish`: a draft is published, and dated now. */
+  async correct(userId: string, id: string, f: CreationFields & { photo?: Photo }, publish = false): Promise<Creation | null> {
     if (!(await this.get(userId, id))) return null;
     await this.db.batch([
-      { sql: "UPDATE creations SET type = ?, title = ?, body = ?, url = ?, theme = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", params: [f.type, f.title, f.body, f.url, f.theme, this.now().toISOString(), userId, id] },
+      ...(publish ? [{ sql: "UPDATE creations SET draft = 0, created_at = ? WHERE user_id = ? AND id = ? AND draft = 1", params: [this.now().toISOString(), userId, id] }] : []),
+      { sql: "UPDATE creations SET type = ?, title = ?, body = ?, url = ?, theme = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", params: [f.type, f.title, f.body, f.url, f.theme, publish ? null : this.now().toISOString(), userId, id] },
       ...(f.photo || f.type !== "photo" ? [{ sql: DROP, params: [id] }] : []),
       ...(f.photo ? [{ sql: KEEP, params: [id, f.photo.data, f.photo.width, f.photo.height] }] : []),
     ]);
     return this.get(userId, id);
   }
 
-  /** Erases its content; its id and the date stay, so that a tool that read it removes it too. */
+  /** Erases its content; its id and the date stay, so that a tool that read it removes it too. A draft, which none read, goes whole. */
   async remove(userId: string, id: string): Promise<boolean> {
     if (!(await this.get(userId, id))) return false;
+    if (await this.isDraft(userId, id)) {
+      await this.db.run("DELETE FROM creations WHERE user_id = ? AND id = ? AND draft = 1", [userId, id]);
+      return true;
+    }
     await this.db.batch([
       { sql: DROP, params: [id] },
       { sql: "UPDATE creations SET title = '', body = '', url = NULL, theme = '', updated_at = NULL, deleted_at = ? WHERE user_id = ? AND id = ?", params: [this.now().toISOString(), userId, id] },

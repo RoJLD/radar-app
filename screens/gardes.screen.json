@@ -269,6 +269,12 @@
         "label": "Publier",
         "verb": "aller-a-publier",
         "order": 21
+      },
+      {
+        "id": "le-publier-plutot",
+        "label": "Le publier plutôt",
+        "verb": "le-publier-plutot",
+        "order": 22
       }
     ]
   },
@@ -466,6 +472,12 @@
       "leads_to": "radar.publier",
       "buttons": [
         "v=publier"
+      ]
+    },
+    "le-publier-plutot": {
+      "leads_to": "radar.publier",
+      "buttons": [
+        "lk-publish"
       ]
     }
   },
