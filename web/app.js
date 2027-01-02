@@ -160,7 +160,7 @@ function renderChannels() {
               return r ? `<div class="access"><span>${esc(reportLine(r).title)} · ${on ? 'partagé par lien' : 'privé'}</span><button class="btn" data-publication="${esc(p.id)}" data-to="${on ? 'private' : 'link'}">${on ? 'Rendre privé' : 'Partager'}</button></div>` : '';
             })
             .join('');
-          return `<div class="channel"><h4>${esc(ch.name)}</h4><p class="tag">Chaque rapport terminé arrive ici, privé. Le lien de la chaîne ne montre que ceux que tu partages.</p>${list || '<p class="tag">Aucun rapport terminé pour l’instant.</p>'}${accessList((x) => x.channelId === ch.id)}<div class="row"><button class="btn" data-open-channel="${esc(ch.id)}"${S.sharing ? '' : ' disabled'}>Créer un lien de partage</button></div></div>`;
+          return `<div class="channel"><h4>${esc(ch.name)}</h4><p class="tag">Chaque rapport terminé arrive ici, privé. Le lien de la chaîne ne montre que ceux que tu partages, avec leurs sources : titres, liens et médias.</p>${list || '<p class="tag">Aucun rapport terminé pour l’instant.</p>'}${accessList((x) => x.channelId === ch.id)}<div class="row"><button class="btn" data-open-channel="${esc(ch.id)}"${S.sharing ? '' : ' disabled'}>Créer un lien de partage</button></div></div>`;
         })
         .join('')
     : `<div class="empty">${S.channels ? 'Un thème qui a un rapport a sa chaîne ici.' : 'Indisponibles hors ligne.'}</div>`;
@@ -178,7 +178,7 @@ async function loadSharing() {
 
 async function setVisibility(b) {
   const to = b.dataset.to;
-  if (to === 'link' && !window.confirm('Partager ce rapport ? Toute personne qui a le lien de la chaîne pourra le lire. Si tu le rends privé ensuite, une copie déjà lue peut rester ailleurs.')) return;
+  if (to === 'link' && !window.confirm('Partager ce rapport avec tes sources ? Toute personne qui a le lien de la chaîne verra tout ce qu’il cite : les titres, les liens et le nom des médias. Si tu le rends privé ensuite, une copie déjà lue peut rester ailleurs.')) return;
   try {
     await api.setVisibility(b.dataset.publication, to);
     await loadSharing();
@@ -1192,7 +1192,7 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.publication) return setVisibility(b);
   if (b.dataset.cut) return cutAccess(b.dataset.cut);
   if (b.dataset.openRecipe) return askAccess({ recipe: b.dataset.openRecipe }, `Un flux de « ${b.dataset.openRecipe} »`, 'Tes nouveautés non vues, dans l’ordre de cette recette. Ce flux est privé : garde son adresse pour toi.');
-  if (b.dataset.openChannel) return askAccess({ channelId: b.dataset.openChannel }, 'Un lien de partage', 'Il montre les rapports partagés de cette chaîne, ceux d’aujourd’hui et les prochains que tu partageras. Donne un lien par groupe, pour pouvoir en couper un seul.');
+  if (b.dataset.openChannel) return askAccess({ channelId: b.dataset.openChannel }, 'Un lien de partage', 'Il montre les rapports partagés de cette chaîne, ceux d’aujourd’hui et les prochains que tu partageras, avec leurs sources : titres, liens et médias. Donne un lien par groupe, pour pouvoir en couper un seul.');
   if (b.dataset.openProject) return askAccess({ projectId: b.dataset.openProject }, `Les nouvelles de « ${b.dataset.name} »`, 'Une autre app, comme la Console, montrera les nouvelles de ce projet, et rien d’autre de Radar. Donne une clé par app, pour pouvoir en couper une seule.');
   if (b.id === 'cr-open') return askAccess({ creations: true }, 'Une adresse pour tes outils', 'Elle montre tout ce que tu as publié ici, et rien d’autre de Radar. C’est privé : garde-la pour toi.');
   if (b.id === 'acc-close') return $('acc-dlg').close();

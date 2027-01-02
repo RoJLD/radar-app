@@ -205,7 +205,7 @@
         "PATCH /api/publications/:id"
       ],
       "leads_to": "same",
-      "on_device": "demande confirmation avant de partager",
+      "on_device": "avertit que les sources seront visibles, et demande confirmation avant de partager",
       "buttons": [
         "publication=*"
       ]

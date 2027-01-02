@@ -1,6 +1,6 @@
 // Radar's service worker: the app shell from its cache, so the app opens offline; the API is never cached here
 // (web/api.js keeps the last feed). Raise VERSION with any change of the shell's files.
-const VERSION = 'radar-shell-v55';
+const VERSION = 'radar-shell-v56';
 const SHARED = 'radar-shared'; // the photos another app shares, until the page takes them (web/quick.js)
 const SHELL = [
   '/',
