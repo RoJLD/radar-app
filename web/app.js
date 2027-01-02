@@ -1481,6 +1481,8 @@ const creations = setupCreations({
   failed,
   accesses: () => accessList((x) => x.creations),
   canOpen: () => Boolean(S.sharing),
+  // asked each time: an address may have been given on another device
+  readers: async () => (await api.accesses()).accesses.filter((x) => x.creations).map((x) => x.name),
   published: () => void proposals.refresh(),
 });
 const proposals = setupProposals({ api, toast, failed, publish: creations.propose, goToSettings: () => document.querySelector('[role=tab][data-v=digest]').click() });

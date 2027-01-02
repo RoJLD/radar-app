@@ -248,6 +248,18 @@
         "label": "Retirer une photo",
         "verb": "retirer-une-photo",
         "order": 25
+      },
+      {
+        "id": "voir-l-apercu-du-mot",
+        "label": "Aperçu",
+        "verb": "voir-l-apercu-du-mot",
+        "order": 26
+      },
+      {
+        "id": "voir-l-apercu",
+        "label": "Aperçu",
+        "verb": "voir-l-apercu",
+        "order": 27
       }
     ]
   },
@@ -431,6 +443,18 @@
       "leads_to": "same",
       "buttons": [
         "cr-unphoto=*"
+      ]
+    },
+    "voir-l-apercu-du-mot": {
+      "leads_to": "radar.apercu",
+      "buttons": [
+        "cr-look"
+      ]
+    },
+    "voir-l-apercu": {
+      "leads_to": "radar.apercu",
+      "buttons": [
+        "cr-see"
       ]
     }
   },

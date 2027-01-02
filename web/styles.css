@@ -115,8 +115,8 @@ dialog#rp-dlg::backdrop{background:rgb(0 0 0/.45)}
 @media(max-width:560px){.tabs-in{padding:0 4px}.tabs button{font-size:14px;padding:0 2px}}
 
 /* attaching a source to a follow */
-dialog#src-dlg,dialog#acc-dlg,dialog#door-dlg,dialog#act-dlg,dialog#try-dlg,dialog#cr-dlg,dialog#year-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
-dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dialog#act-dlg::backdrop,dialog#try-dlg::backdrop,dialog#cr-dlg::backdrop,dialog#year-dlg::backdrop{background:rgb(0 0 0/.45)}
+dialog#src-dlg,dialog#acc-dlg,dialog#door-dlg,dialog#act-dlg,dialog#try-dlg,dialog#cr-dlg,dialog#year-dlg,dialog#pv-dlg{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
+dialog#src-dlg::backdrop,dialog#acc-dlg::backdrop,dialog#door-dlg::backdrop,dialog#act-dlg::backdrop,dialog#try-dlg::backdrop,dialog#cr-dlg::backdrop,dialog#year-dlg::backdrop,dialog#pv-dlg::backdrop{background:rgb(0 0 0/.45)}
 .src-form{display:grid;gap:12px}
 .src-form h3{margin:0}
 .src-form .field{display:grid;gap:4px;font-size:14px;color:var(--mute)}
@@ -191,6 +191,7 @@ main>section:not([id]){margin-top:16px!important}
 .album{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin:6px 0}.album[hidden]{display:none}.album figure{margin:0;display:grid;gap:4px}.album .photo{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:10px;margin:0}
 .find{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}.find[hidden]{display:none}.find input{flex:1 1 200px;min-width:0;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}#cr-found:empty{display:none}
 .year ul{margin:4px 0 12px;padding-left:20px}.year li{margin:4px 0;overflow-wrap:anywhere}.year li small{color:var(--mute)}
+#pv-in .card{background:var(--bg);margin:0}#pv-who{margin:0}
 .quick{margin:12px 0 4px}.src-form input[type=file]{padding:8px 12px}.quick .row,#cr-form .row{flex-wrap:wrap}.src-form .btn[hidden]{display:none}
 .action .row{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
 .action .btn{min-height:36px;padding:0 12px;font-size:14px}

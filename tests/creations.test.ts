@@ -16,7 +16,7 @@ import { SharingStore } from "../src/store/sharing.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
-import { creationLine, draftLine, draftName, searched, themesOf } from "../web/creations.js";
+import { audience, creationLine, draftLine, draftName, searched, themesOf } from "../web/creations.js";
 // @ts-expect-error the same
 import { yearHtml, yearsOf, yearView } from "../web/year.js";
 // @ts-expect-error the same
@@ -240,4 +240,10 @@ describe("what was published, found again", () => {
     expect(html).toContain("&lt;b&gt;Une idée");
     expect(html.match(/PHOTO/g)).toHaveLength(1);
   });
+});
+
+it("the preview says who will read it, and never « you alone » when it could not check", () => {
+  expect(audience([])).toBe("Qui le verra : toi uniquement.");
+  expect(audience(["Mon lecteur", "Ma Console"])).toContain("toute personne qui a une adresse de ta chaîne (Mon lecteur, Ma Console)");
+  expect(audience(null)).toContain("impossible à vérifier");
 });
