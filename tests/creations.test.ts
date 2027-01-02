@@ -69,7 +69,7 @@ describe("a publication of one's own", () => {
 
   it("needs a known type, a title, and a text or an https link", async () => {
     const w = await world();
-    for (const bad of [{ type: "video" }, { title: " " }, { title: "x".repeat(201) }, { body: "", url: "" }, { body: 1 }, { url: "http://x.example" }, { url: "javascript:alert(1)" }, { url: "https://me:secret@x.example" }, { theme: "x".repeat(61) }]) {
+    for (const bad of [{ type: "video" }, { title: " " }, { title: "x".repeat(201) }, { body: "", url: "" }, { body: 1 }, { url: "http://x.example" }, { url: "javascript:alert(1)" }, { url: "https://me:secret@x.example" }, { theme: "x".repeat(61) }]) {  // gitleaks:allow public-check:allow (an invented address, refused)
       expect((await w.alice("POST", "/api/creations", { ...APP, ...bad })).status, JSON.stringify(bad)).toBe(400);
     }
     expect((await w.alice("POST", "/api/creations", { ...APP, body: "" })).status).toBe(201);

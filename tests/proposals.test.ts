@@ -23,7 +23,7 @@ const ROWS = () => [
   row("focus", "session_fin", { sessionId: "b", minutes: 75, outcome: "partial" }),
   row("focus", "session_fin", { sessionId: "now", minutes: 25, outcome: "completed" }, recent),
   row("plantes", "arrosee", { plantId: "p", nom: "Ficus" }),
-  publication("game-studio", "one"),
+  publication("mini-maker", "one"),
 ];
 
 async function world(rows: unknown[] = ROWS(), journal: (userId: string) => string | null = (u) => (u === ALICE ? "" : null)) {
@@ -58,7 +58,7 @@ async function world(rows: unknown[] = ROWS(), journal: (userId: string) => stri
 describe("what the apps propose to publish", () => {
   it("is nothing until an app is allowed, whose facts alone are then read", async () => {
     const w = await world();
-    expect(await w.proposals()).toEqual({ available: true, problem: null, proposals: [], apps: [{ id: "focus", name: "App Focus", allowed: false }, { id: "game-studio", name: "Game studio", allowed: false }, { id: "plantes", name: "Plantes", allowed: false }] });
+    expect(await w.proposals()).toEqual({ available: true, problem: null, proposals: [], apps: [{ id: "focus", name: "App Focus", allowed: false }, { id: "mini-maker", name: "Mini maker", allowed: false }, { id: "plantes", name: "Plantes", allowed: false }] });
     expect(w.asked).toEqual(["hub/+/publication"]);
     expect((await w.allow("focus")).status).toBe(204);
     const { proposals } = await w.proposals();
@@ -71,9 +71,9 @@ describe("what the apps propose to publish", () => {
 
   it("is published only by its user, and then proposed no more, even once taken back", async () => {
     const w = await world();
-    await w.allow("game-studio");
+    await w.allow("mini-maker");
     const [p] = (await w.proposals()).proposals;
-    expect(p).toMatchObject({ ref: "pub_game-studio_one", type: "app", title: "Made one", body: "Short.", url: "https://x.example/made" });
+    expect(p).toMatchObject({ ref: "pub_mini-maker_one", type: "app", title: "Made one", body: "Short.", url: "https://x.example/made" });
     expect((await w.alice("GET", "/api/creations")).json).toEqual([]);
     expect((await w.alice("POST", "/api/creations", { type: "app", title: "", body: "x", proposal: p.ref })).status).toBe(400);
     expect((await w.proposals()).proposals).toHaveLength(1);
@@ -87,10 +87,10 @@ describe("what the apps propose to publish", () => {
 
   it("is dropped once its app takes it back, unless the app announces it again", async () => {
     const back = (app: string, id: string) => row(app, "publication_retiree", { id, deleted_at: recent }, recent);
-    const rows = [publication("creation", "apps/garden"), publication("creation", "apps/forge"), back("creation", "apps/garden"), back("focus", "apps/forge")];
+    const rows = [publication("creation", "apps/garden"), publication("creation", "apps/kiln"), back("creation", "apps/garden"), back("focus", "apps/kiln")];
     const w = await world(rows);
     await w.allow("creation");
-    expect((await w.proposals()).proposals).toMatchObject([{ ref: "pub_creation_apps/forge", appName: "Création" }]);
+    expect((await w.proposals()).proposals).toMatchObject([{ ref: "pub_creation_apps/kiln", appName: "Création" }]);
     rows.push(publication("creation", "apps/garden"));
     expect((await w.proposals()).proposals).toHaveLength(2);
   });
@@ -107,18 +107,18 @@ describe("what the apps propose to publish", () => {
   });
 
   it("keeps the last version of a publication, and leaves out the watch, the forged and the refused", async () => {
-    const forged = publication("game-studio", "forged");
+    const forged = publication("mini-maker", "forged");
     forged.msg.source = "focus";
     const w = await world([
-      publication("game-studio", "one"),
-      publication("game-studio", "one", { title: "Corrected", url: "http://127.0.0.1:1/x" }),
-      publication("game-studio", "report", { type: "report" }),
-      publication("game-studio", "public", { visibility: "public" }),
-      { ...publication("game-studio", "refused"), valid: false },
+      publication("mini-maker", "one"),
+      publication("mini-maker", "one", { title: "Corrected", url: "http://127.0.0.1:1/x" }),
+      publication("mini-maker", "report", { type: "report" }),
+      publication("mini-maker", "public", { visibility: "public" }),
+      { ...publication("mini-maker", "refused"), valid: false },
       forged,
       publication("radar", "watch"),
     ]);
-    await w.allow("game-studio");
+    await w.allow("mini-maker");
     const read = await w.proposals();
     expect(read.proposals).toMatchObject([{ title: "Corrected", url: null }]);
     expect(read.apps.map((a: { id: string }) => a.id)).not.toContain("radar");

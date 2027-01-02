@@ -26,7 +26,8 @@
 // On Windows, a voice of the system reads the month aloud (voice.ts); RADAR_VOICE=off for none.
 //
 // RADAR_INBOX_* (src/mail/inbox.ts) name the mailbox where the alerts of leboncoin, Dealabs and idealo arrive. HUB_DATA, the
-// hub's common folder, shares the followed products with Erreurs de prix (products.ts).
+// hub's common folder, shares the followed products with Erreurs de prix (products.ts) and gives the releases to come to
+// the household's calendar (agenda-file.ts).
 //
 // RADAR_AI (src/node/ai.ts), off by default, offers the reports' summaries by an AI.
 //
@@ -48,6 +49,7 @@ import { dirname, join, resolve } from "node:path";
 import { createRadar, mayMail, type AuthMode, type Phone } from "../api/radar.ts";
 import { githubConfigFrom, type GithubConfig } from "../export/github.ts";
 import { runIngest } from "../core/ingest.ts";
+import { sharedAgenda } from "./agenda-file.ts";
 import { startRoutine, type Routine } from "./routine.ts";
 import { createPush } from "@hub/web-kit/push";
 import { createUpdate } from "@hub/web-kit/update/node";
@@ -226,9 +228,12 @@ export async function main(): Promise<void> {
   const bus = await connectHubBus({ env: process.env, log: console.log });
   const account = agendaAccount(auth, process.env);
   const sources = new SourceStore(db);
+  const releases = "userId" in account ? async () => agendaItems(await sources.upcoming(account.userId, new Date().toISOString(), MAX_AGENDA_ITEMS)) : null;
+  // the same list as a file, for the household's calendar: no bus needed
+  const agendaFile = sharedAgenda({ env: process.env, read: releases, log: console.log });
   const agenda = new AgendaPublisher({
     bus,
-    read: "userId" in account ? async () => agendaItems(await sources.upcoming(account.userId, new Date().toISOString(), MAX_AGENDA_ITEMS)) : null,
+    read: releases,
     ...("why" in account && { why: account.why }),
     log: console.log,
   }).start();
@@ -282,6 +287,7 @@ export async function main(): Promise<void> {
               asked = false;
               const r = await runIngest({ sink: sources.sink(), adapters });
               if (r.added) agenda.poke();
+              await agendaFile.publish(); // a check can bring dates and no new item
               await tellFinds();
               await publishFinds();
               for (const f of r.failed) console.log(`radar: source ${f.sourceId} failed: ${f.error}`);
@@ -300,6 +306,7 @@ export async function main(): Promise<void> {
         });
   const changed = () => {
     void products?.publish();
+    void agendaFile.publish();
     agenda.poke();
     routine?.poke();
   };
@@ -307,6 +314,7 @@ export async function main(): Promise<void> {
     if (auth.mode === "local") update.start();
     console.log(`radar: ${dbPath} (${applied.length ? `migrated ${applied.join(", ")}` : "schema current"})`);
     await products?.publish();
+    await agendaFile.publish();
     if (seeded) console.log(`radar: seeded from ${seedPath}: ${seeded.follows} follows, ${seeded.items} items`);
     const opened = auth.mode === "local" ? await auth.door?.store.read() : null;
     if (opened && opened.level !== "me") console.log(`radar: ${opened.origin}/  (this user's other devices, each signed in)`);

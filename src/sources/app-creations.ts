@@ -32,7 +32,7 @@ const DAYS = 30;
 const MAX_PAGES = 20;
 const MAX_BODY = 10_000;
 const many = (n: number, one: string, more: string) => `${n} ${n > 1 ? more : one}`;
-/** « game-studio », which the table does not name, is « Game studio ». */
+/** « mini-maker », which the table does not name, is « Mini maker ». */
 const nameOf = (app: string) => APPS[app] ?? (app[0]!.toUpperCase() + app.slice(1)).replace(/[-_]+/g, " ");
 const value = (data: unknown, key: string): unknown => (data as Record<string, unknown> | null)?.[key];
 
