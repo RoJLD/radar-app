@@ -43,6 +43,7 @@
         "/api/suggestions",
         "/api/projects",
         "/api/actions",
+        "/api/creations",
         "/api/trials",
         "/api/balance",
         "/api/mail",

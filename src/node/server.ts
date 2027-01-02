@@ -68,6 +68,7 @@ import { IdeaStore } from "../store/ideas.ts";
 import { TrialStore } from "../store/trials.ts";
 import { SuggestionStore } from "../store/suggestions.ts";
 import { ActionStore } from "../store/actions.ts";
+import { CreationStore } from "../store/creations.ts";
 import { ReportStore } from "../store/reports.ts";
 import { AgendaPublisher, agendaAccount } from "../bus/agenda.ts";
 import { connectFocusBridge } from "../bus/focus.ts";
@@ -80,7 +81,7 @@ import { hubDigestFrom, hubDigestPath } from "./hub-digest.ts";
 import { agendaItems, MAX_AGENDA_ITEMS } from "../core/agenda.ts";
 import type { BridgeStatus } from "../core/reward.ts";
 import type { Adapter } from "../core/sources.ts";
-import { adaptersFor } from "../sources/index.ts";
+import { adaptersFor, journalUrl } from "../sources/index.ts";
 import { MIGRATIONS_DIR } from "../store/migrations.ts";
 import { SourceStore } from "../store/sources.ts";
 import { Store } from "../store/store.ts";
@@ -106,6 +107,9 @@ export const DEVKIT_ROOT = join(REPO, "devkit");
 /** The kit's client modules (the account's panel, the notifications). */
 export const KIT_ROOT = join(REPO, "vendor", "hub-web-kit", "src", "client");
 
+/** The reader of an iPhone's photos (LGPL-3.0), served as its package gives it: web/heic-worker.js asks for it. */
+export const HEIF_ROOT = join(REPO, "node_modules", "libheif-js", "libheif");
+
 /** The page's policy: the kit's (its own origin only; inline styles for the radar's SVG and the devkit's panel). */
 export const CSP = DEFAULT_CSP;
 
@@ -127,14 +131,20 @@ export function authFrom(env: Record<string, string | undefined>, port: number):
 
 /**
  * Radar's server: its routes on the kit's (the loopback Host check, the page's guards, the service worker uncached,
- * /devkit, /kit, the page, and the page again for an unknown path: its router's).
+ * /devkit, /kit, /heif, the page, and the page again for an unknown path: its router's).
  */
+<<<<<<< HEAD
 export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, products, brain, services, startup, update, accounts = accountsOf(db), webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; /** passkey mode's, with the way to tell their person (main) */ accounts?: Accounts; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; products?: (userId: string) => Promise<Product[]>; brain?: (userId: string) => BrainProject[]; services?: Services | null; startup?: Startup | null; update?: Hono; webRoot?: string; devkitRoot?: string }): Hono {
   return kitServer({
     routes: createRadar({ db, auth, accounts, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(products && { products }), ...(brain && { brain }), services, startup, ...(update && { update }) }),
+=======
+export function buildServer({ db, auth, phone, port, ingestToken, adapters, bridge, github, mailer, push, ai, answer, shareOrigin, packs, signals, voice, hubDigest, journal, products, brain, services, startup, update, webRoot = WEB_ROOT, devkitRoot = DEVKIT_ROOT }: { db: SqlDb; auth: AuthMode; phone?: Phone; port: number; ingestToken?: string; adapters?: Record<string, Adapter>; bridge?: () => BridgeStatus; github?: GithubConfig; mailer?: Mailer; push?: PushSetup; ai?: boolean; answer?: Answer; shareOrigin?: string; packs?: () => Pack[]; signals?: () => SignalSettings; voice?: Voice | null; hubDigest?: (userId: string) => HubNotice[]; journal?: (userId: string) => string | null; products?: (userId: string) => Promise<Product[]>; brain?: (userId: string) => BrainProject[]; services?: Services | null; startup?: Startup | null; update?: Hono; webRoot?: string; devkitRoot?: string }): Hono {
+  return kitServer({
+    routes: createRadar({ db, auth, ...(phone && { phone }), ingestToken, adapters, ...(bridge && { bridge }), ...(github && { github }), ...(mailer && { mailer }), ...(push && { push }), ...(ai && { ai }), ...(answer && { answer }), ...(shareOrigin && { shareOrigin }), ...(packs && { packs }), ...(signals && { signals }), ...(voice && { voice }), ...(hubDigest && { hubDigest }), ...(journal && { journal }), ...(products && { products }), ...(brain && { brain }), services, startup, ...(update && { update }) }),
+>>>>>>> origin/main
     port,
     webRoot,
-    mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }],
+    mounts: [{ prefix: "/devkit", dir: devkitRoot }, { prefix: "/kit", dir: KIT_ROOT }, { prefix: "/heif", dir: HEIF_ROOT }],
     ...(auth.mode === "local" && auth.door && { admit: auth.door.admit }),
     // a client stopped for a while is noted among the refusals, which the alarm counts
     authLimit: { onBlocked: () => (auth.mode === "local" ? auth.door?.accounts : accounts)?.note("refused-too-many") },
@@ -258,9 +268,13 @@ export async function main(): Promise<void> {
     routine?.poke();
   });
   const update = createUpdate({ root: REPO, port });
+<<<<<<< HEAD
   const app = buildServer({ db, auth, accounts, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), signals, voice: voiceFrom(process.env, join(dirname(dbPath), "audio")), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), ...(products && { products: products.others }), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []), ...(auth.mode === "local" && process.env.RADAR_ROUTINE !== "off" && { services }), ...(auth.mode === "local" && { startup: startupOf({ root: REPO, port }) }), update: update.routes });
+=======
+  const app = buildServer({ db, auth, ...(phone && { phone }), port, ingestToken: process.env.RADAR_INGEST_TOKEN || undefined, adapters, bridge: focus.status, github, mailer, push, ai: Boolean(ai.runner), ...(ai.runner && { answer: answerer(db, ai.runner) }), ...(share && { shareOrigin: share.origin }), packs: () => packsIn(dirname(dbPath)), signals, voice: voiceFrom(process.env, join(dirname(dbPath), "audio")), hubDigest: (userId) => ("userId" in account && userId === account.userId ? hubNotices() : []), journal: (userId) => ("userId" in account && userId === account.userId ? journalUrl(process.env) : null), ...(products && { products: products.others }), brain: (userId) => (brain && "userId" in account && userId === account.userId ? brain() : []), ...(auth.mode === "local" && process.env.RADAR_ROUTINE !== "off" && { services }), ...(auth.mode === "local" && { startup: startupOf({ root: REPO, port }) }), update: update.routes });
+>>>>>>> origin/main
   const reports = new ReportStore(db, undefined, undefined, signals);
-  if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), actions: new ActionStore(db), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
+  if (share) startServer({ fetch: shareDoor({ store, sharing: new SharingStore(db, reports), actions: new ActionStore(db), creations: new CreationStore(db), origin: share.origin }).fetch, port: share.port }, () => console.log(`radar: what is shared, alone on port ${share.port}, for ${share.origin}`));
   if (place) {
     const listen = privatePortFrom(process.env, port);
     startPrivateDoor({ dir: httpsDir, place, port, listen }, () => console.log(`radar: https for ${place.name} on 127.0.0.1:${listen}, certificate until ${place.expiresAt.slice(0, 10)}`));

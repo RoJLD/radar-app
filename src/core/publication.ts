@@ -25,6 +25,7 @@ export interface Publication {
   body?: string;
   url?: string;
   media?: { kind: "image" | "audio" | "video" | "file"; url: string; alt?: string }[];
+  tags?: string[];
   lang?: string;
   updated_at?: string;
 }
@@ -95,7 +96,9 @@ export interface Feed {
 }
 
 const MIME: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", aac: "audio/aac", wav: "audio/wav" };
-const mimeOf = (url: string): string => MIME[/\.([a-z0-9]+)$/i.exec(new URL(url).pathname)?.[1]?.toLowerCase() ?? ""] ?? "audio/mpeg";
+/** An image is always the JPEG Radar made. */
+const mimeOf = ({ kind, url }: { kind: string; url: string }): string =>
+  kind === "image" ? "image/jpeg" : MIME[/\.([a-z0-9]+)$/i.exec(new URL(url).pathname)?.[1]?.toLowerCase() ?? ""] ?? "audio/mpeg";
 
 export function jsonFeed(f: Feed): object {
   return {
@@ -114,8 +117,9 @@ export function jsonFeed(f: Feed): object {
       date_published: p.published_at,
       ...(p.updated_at && { date_modified: p.updated_at }),
       authors: [{ name: p.author.name }],
+      ...(p.tags && { tags: p.tags }),
       ...(p.lang && { language: p.lang }),
-      ...(p.media && { attachments: p.media.map((m) => ({ url: m.url, mime_type: mimeOf(m.url) })) }),
+      ...(p.media && { attachments: p.media.map((m) => ({ url: m.url, mime_type: mimeOf(m), ...(m.alt && { title: m.alt }) })) }),
       _sigma: { v: p.v, type: p.type, ...(p.channel && { channel: p.channel }), visibility: p.visibility, origin: p.origin, author: p.author },
     })),
   };
@@ -131,8 +135,8 @@ const xml = (s: string): string =>
 
 export function rssFeed(f: Feed): string {
   const items = f.publications.map((p) => {
-    const audio = p.media?.find((m) => m.kind === "audio");
-    const link = p.url ?? audio?.url;
+    const file = p.media?.find((m) => m.kind === "audio" || m.kind === "image");
+    const link = p.url ?? file?.url;
     return [
       "<item>",
       `<title>${xml(p.title)}</title>`,
@@ -141,7 +145,7 @@ export function rssFeed(f: Feed): string {
       `<pubDate>${new Date(p.published_at).toUTCString()}</pubDate>`,
       `<dc:creator>${xml(p.author.name)}</dc:creator>`,
       `<description>${xml(p.summary ?? p.title)}</description>`,
-      audio ? `<enclosure url="${xml(audio.url)}" length="0" type="${mimeOf(audio.url)}"/>` : "",
+      file ? `<enclosure url="${xml(file.url)}" length="0" type="${mimeOf(file)}"/>` : "",
       "</item>",
     ].join("");
   });

@@ -1,0 +1,309 @@
+{
+  "v": 0,
+  "id": "publier",
+  "app": "radar",
+  "name": "Publier",
+  "for": [
+    "chacun, pour ce qu’il fait"
+  ],
+  "question": "Qu’ai-je fait et pensé, et où le retrouver ?",
+  "status": "ok",
+  "describes": "target",
+  "page": {
+    "v": 1,
+    "title": "Mes publications",
+    "about": "Qu’ai-je fait et pensé, et où le retrouver ?",
+    "wireframe": true,
+    "panels": {
+      "publications": {
+        "kind": "table",
+        "title": "Mes publications",
+        "rows": {
+          "sample": [
+            {
+              "label": "Un simulateur de budget",
+              "detail": "Application · Argent · 3 janvier 2027"
+            }
+          ]
+        },
+        "order": 1
+      },
+      "publication": {
+        "kind": "form",
+        "title": "Publier dans ma chaîne",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "quoi": {
+              "type": "string",
+              "title": "Quoi",
+              "enum": [
+                "Application",
+                "Code",
+                "Artefact",
+                "Idée ou avis",
+                "Photo"
+              ]
+            },
+            "titre": {
+              "type": "string",
+              "title": "Titre"
+            },
+            "texte": {
+              "type": "string",
+              "title": "Quelques lignes"
+            },
+            "lien": {
+              "type": "string",
+              "title": "Lien"
+            },
+            "theme": {
+              "type": "string",
+              "title": "Thème"
+            },
+            "photo": {
+              "type": "string",
+              "title": "La photo"
+            }
+          }
+        },
+        "order": 2
+      },
+      "propositions": {
+        "kind": "table",
+        "title": "Proposé par tes apps",
+        "rows": {
+          "sample": [
+            {
+              "label": "Ma semaine avec App Focus",
+              "detail": "App Focus · 4 janvier 2027"
+            }
+          ]
+        },
+        "order": 13
+      }
+    },
+    "actions": [
+      {
+        "id": "publier",
+        "label": "Publier",
+        "verb": "publier",
+        "order": 0
+      },
+      {
+        "id": "corriger",
+        "label": "Corriger",
+        "verb": "corriger",
+        "order": 3
+      },
+      {
+        "id": "retirer",
+        "label": "Retirer",
+        "verb": "retirer",
+        "order": 4
+      },
+      {
+        "id": "creer-une-adresse",
+        "label": "Créer une adresse",
+        "verb": "creer-une-adresse",
+        "order": 5
+      },
+      {
+        "id": "couper-une-adresse",
+        "label": "Couper une adresse",
+        "verb": "couper-une-adresse",
+        "order": 6
+      },
+      {
+        "id": "annuler",
+        "label": "Annuler",
+        "verb": "annuler",
+        "order": 7
+      },
+      {
+        "id": "aller-a-fil",
+        "label": "Fil",
+        "verb": "aller-a-fil",
+        "order": 8
+      },
+      {
+        "id": "aller-a-suivis",
+        "label": "Suivis",
+        "verb": "aller-a-suivis",
+        "order": 9
+      },
+      {
+        "id": "aller-a-digest",
+        "label": "Digest",
+        "verb": "aller-a-digest",
+        "order": 10
+      },
+      {
+        "id": "aller-a-rapports",
+        "label": "Rapports",
+        "verb": "aller-a-rapports",
+        "order": 11
+      },
+      {
+        "id": "aller-a-gardes",
+        "label": "Gardés",
+        "verb": "aller-a-gardes",
+        "order": 12
+      },
+      {
+        "id": "relire-et-publier",
+        "label": "Relire et publier",
+        "verb": "relire-et-publier",
+        "order": 14
+      },
+      {
+        "id": "ecarter",
+        "label": "Écarter",
+        "verb": "ecarter",
+        "order": 15
+      },
+      {
+        "id": "choisir-mes-apps",
+        "label": "Choisir mes apps",
+        "verb": "choisir-mes-apps",
+        "order": 16
+      }
+    ]
+  },
+  "acts": {
+    "publier": {
+      "leads_to": "same",
+      "buttons": [
+        "cr-new"
+      ]
+    },
+    "publication": {
+      "calls": [
+        "POST /api/creations",
+        "PUT /api/creations/:id"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "#cr-form": {
+          "name=type": "publication.quoi",
+          "name=title": "publication.titre",
+          "name=body": "publication.texte",
+          "name=url": "publication.lien",
+          "name=theme": "publication.theme",
+          "name=photo": "publication.photo"
+        }
+      }
+    },
+    "corriger": {
+      "leads_to": "same",
+      "buttons": [
+        "cr-edit=*"
+      ]
+    },
+    "retirer": {
+      "calls": [
+        "DELETE /api/creations/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "cr-drop=*"
+      ]
+    },
+    "creer-une-adresse": {
+      "leads_to": "radar.adresse",
+      "buttons": [
+        "cr-open"
+      ]
+    },
+    "couper-une-adresse": {
+      "calls": [
+        "DELETE /api/accesses/:id"
+      ],
+      "leads_to": "same",
+      "on_device": "demande confirmation",
+      "buttons": [
+        "cut=*"
+      ]
+    },
+    "annuler": {
+      "leads_to": "same",
+      "buttons": [
+        "cr-close"
+      ]
+    },
+    "aller-a-fil": {
+      "leads_to": "radar.fil",
+      "buttons": [
+        "v=fil"
+      ]
+    },
+    "aller-a-suivis": {
+      "leads_to": "radar.suivis",
+      "buttons": [
+        "v=suivis"
+      ]
+    },
+    "aller-a-digest": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "v=digest"
+      ]
+    },
+    "aller-a-rapports": {
+      "leads_to": "radar.rapports",
+      "buttons": [
+        "v=rapports"
+      ]
+    },
+    "aller-a-gardes": {
+      "leads_to": "radar.gardes",
+      "buttons": [
+        "v=gardes"
+      ]
+    },
+    "relire-et-publier": {
+      "leads_to": "same",
+      "buttons": [
+        "pr-use=*"
+      ]
+    },
+    "ecarter": {
+      "calls": [
+        "POST /api/creations/proposals"
+      ],
+      "leads_to": "same",
+      "buttons": [
+        "pr-drop=*"
+      ]
+    },
+    "choisir-mes-apps": {
+      "leads_to": "radar.digest",
+      "buttons": [
+        "pr-choose"
+      ]
+    }
+  },
+  "loads": [
+    "GET /api/creations",
+    "GET /api/accesses",
+    "GET /api/creations/:id/photo",
+    "GET /api/creations/proposals"
+  ],
+  "states": [
+    "plein",
+    "rien encore",
+    "hors ligne"
+  ],
+  "exists": true,
+  "viewports": [
+    "phone",
+    "computer"
+  ],
+  "open": {
+    "address": "/",
+    "steps": [
+      "Publier"
+    ]
+  }
+}

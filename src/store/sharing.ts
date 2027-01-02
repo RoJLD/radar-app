@@ -1,12 +1,12 @@
 // What the user lets others read: the channels with their publications, and the addresses that open one recipe's feed,
-// one channel or one project's news, each cut on its own.
+// one channel, one project's news or the user's own publications, each cut on its own.
 import type { SqlDb } from "@hub/web-kit/store";
 import { InputError } from "../core/model.ts";
 import type { Report } from "../core/report.ts";
 import { ReportStore } from "./reports.ts";
 
-/** What an address opens: the feed in the order of a recipe of the user's algorithm, a channel, or a project's news. */
-export type Target = { recipe: string } | { channelId: string } | { projectId: string };
+/** What an address opens: the feed in the order of a recipe of the user's algorithm, a channel, a project's news, or the user's own publications. */
+export type Target = { recipe: string } | { channelId: string } | { projectId: string } | { creations: true };
 
 export interface Access {
   id: string;
@@ -14,6 +14,8 @@ export interface Access {
   recipe: string | null;
   channelId: string | null;
   projectId: string | null;
+  /** Set when it opens the user's own publications. */
+  creations?: true;
   createdAt: string;
   lastUsedAt: string | null;
 }
@@ -38,6 +40,7 @@ interface AccessRow {
   recipe: string | null;
   channel_id: string | null;
   project_id: string | null;
+  creations: number;
   created_at: string;
   last_used_at: string | null;
 }
@@ -46,7 +49,7 @@ const MAX_ACCESSES = 50;
 /** The last use is written at most this often. */
 const USE_STEP_MS = 3_600_000;
 
-const toAccess = (r: AccessRow): Access => ({ id: r.id, name: r.name, recipe: r.recipe, channelId: r.channel_id, projectId: r.project_id, createdAt: r.created_at, lastUsedAt: r.last_used_at });
+const toAccess = (r: AccessRow): Access => ({ id: r.id, name: r.name, recipe: r.recipe, channelId: r.channel_id, projectId: r.project_id, ...(r.creations && { creations: true as const }), createdAt: r.created_at, lastUsedAt: r.last_used_at });
 
 /** 256 random bits, for an address nobody can guess. */
 function newToken(): string {
@@ -132,13 +135,14 @@ export class SharingStore {
     if ((await this.accesses(userId)).length >= MAX_ACCESSES) throw new InputError("accesses", `at most ${MAX_ACCESSES} addresses: cut one first`);
     const token = newToken();
     const id = this.newId();
-    await this.db.run("INSERT INTO accesses (id, user_id, name, recipe, channel_id, project_id, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+    await this.db.run("INSERT INTO accesses (id, user_id, name, recipe, channel_id, project_id, creations, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
       id,
       userId,
       name,
       "recipe" in target ? target.recipe : null,
       "channelId" in target ? target.channelId : null,
       "projectId" in target ? target.projectId : null,
+      "creations" in target ? 1 : 0,
       await hashOf(token),
       this.now().toISOString(),
     ]);
@@ -156,6 +160,6 @@ export class SharingStore {
     if (!r) return null;
     const now = this.now();
     if (!r.last_used_at || now.getTime() - Date.parse(r.last_used_at) >= USE_STEP_MS) await this.db.run("UPDATE accesses SET last_used_at = ? WHERE id = ?", [now.toISOString(), r.id]);
-    return { userId: r.user_id, target: r.recipe !== null ? { recipe: r.recipe } : r.project_id !== null ? { projectId: r.project_id } : { channelId: r.channel_id! } };
+    return { userId: r.user_id, target: r.creations ? { creations: true } : r.recipe !== null ? { recipe: r.recipe } : r.project_id !== null ? { projectId: r.project_id } : { channelId: r.channel_id! } };
   }
 }

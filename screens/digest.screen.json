@@ -203,6 +203,20 @@
           }
         },
         "order": 19
+      },
+      "apps-qui-proposent": {
+        "kind": "form",
+        "title": "Ce que tes apps peuvent proposer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "apps": {
+              "type": "string",
+              "title": "Les apps qui peuvent proposer une publication"
+            }
+          }
+        },
+        "order": 27
       }
     },
     "actions": [
@@ -289,6 +303,12 @@
         "label": "Gardés",
         "verb": "aller-a-gardes",
         "order": 25
+      },
+      {
+        "id": "aller-a-publier",
+        "label": "Publier",
+        "verb": "aller-a-publier",
+        "order": 26
       }
     ]
   },
@@ -508,6 +528,23 @@
       "buttons": [
         "v=gardes"
       ]
+    },
+    "aller-a-publier": {
+      "leads_to": "radar.publier",
+      "buttons": [
+        "v=publier"
+      ]
+    },
+    "apps-qui-proposent": {
+      "calls": [
+        "PUT /api/creations/apps/:app"
+      ],
+      "leads_to": "same",
+      "saves": {
+        "pr-app=*": {
+          "pr-app=*": "apps-qui-proposent.apps"
+        }
+      }
     }
   },
   "loads": [
@@ -519,7 +556,8 @@
     "GET /api/startup",
     "GET /api/export/github",
     "GET /api/opening",
-    "GET /api/phone"
+    "GET /api/phone",
+    "GET /api/creations/proposals"
   ],
   "states": [
     "plein",

@@ -70,6 +70,14 @@ describe("the local server's page", () => {
     for (const path of shell) expect((await get(path)).status, path).toBe(200);
   });
 
+  it("serves the reader of an iPhone's photos, with its licence", async () => {
+    const r = await get("/heif/libheif.js");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("javascript");
+    expect(await r.text()).toContain("HeifDecoder");
+    expect((await get("/heif/LICENSE")).status).toBe(200);
+  });
+
   it("serves the kit's devkit and falls back to the page for an unknown path", async () => {
     expect((await get("/devkit/devkit.js")).status).toBe(200);
     expect(await (await get("/some/view")).text()).toContain("<title>Radar</title>");

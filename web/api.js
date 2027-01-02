@@ -151,6 +151,15 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     /** The ideas proposed for the projects, newest first: [{id, projectId, title, test, article, url, answer}]; answer: taken or refused. */
     ideas: () => call('GET', '/api/ideas'),
     answerIdea: (id, answer) => call('POST', `/api/ideas/${encodeURIComponent(id)}`, { answer }),
+    /** What the user published themselves, newest first: [{id, type, title, body, url, theme, photo: {width, height}|null, createdAt, updatedAt}]. */
+    creations: () => call('GET', '/api/creations'),
+    /** Published, or corrected when it has an id; `photo` is a JPEG in base 64. */
+    saveCreation: (id, body) => (id ? call('PUT', `/api/creations/${encodeURIComponent(id)}`, body, 60000) : call('POST', '/api/creations', body, 60000)),
+    /** What the user's other apps propose to publish: {available, apps: [{id, name, allowed}], proposals: [{ref, app, appName, type, title, body, url, at}], problem}. */
+    proposals: () => call('GET', '/api/creations/proposals'),
+    dismissProposal: (ref, dismissed) => call('POST', '/api/creations/proposals', { ref, dismissed }),
+    allowApp: (id, allowed) => call('PUT', `/api/creations/apps/${encodeURIComponent(id)}`, { allowed }),
+    deleteCreation: (id) => call('DELETE', `/api/creations/${encodeURIComponent(id)}`),
     draft: (itemId) => call('GET', `/api/items/${encodeURIComponent(itemId)}/draft`),
     actions: () => call('GET', '/api/actions'),
     addAction: (body) => call('POST', '/api/actions', body),
@@ -178,7 +187,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), storage =
     setVisibility: (id, visibility) => call('PATCH', `/api/publications/${encodeURIComponent(id)}`, { visibility }),
     /** The addresses that read a recipe's feed, a channel or a project: {origin, accesses: [{id, name, recipe, channelId, projectId, lastUsedAt}]}. */
     accesses: () => call('GET', '/api/accesses'),
-    /** target: {recipe}, {channelId} or {projectId}. The token is in this answer only: {access, token}. */
+    /** target: {recipe}, {channelId}, {projectId} or {creations: true}. The token is in this answer only: {access, token}. */
     openAccess: (name, target) => call('POST', '/api/accesses', { name, ...target }),
     cutAccess: (id) => call('DELETE', `/api/accesses/${encodeURIComponent(id)}`),
     /** What the user read or kept that answers a question: {words, period, scope, total, sources, missing, elsewhere, undated, ai}. */
