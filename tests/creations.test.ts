@@ -16,7 +16,9 @@ import { SharingStore } from "../src/store/sharing.ts";
 import { Store } from "../src/store/store.ts";
 import { ALICE, BOB, memoryDb } from "./helpers.ts";
 // @ts-expect-error the page's modules are plain JavaScript, served as they are
-import { creationLine, draftLine, draftName, themesOf } from "../web/creations.js";
+import { creationLine, draftLine, draftName, searched, themesOf } from "../web/creations.js";
+// @ts-expect-error the same
+import { yearHtml, yearsOf, yearView } from "../web/year.js";
 // @ts-expect-error the same
 import { quickFields, sharedWords } from "../web/quick.js";
 // @ts-expect-error the same
@@ -75,7 +77,7 @@ describe("a publication of one's own", () => {
   });
 
   it("has the network's form, private and signed by a person", () => {
-    const c = { id: "i", ...APP, photo: null, createdAt: "2027-01-03T10:00:00.000Z", updatedAt: null } as Creation;
+    const c = { id: "i", ...APP, photo: null, photos: [], createdAt: "2027-01-03T10:00:00.000Z", updatedAt: null } as Creation;
     expect(publicationOfCreation(c, "Alice")).toEqual({ v: 1, id: "i", channel: "mes-creations", author: { kind: "person", name: "Alice" }, type: "app", title: "Budget", summary: "Un simulateur. Pour **décider**.", body: APP.body, url: APP.url, tags: ["theatre-co"], published_at: c.createdAt, visibility: "private", origin: { kind: "channel", ref: "mes-creations" } });
     expect(publicationOfCreation({ ...c, body: "x".repeat(900), theme: "!!" }, "A")).toMatchObject({ summary: `${"x".repeat(499)}…` });
     expect(publicationOfCreation({ ...c, theme: "!!" }, "A")).not.toHaveProperty("tags");
@@ -205,5 +207,37 @@ describe("a few words published in one go", () => {
     expect(sharedWords("?text=https://x.example")).toBeNull();
     expect(sharedLink("?text=https://x.example")).toMatchObject({ url: "https://x.example" });
     expect(sharedLink("?v=publier&text=https://x.example&photo=1")).toBeNull();
+  });
+});
+
+describe("what was published, found again", () => {
+  const of = (title: string, createdAt: string, more: object = {}) => ({ type: "note", title, body: "", url: null, theme: "", photos: [], createdAt, updatedAt: null, ...more });
+  const list = [
+    of("L’été à Sète", "2027-07-03T12:00:00.000Z", { type: "photo", theme: "Voyage", photos: [{ width: 1, height: 1 }] }),
+    of("Budget", "2027-01-20T12:00:00.000Z", { type: "app", url: "https://x.example/argent" }),
+    of("<b>Une idée", "2027-01-03T12:00:00.000Z", { body: "Pour l'accueil", theme: "Voyage" }),
+    of("Avant", "2026-05-03T12:00:00.000Z"),
+  ];
+  const titles = (asked: string) => searched(list, asked).map((c: { title: string }) => c.title);
+
+  it("by all its words, in any field, accents, case and apostrophes aside", () => {
+    expect(titles("ete SETE")).toEqual(["L’été à Sète"]);
+    expect(titles("l'été")).toEqual(["L’été à Sète"]);
+    expect(titles("voyage idée")).toEqual(["<b>Une idée"]);
+    expect(titles("argent")).toEqual(["Budget"]);
+    expect(titles("janvier 2027")).toEqual(["Budget", "<b>Une idée"]);
+    expect(titles("  ")).toHaveLength(4);
+    expect(titles("budget sète")).toEqual([]);
+  });
+
+  it("by its year, month by month", () => {
+    expect(yearsOf(list)).toEqual([2027, 2026]);
+    const view = yearView(list, 2027);
+    expect(view).toMatchObject({ total: 3, themes: [["Voyage", 2]], types: [["Application", 1], ["Idée ou avis", 1], ["Photo", 1]] });
+    expect(view.months.map((m: { name: string; items: { title: string }[] }) => [m.name, m.items.map((i) => i.title)])).toEqual([["janvier", ["<b>Une idée", "Budget"]], ["juillet", ["L’été à Sète"]]]);
+    const html = yearHtml(view, () => "PHOTO") as string;
+    expect(html).toContain("3 publications");
+    expect(html).toContain("&lt;b&gt;Une idée");
+    expect(html.match(/PHOTO/g)).toHaveLength(1);
   });
 });
