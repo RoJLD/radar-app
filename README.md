@@ -117,6 +117,8 @@ Every ten minutes Radar asks for the e-mails of the last 7 days from these three
 
 With the hub's common folder (`HUB_DATA`), Radar and the app Erreurs de prix see each other's products that have a maximum price. Radar writes `radar/shared/followed-products.json` there, reads `erreurs-de-prix/shared/followed-products.json`, and changes only its own.
 
+In the same folder, Radar keeps the releases to come of what you follow in `radar/shared/agenda.json`, for a calendar that gathers the dates of several apps. It writes the file again when a date changes. Without `HUB_DATA`, it writes nothing. The hub gives it to the apps it starts; for Radar opened by its own icon on Windows, `.\tools\settings.ps1 -Common <folder>` keeps it.
+
 ### One fact, several publishers
 
 Articles whose titles tell the same fact within five days are one card in the feed, with the other publishers under it, and the reports list the facts told the most. The grouping compares the titles' rare words. It says how many publishers tell a fact, not that it is true: they often repeat one another.

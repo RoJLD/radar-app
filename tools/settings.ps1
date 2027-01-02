@@ -13,6 +13,10 @@
 .PARAMETER Brain
   Keep the folder of the notes Radar may read (RADAR_BRAIN) and ask nothing else.
 
+.PARAMETER Common
+  Keep the hub's common folder (HUB_DATA), where Radar leaves the releases to come for a calendar that gathers several
+  apps, and ask nothing else.
+
 .PARAMETER Forget
   Erase these settings, and start Radar again without them.
 
@@ -22,9 +26,10 @@
 .EXAMPLE
   .\tools\settings.ps1
   .\tools\settings.ps1 -Brain C:\src\my-brain
+  .\tools\settings.ps1 -Common C:\data\hub
   .\tools\settings.ps1 -Forget
 #>
-param([int]$Port = 8790, [string]$Brain, [switch]$Forget, [switch]$NoRestart)
+param([int]$Port = 8790, [string]$Brain, [string]$Common, [switch]$Forget, [switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'radar: these settings are encrypted by Windows; elsewhere, set the RADAR_* variables' }
 $root = Split-Path -Parent $PSScriptRoot
@@ -33,11 +38,12 @@ $kept = Join-Path $root 'data\settings.xml'
 if ($Forget) {
     if (Test-Path -LiteralPath $kept) { Remove-Item -LiteralPath $kept }
     Write-Output 'Reglages effaces.'
-} elseif ($Brain) {
-    if (-not (Test-Path -LiteralPath $Brain -PathType Container)) { throw "Ce dossier n'existe pas : $Brain" }
+} elseif ($Brain -or $Common) {
+    foreach ($folder in @($Brain, $Common | Where-Object { $_ })) { if (-not (Test-Path -LiteralPath $folder -PathType Container)) { throw "Ce dossier n'existe pas : $folder" } }
     $settings = @{}
     if (Test-Path -LiteralPath $kept) { $settings = Import-Clixml -LiteralPath $kept }
-    $settings['RADAR_BRAIN'] = (Resolve-Path -LiteralPath $Brain).ProviderPath
+    if ($Brain) { $settings['RADAR_BRAIN'] = (Resolve-Path -LiteralPath $Brain).ProviderPath }
+    if ($Common) { $settings['HUB_DATA'] = (Resolve-Path -LiteralPath $Common).ProviderPath }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $kept) | Out-Null
     Export-Clixml -InputObject $settings -LiteralPath $kept
     Write-Output 'Dossier garde sur ce PC.'
