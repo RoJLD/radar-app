@@ -63,6 +63,17 @@ var HubRecords = (() => {
     return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]));
   }
   var changedFields = (before, doc) => [.../* @__PURE__ */ new Set([...Object.keys(before), ...Object.keys(doc)])].filter((k) => Object.hasOwn(before, k) !== Object.hasOwn(doc, k) || !same(before[k], doc[k]));
+  function withFields(theirs, mine, fields) {
+    const out = new Map(Object.entries(theirs));
+    for (const k of fields) {
+      if (Object.hasOwn(mine, k)) out.set(k, mine[k]);
+      else out.delete(k);
+    }
+    return (
+      /** @type {T} */
+      Object.fromEntries(out)
+    );
+  }
   function createRecords({ lists, places = [], newId = () => crypto.randomUUID(), now = () => /* @__PURE__ */ new Date(), nameOf }) {
     for (const name of lists) if (!isListName(name) || name === NOW) throw new TypeError(`a list's name is lowercase letters, digits, « _ - », not ${JSON.stringify(name)}`);
     const there = new Map(lists.map((name) => [name, /* @__PURE__ */ new Map()]));
@@ -244,10 +255,16 @@ var HubRecords = (() => {
       const steps = /* @__PURE__ */ new Map();
       for (const c of changes) {
         listOf(c.list);
-        const doc = c.put ? plain({ ...c.put, id: c.put.id ?? newId() }) : null;
+        let doc = c.put ? plain({ ...c.put, id: c.put.id ?? newId() }) : null;
         const id = doc ? doc.id : c.remove;
         if (!isRecordId(id)) throw new TypeError("a write is { list, put: record } or { list, remove: id }");
-        steps.set(`${c.list}/${id}`, { list: c.list, id, doc, before: read(c.list, id) });
+        const before = read(c.list, id);
+        if (doc && c.from) {
+          const from = plain(c.from);
+          if (from.id !== id) throw new TypeError(`from is the record ${from.id}, not ${id}`);
+          if (before) doc = plain(withFields(before, doc, changedFields(from, doc)));
+        }
+        steps.set(`${c.list}/${id}`, { list: c.list, id, doc, before });
       }
       const news = [...steps.values()].filter((s) => !same(s.before, s.doc));
       const made = apply(news);
@@ -309,8 +326,11 @@ var HubRecords = (() => {
       /** One record, or null. */
       get: read,
       write,
-      /** Adds or replaces a record, whole; without an id, it is given one. @param {string} list @param {{ id?: string } & Record<string, any>} record @param {WriteOptions} [options] */
-      put: (list, record, options) => write([{ list, put: record }], options),
+      /**
+       * Adds or replaces a record, whole; without an id, it is given one. A form gives `from`, the record it was opened with.
+       * @param {string} list @param {{ id?: string } & Record<string, any>} record @param {PutOptions} [options]
+       */
+      put: (list, record, { from, ...options } = {}) => write([{ list, put: record, from }], options),
       /**
        * Makes one step of several writes: `work` calls put, remove and write, and reads what they did, all before it returns
        * (nothing asynchronous in it).

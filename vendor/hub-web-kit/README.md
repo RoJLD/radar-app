@@ -375,8 +375,15 @@ routes.route("/", recordsRoutes({ db, lists: ["plants", "tasks"] }));
 - **Two devices on one record, on the app's server and in the vault** (0.65.0): each write says which fields it
   changed, and the server puts those over the record it has. Different fields are both kept, offline ones too; of the same
   field, the last write that arrives wins. A list in a record is one field. A record removed on one device and changed on
-  the other comes back when the change arrives last. What the page compares is the record it had at the write: a form
-  left open must put its own changed fields over `records.get(list, id)`, not every field it was filled with.
+  the other comes back when the change arrives last. What the page compares is the record it had at the write, so a form
+  says what it was opened with, below.
+- **A form gives `from`** (0.75.0): `const opened = records.get(list, id)` as it opens, then `records.put(list, { ...opened,
+  ...typed }, { from: opened })`. Only what differs from `opened` is put, over the record as it is now. Without it, a form left
+  open while the page reads the server again puts back the old value of every field it shows, over another device's change. A
+  form that saves as it goes takes `records.get(list, id)` again as `opened` after each save. In `write([...])`, `from` goes beside
+  `put`. It serves in an artifact and in the browser too. The page probe does not see this loss: try two browsers on one record.
+- **What the merge does not save**: a record kept whole inside one field, and two devices that each make a new record with the
+  same id because the page counts them (`I60`, `I61`). Leave the id to `put`, or end yours with a few random characters.
 - **In an artifact and in the browser, the last write wins, whole record.** Keep small records, one per thing that changes.
 - `write([...])` is one gesture with one undo, not a transaction: the place takes the writes one by one. `undo()` leaves
   alone a record changed since, and says how many (`kept`).
@@ -970,6 +977,18 @@ its version raised. An app with a table of its own (Theatre) keeps it, or copies
 `RateLimit-Remaining` and `RateLimit-Reset`. A page reading its session (GET) is not counted. `authLimit: { max: 5 }`
 changes it, `authLimit: false` removes it (an app that limits its sign-in itself).
 
+Since 0.76.0 a client refused 30 times (401, 403) within an hour is stopped until that hour ends, so a patient guess at an
+invitation code gets 30 tries an hour and no longer 1,200. `authLimit: { refusals: { max: 10 } }` changes it,
+`refusals: false` removes it; a `rateLimit()` an app mounts itself has none unless it asks. `onBlocked` is called once a
+window for a client that is stopped. To see it in the trace of sign-ins:
+
+```ts
+buildServer({ routes: app, port, webRoot, admit: opening.admit,
+  authLimit: { onBlocked: () => opening.accounts.note("refused-too-many") } });
+```
+
+On routes of the app's own:
+
 ```ts
 import { rateLimit } from "@hub/web-kit/server/limit";
 routes.use("/api/invite/*", rateLimit({ max: 5, windowMs: 10 * 60_000, methods: "all" }));
@@ -982,7 +1001,23 @@ then the last `X-Forwarded-For` entry that is not the loopback, the one the prox
 the shared bucket `loopback`. A peer that is not the loopback is counted as it is, its headers ignored; on Workers,
 `CF-Connecting-IP`. A header that is not an address is ignored. Since 0.66.0 an IPv6 address counts with its whole /64
 (`clientBlock`), since one home or phone holds that many addresses; an app that gives its own `key` keeps it. The counts live in the process's memory (at most
-`maxKeys` clients, 10 000), so a restart forgets them; on Workers they are one isolate's, a first line only.
+`maxKeys` clients, 10 000), so a restart forgets them, or in the app's store with `db`.
+
+**On Cloudflare** (0.77.0) `workerEntry` has the same limit, and no longer none: 20 writes a minute and 30 refusals an hour,
+`authLimit` to change it. Cloudflare runs an app in many copies, so the counts are in D1: add `LIMITS_MIGRATION` to the app's
+migrations. Until then each copy counts alone, which stops little, and its log says so. A client is there by a hash of its
+address; the ended windows are erased as new ones come. On Node, `authLimit: { db }` does the same and a restart forgets nothing.
+
+**Telling the owner** (0.77.0): the trace's `alarm` is called when an hour had 20 refusals, from one visitor or from many, or
+when the limit stopped somebody and `onBlocked` noted it. Once, then not again for six hours. With the alerts below:
+
+```ts
+const opening = createOpening({ db, port, name, cookie, lib: webauthn, trace: true,
+  alarm: { tell: (n) => alerts.tell("local", { title: "Essais de connexion inhabituels", body: `${n} refus en une heure.`, url: "/" }) } });
+```
+
+The owner gets it where they asked to be told (`@hub/web-kit/alerts`), and nowhere before they chose a way. `new
+Accounts(db, { trace: true, alarm })` is the same for an app without the opening setting.
 
 ## Sign-in and access (`@hub/web-kit/accounts` and `/access`, ADR-2026-12-25-kit-access-piece)
 
@@ -1025,6 +1060,64 @@ app.use("/api/troupes/:id/members/*", access.guard({ user: signIn.currentUser, s
   member's (`mayActFor(caller, memberId)`).
 - **`attach(token, userId)`** gives an account the member's place when they sign in with their link in hand: their history
   stays, the link ends. A second organiser joins so: added, invited by their link, signed in, then `setRole`.
+- **What is kept of people** (0.81.0). Three pieces:
+  - the trace lasts as long as the app says: `trace: { days: 30 }`, 1 to 365, 90 with `true`. Since 0.82.1 what is past its time goes
+    even when nobody comes: `createOpening` sees to it every hour. **An app that builds `Accounts` itself calls `tidyHourly(accounts)`
+    once as its Node server starts**, and on Cloudflare `accounts.tidy()` in its `scheduled()`; otherwise it goes with the next
+    call to `/auth/*`. An app that is stopped erases at its next start;
+  - the account panel says what is kept and how long, under « Ce que l'app garde », from what the app really does. The app adds
+    what the sign-in cannot know: `kept: { copyDays: 14, more: ["Les repas et leurs photos, jusqu'à leur suppression."] }` in
+    `passkeyAuth` or `createOpening`. `GET /auth/kept` (`signIn.kept()`) answers somebody signed out too. It states facts; it is
+    no legal notice;
+  - an account erased does not come back with an older copy (`node tools/app.mjs restore`), even when the store is lost: each copy notes, in
+    `copies.json`, the ids gone since the one before, nothing else of them. Somebody erased after the last copy, on a store
+    lost before the next, does come back: the command says so. Only the account and what hangs on it by a foreign key
+    with `ON DELETE CASCADE` goes: give the app's own tables one. Nor does an invitation that served come back.
+- **The care of the sessions** (0.80.0), off by default: add `SESSION_CARE_MIGRATION`, then `new Accounts(db, { care: {} })` or
+  `createOpening({ ..., care: {} })`. Three things:
+  - a session nobody used for 14 days ends (`idleDays`), before its 30 days;
+  - adding or removing a passkey, and changing who gets in, ask the person's passkey again when they were not checked in the last
+    five minutes (`freshMinutes`), so an unlocked phone is not enough. The app asks it before its own serious acts (take
+    everything out, erase): `const no = await signIn.unsure(c); if (no) return no;`. On the page, `signIn.sure(() => act())` does
+    the act, shows the device's prompt when the server asked for it, and does it again; the act's error must carry the answer's
+    `code`. `register()` and `removePasskey()` do so by themselves; the opening's client does not:
+    `signIn.sure(() => opening.invite("Bo"))`. Nothing is asked over http, on this computer alone;
+  - `tell({ userId, kind, device })` is called when an account is entered from a browser it never came from, or gets one more
+    passkey. Send it to that person: `tell: (w) => alerts.tell(w.userId, { title: "Nouvelle connexion", body: w.device ??
+    "Appareil inconnu", url: "/" })`. A browser is known by a cookie of its own, so one whose cookies were erased is new.
+- **Invitations of one use** (0.79.0): `invite` is one code for everybody, for as long as it stays in the settings. Add
+  `INVITATIONS_MIGRATION`, then `passkeyAuth(accounts, { ..., invite, invitations: new Invitations(db) })`: `invite` then makes the
+  first account alone, and each other person needs a code of their own, seven days, one use. On the page, `signIn.drawInvitation(name)` answers
+  `{ code }`, shown once; `signIn.invitations()` lists those under way and says whether this person may invite, and
+  `signIn.withdrawInvitation(id)` ends one. Since 0.83.0 the account panel (`mountAccount`) does all three for who may invite, drawing
+  a code asks their passkey again with `care`, and `signIn.mode()` tells the sign-up form whether to ask for a code (`{ invite }`). An app whose
+  owner alone reaches it at first says `firstFree: true` in place of `invite`: whoever comes first makes the first account with no code.
+  On a public address, keep `invite`. An app used on its computer before it had accounts names the id it wrote then,
+  `new Accounts(db, { localUser: "local" })`, so that row is not taken for the first account. An app that
+  has an `invitations` table already: `new Invitations(db, { table: "sign_up_codes" })`, and the same name in its migration. The first account invites, or whoever `mayInvite(userId)` says. The accounts
+  already made do not change. An app with the opening setting has invitations of its own (below) and needs none of this.
+- **A lost account: the recovery code** (0.84.0), off by default. Somebody whose passkeys are all lost comes back with a code they noted on
+  paper. What an app connects:
+  1. the migration: `RECOVERY_MIGRATION`, after `ACCOUNTS_MIGRATION` and `SESSION_CARE_MIGRATION`;
+  2. `new Accounts(db, { ..., care: { tell }, recovery: true })`, or `createOpening({ ..., care: { tell }, recovery: true })`. It needs `care`: `tell`
+     is then called with `kind: "recovered"` too, to send by every way the person has;
+  3. at sign-up, the code: `const { recovery } = await signIn.register(...); if (recovery) await showRecoveryCode("#code", recovery);` (from
+     `/kit/account.js`). It is given there alone: a page that does not show it loses it. An account from before has none until its person draws one
+     in the account panel, which shows the rest by itself;
+  4. on the sign-in page: `mountRecover("#lost", { done: () => location.reload() })`. It also takes the link of the command below (`#rescue=`);
+  5. **before erasing an account, or taking somebody off**: `const no = await signIn.unsure(c, { forGood: true }); if (no) return no;` in place of
+     `unsure(c)`. Without it, a stolen code could erase the account at once. An act that gives another way into the account (a common account of the
+     app's own, a link to sign in) asks `signIn.held(c)`.
+
+  The code serves once: it makes a passkey, ends every open session and is replaced by another, shown once. For seven days (`recovery: { holdDays }`) the
+  passkey and sessions it gave, and any passkey made from them, can neither erase the account, take a passkey off, nor sign out the others
+  (403, `code: "held"`, `until`). Meanwhile a passkey from before signs in as ever, sees « Ce n'est pas moi » in the panel, and puts out whoever came in, with
+  the code they were shown (`signIn.undoRecovery()`). So whoever still holds an old passkey **and** can unlock its device wins over the code: a
+  phone stolen with its screen code can only be taken off after the seven days. `signIn.me()` answers `recovery: { drawnAt, until, entered }`, for a banner of the app's own.
+  Nothing stops whoever came in from reading, and a device they subscribed to the notifications stays subscribed: the app shows those.
+  **The code lost too**: whoever holds the computer the app runs on draws a link of one hour, one use, held the same way: `node tools/app.mjs rescue` lists
+  the accounts, `rescue <name or id> [--at https://<address>] --apply` gives the link. An app that runs elsewhere, or has no such command, writes its own with
+  `drawRescue(db, userId)` and the address `<origin>/#rescue=<code>`. Never offer it on a page.
 - **A lost device**: an organiser calls `releaseAccount(space, memberId)`, then draws a personal link; the person signs up
   again and finds their place and history. A second passkey (`register()` while signed in) avoids it: from the device they
   still have, `signIn.removePasskey(id)` (0.22.0; `id` from `me().passkeys`) takes the lost one's off and signs the account
@@ -1037,8 +1130,8 @@ app.use("/api/troupes/:id/members/*", access.guard({ user: signIn.currentUser, s
   `ACCOUNTS_MIGRATION`, then `new Accounts(db, { trace: true })` (or `createOpening({ trace: true })`). It notes a kind, a
   time, the account when it is known and the family of the device, never an address, a name or a code; 90 days, and the
   last 500 refusals. `GET /auth/events` gives a person their own; `accounts.events()` gives the app's owner all of them, for
-  a page only the owner sees (`GET /api/opening/events` with the opening setting). Not noted: a 429, and a write that
-  `buildServer` refused before the sign-in saw it.
+  a page only the owner sees (`GET /api/opening/events` with the opening setting). A 429 is noted when the app asks (`onBlocked`,
+  « The sign-in rate limit »); a write that `buildServer` refused before the sign-in saw it is not.
 - **On the page** (0.28.0, ADR-2026-12-25-kit-account-panel): `mountAccount("#account")` from `/kit/account.js` draws the
   passkeys with « Retirer », the devices signed in with « Déconnecter » and the last events; it answers `{ refresh }`, for the page that
   has just added a passkey. Nothing shows to somebody signed out or offline. Its words say neither « tu » nor « vous »
@@ -1047,6 +1140,13 @@ app.use("/api/troupes/:id/members/*", access.guard({ user: signIn.currentUser, s
 - **The cookies' names** (0.27.0): behind HTTPS they start with `__Host-`, so no neighbour address can plant one. Taking
   0.27.0 asks each person who came by HTTPS to sign in once more. Apps on one host name still receive each other's cookies,
   whatever their port: give each app its own prefix, and its own host name where you can.
+- **A name of its own on this computer** (0.82.0): `"alone": { ..., "own_name": true }` in `kit.json` opens the page at
+  `http://<app>.localhost:<port>`, where the other apps' cookies do not go. Every server of the kit answers there, asked or
+  not. Chrome, Edge and Firefox find the name by themselves; on a Mac the page stays at 127.0.0.1, which Safari needs. **A browser
+  keeps a page's data by address**: an app already in use at 127.0.0.1 would look empty of what it keeps in the browser (settings,
+  writes waiting, notifications, the installed app, passkeys made on this computer), so this is for a new app, or for one
+  that keeps nothing there. For the phone, where the apps share the computer's name, give each its own with `access private --at
+  https://garden.example.org`, carried by a proxy of yours.
 - **What the page says when it fails** (0.22.0): each error of `createSignIn()` has a message to show as it is, in French
   or in your `texts` (`PASSKEY_TEXTS`; `PASSKEY_TEXTS_TU` for an app that says « tu », 0.32.0; `saysPasskey(...)`
   of either for a page that says « passkey », 0.33.0), whether the server, the
@@ -1111,6 +1211,12 @@ buildServer({ routes: app, port, webRoot, admit: opening.admit });   // in place
 - **The kit opens no network door.** The server still listens on 127.0.0.1. The owner sets up what carries the address to
   it (`tailscale serve`, a tunnel); it must keep the `Host` it was asked and add the usual `X-Forwarded-For`. `private` and
   `internet` differ by what the owner sets up there: the app cannot see which it is, and asks the same of everybody.
+- **An app that keeps money, health or secrets is never opened to the internet** (0.78.0): `createOpening({ ...,
+  atMost: "private" })` in its server, and `"open_at_most": "private"` in its `kit.json`, which the command on the computer and
+  `place` read; `"me"` for an app that is never opened at all. The page and the command refuse to go further, and a store that
+  says otherwise is read as closed. What carries the address is not trusted either: a request that comes by it from no private
+  address (`X-Forwarded-For`), through Tailscale Funnel or a tunnel for instance, gets no answer. A proxy that hides its
+  visitors behind an address of its own is not seen.
 - **The owner's account takes the data already there**: its id is the one the app writes today (`localUser`, `"local"` by
   default; `kit.json` `alone.user` says the same to the command below). Opening for the first time asks their name.
 - **By Tailscale, one command** (0.57.0, ADR-2026-12-26-kit-phone-by-tailscale): `node tools/app.mjs access phone --name

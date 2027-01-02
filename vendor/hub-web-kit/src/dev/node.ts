@@ -75,7 +75,7 @@ const PROJECT = /^[a-z0-9][a-z0-9-]*$/;
 const PROP = /^[a-z_]+(=[A-Za-z0-9 _.:/-]+)?$/;
 const TEXT = /^[A-Za-z0-9 _.-]+$/;
 const DEFAULT_DOCS: readonly DevDoc[] = ["README.md", "CHANGELOG.md", "docs/"];
-const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
+const LOOPBACK_HOST = /^(127\.0\.0\.1|([a-z0-9][a-z0-9-]{0,62}\.)?localhost|\[::1\]):\d{1,5}$/;
 
 /** Whether a request may read the backlog: a loopback Host, and not sent by another site. */
 export function devRequestAllowed(request: Request): boolean {

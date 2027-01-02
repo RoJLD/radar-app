@@ -9,7 +9,7 @@
 //   const server = buildServer({ routes: app, port, webRoot, admit: opening.admit });
 //   opening.userOf(c)                                       // the person of a request, after the guard
 //
-//   GET  /api/opening                        {level, origin, owner, people?}
+//   GET  /api/opening                        {level, origin, owner, atMost?, people?}
 //   POST /api/opening          {level, origin?, name?}      the owner; answers {level, origin, link?}
 //   POST /api/opening/people   {name} or {id}               the owner; an invitation's link
 //   POST /api/opening/people/remove  {id}                   the owner
@@ -18,9 +18,10 @@
 //
 // A person comes by an invitation of the owner, never by themselves. Node or Workers: no Node import.
 import { Hono, type Context, type MiddlewareHandler } from "hono";
-import { Accounts, jsonBody, passkeyAuth, type PasskeyAuth, type SignInTexts, type WebAuthnLib } from "../accounts/index.ts";
+import { Accounts, jsonBody, passkeyAuth, tidyHourly, type AccountsOptions, type KeptSaid, type PasskeyAuth, type SessionCare, type SignInAlarm, type SignInTexts, type WebAuthnLib } from "../accounts/index.ts";
+import { forwardedClient } from "../server/limit.ts";
 import type { SqlDb } from "../store/db.ts";
-import { LEVELS, OpeningRefused, openingStore, type Level, type OpeningRefusal, type OpeningState, type OpeningStore } from "./state.ts";
+import { LEVELS, OpeningRefused, openingStore, privateAddress, type Level, type OpeningRefusal, type OpeningState, type OpeningStore } from "./state.ts";
 
 export * from "./state.ts";
 
@@ -36,6 +37,7 @@ export const OPENING_TEXTS = {
   ownerStays: "Votre compte ne peut pas être retiré.",
   unknown: "Personne inconnue.",
   closed: "L'app est fermée : ouvrez-la d'abord.",
+  tooFar: "Cette app ne s'ouvre pas si loin : ce qu'elle garde doit rester sur vos propres appareils.",
 };
 export type OpeningTexts = typeof OPENING_TEXTS;
 
@@ -48,7 +50,20 @@ export interface OpeningOptions {
   /** The cookies' prefix, the app's own. */
   cookie: string;
   /** Keeps the trace of sign-ins and refusals (accounts' SIGN_IN_TRACE_MIGRATION, the app's): off by default. */
-  trace?: boolean;
+  trace?: AccountsOptions["trace"];
+  /** What the app says it keeps of people (accounts' KeptSaid). */
+  kept?: KeptSaid;
+  /**
+   * The furthest this app may ever be opened (OpeningStoreOptions). Below "internet", a request that comes by the app's
+   * address from no private network is refused too, whatever the owner's proxy or tunnel lets through.
+   */
+  atMost?: Level;
+  /** Tells the owner of an unusual number of refusals (accounts' SignInAlarm); needs the trace. */
+  alarm?: SignInAlarm;
+  /** The care of the sessions (accounts' SessionCare); the owner is then asked their passkey again before changing who gets in. */
+  care?: SessionCare;
+  /** The way back in when every passkey is lost (accounts' RECOVERY_MIGRATION); needs `care`. */
+  recovery?: AccountsOptions["recovery"];
   /** @simplewebauthn/server. */
   lib: WebAuthnLib;
   /** The user id the app's data carries while nobody signs in; the owner's account takes it. "local" by default. */
@@ -81,15 +96,20 @@ export function createOpening(options: OpeningOptions): Opening {
   const { db, port } = options;
   const say: OpeningTexts = { ...OPENING_TEXTS, ...options.texts };
   const store = openingStore(db, options);
-  const accounts = new Accounts(db, { now: options.now, trace: options.trace });
-  const mine = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  const accounts = new Accounts(db, { now: options.now, trace: options.trace, alarm: options.alarm, care: options.care, recovery: options.recovery });
+  tidyHourly(accounts);
+  // This computer's own names (../server/node.ts says why each app may have one); no Node import here.
+  const mine = (host: string) => host.endsWith(`:${port}`) && /^(127\.0\.0\.1|localhost|[a-z0-9][a-z0-9-]{0,62}\.localhost):\d+$/.test(host);
   const hostOf = (request: Request) => request.headers.get("host") ?? new URL(request.url).host;
 
   /** Where a request came in: this computer, the app's address, or nowhere it answers. */
   const doorOf = (request: Request, state: OpeningState): string | null => {
     const host = hostOf(request);
-    if (mine.has(host)) return CARRIED.some((h) => request.headers.has(h)) ? null : `http://${host}`;
-    return state.level !== "me" && state.origin && new URL(state.origin).host === host ? state.origin : null;
+    if (mine(host)) return CARRIED.some((h) => request.headers.has(h)) ? null : `http://${host}`;
+    if (state.level === "me" || !state.origin || new URL(state.origin).host !== host) return null;
+    // The app cannot see what carries its address, a private network or the whole internet; it sees who comes by it.
+    if (store.atMost !== "internet" && !privateAddress(forwardedClient(request.headers.get("x-forwarded-for")) ?? "")) return null;
+    return state.origin;
   };
 
   // A sign-in is bound to its address: one for each the app answers at.
@@ -100,6 +120,7 @@ export function createOpening(options: OpeningOptions): Opening {
       // The address changed: the former one's sign-in goes.
       for (const known of doors.keys()) if (known.startsWith("https:")) doors.delete(known);
       const signIn = passkeyAuth(accounts, {
+        kept: options.kept,
         origin, name: options.name, cookie: options.cookie, lib: options.lib,
         // Nobody signs up alone: a code nobody has.
         invite: crypto.randomUUID(),
@@ -131,12 +152,12 @@ export function createOpening(options: OpeningOptions): Opening {
     return next();
   };
 
-  const wordOf: Record<OpeningRefusal, string> = { origin: say.origin, name: say.name, owner: say.owner, unknown: say.unknown, closed: say.closed };
+  const wordOf: Record<OpeningRefusal, string> = { origin: say.origin, name: say.name, owner: say.owner, unknown: say.unknown, closed: say.closed, "too-far": say.tooFar };
   const linkTo = (origin: string, key: string) => `${origin}/#key=${key}`;
 
   const routes = new Hono();
   routes.onError((e, c) => {
-    if (e instanceof OpeningRefused) return c.json({ error: wordOf[e.code], code: e.code }, e.code === "unknown" ? 404 : e.code === "closed" ? 409 : 400);
+    if (e instanceof OpeningRefused) return c.json({ error: wordOf[e.code], code: e.code }, e.code === "unknown" ? 404 : e.code === "closed" ? 409 : e.code === "too-far" ? 403 : 400);
     throw e;
   });
   const ownerOnly: MiddlewareHandler = async (c, next) => {
@@ -146,6 +167,10 @@ export function createOpening(options: OpeningOptions): Opening {
     if (user !== store.localUser) return c.json({ error: say.ownerOnly }, 403);
     // A write names the page's own address, as the sign-in's do.
     if (c.req.method !== "GET" && c.req.header("origin") !== doorOf(c.req.raw, await store.read())) return c.json({ error: "foreign origin" }, 403);
+    if (c.req.method !== "GET") {
+      const no = await (await doorFor(c.req.raw)).door?.signIn.unsure(c, { forGood: true }); // each of them gives or takes a way in
+      if (no) return no;
+    }
     return next();
   };
 
@@ -155,7 +180,7 @@ export function createOpening(options: OpeningOptions): Opening {
     const { level, origin } = await store.read();
     if (!user) return c.json({ level, origin, owner: false });
     const owner = user === store.localUser;
-    return c.json({ level, origin, owner, ...(owner ? { people: await store.people() } : {}) });
+    return c.json({ level, origin, owner, ...(store.atMost === "internet" ? {} : { atMost: store.atMost }), ...(owner ? { people: await store.people() } : {}) });
   });
 
   routes.post("/api/opening", ownerOnly, async (c) => {
@@ -199,7 +224,7 @@ export function createOpening(options: OpeningOptions): Opening {
       await accounts.note("refused-invite");
       return c.json({ error: say.key }, 401);
     }
-    await door.signIn.enter(c, user);
+    await door.signIn.enter(c, user, { sure: true });
     return c.json({ user: { id: user, displayName: await accounts.displayName(user) }, passkeys: (await accounts.passkeysOf(user)).length });
   });
 

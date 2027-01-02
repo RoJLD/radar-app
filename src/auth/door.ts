@@ -4,9 +4,9 @@
 import { createOpening, type Opening } from "@hub/web-kit/opening";
 import type { SqlDb } from "@hub/web-kit/store";
 import * as webauthn from "@simplewebauthn/server";
-import { TEXTS } from "./sign-in.ts";
+import { KEPT, type Tell, TEXTS, told } from "./sign-in.ts";
 
-export function doorOf(db: SqlDb, { port, userId, now }: { port: number; userId: string; now?: () => Date }): Opening {
+export function doorOf(db: SqlDb, { port, userId, now, tell }: { port: number; userId: string; now?: () => Date; /** this user's notifications */ tell?: Tell | undefined }): Opening {
   return createOpening({
     db,
     port,
@@ -14,6 +14,8 @@ export function doorOf(db: SqlDb, { port, userId, now }: { port: number; userId:
     cookie: "radar",
     lib: webauthn,
     trace: true,
+    kept: KEPT,
+    ...told(tell, async () => userId),
     localUser: userId,
     signInTexts: TEXTS,
     texts: {

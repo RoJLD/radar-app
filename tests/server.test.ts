@@ -91,7 +91,9 @@ describe("the local server's page", () => {
 describe("the server's auth mode", () => {
   it("is one local user by default, passkeys at localhost when asked, and refuses another", () => {
     expect(authFrom({}, 8790)).toMatchObject({ mode: "local", userId: "local" });
-    expect(authFrom({ RADAR_AUTH: "passkey" }, 8790)).toEqual({ mode: "passkey", origin: "http://localhost:8790" });
+    expect(authFrom({ RADAR_AUTH: "passkey" }, 8790)).toEqual({ mode: "passkey", origin: "http://localhost:8790", signup: "invited" });
+    expect(authFrom({ RADAR_AUTH: "passkey", RADAR_SIGNUP: "open", RADAR_INVITE: "code" }, 8790)).toMatchObject({ signup: "open", invite: "code" });
+    expect(() => authFrom({ RADAR_AUTH: "passkey", RADAR_SIGNUP: "anyone" }, 8790)).toThrow("invited or open");
     expect(authFrom({ RADAR_AUTH: "passkey", RADAR_ORIGIN: "https://radar.example.org" }, 8790)).toMatchObject({ origin: "https://radar.example.org" });
     expect(() => authFrom({ RADAR_AUTH: "open" }, 8790)).toThrow(/local or passkey/);
   });

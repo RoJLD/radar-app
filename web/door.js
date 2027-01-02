@@ -54,6 +54,8 @@ export function doorView(state, phone = null) {
 
 /** @param {{ api: { phone: () => Promise<unknown> }, toast: (m: string) => void, failed: (e: unknown) => void, reload: () => Promise<void>, addPasskey: () => Promise<unknown> }} deps */
 export function setupDoor({ api, toast, failed, reload, addPasskey }) {
+  /** Who gets in: the server may ask for the passkey again first. */
+  const sure = async (work) => (await import('/kit/passkey.js')).createSignIn().sure(work);
   const kit = import('/kit/opening.js').then(({ createOpeningClient }) => createOpeningClient());
   kit.catch(() => undefined); // an older server, or offline: nothing to open
 
@@ -82,12 +84,12 @@ export function setupDoor({ api, toast, failed, reload, addPasskey }) {
     const box = [element('p', { className: 'tag' }, v.text)];
     if (v.open) {
       const link = element('button', { className: 'btn primary', type: 'button' }, 'Relier un appareil');
-      link.addEventListener('click', () => run(async () => show((await (await kit).inviteAgain('local')).link)));
+      link.addEventListener('click', () => run(async () => show((await sure(async () => (await kit).inviteAgain('local'))).link)));
       const close = element('button', { className: 'btn', type: 'button' }, 'Refermer');
       close.addEventListener('click', () =>
         run(async () => {
           if (!window.confirm('Refermer Radar ? Tes autres appareils ne le liront plus. Tes données restent.')) return;
-          await (await kit).set('me');
+          await sure(async () => (await kit).set('me'));
           toast('Radar ne répond plus que sur ce PC');
           await reload();
         }),
@@ -101,7 +103,7 @@ export function setupDoor({ api, toast, failed, reload, addPasskey }) {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         run(async () => {
-          const { link } = await (await kit).set('private', { origin: origin.value.trim().replace(/\/$/, '') });
+          const { link } = await sure(async () => (await kit).set('private', { origin: origin.value.trim().replace(/\/$/, '') }));
           await reload();
           show(link);
         });

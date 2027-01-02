@@ -67,6 +67,7 @@ import { createReads, indexedDbReads } from "./reads.js";
 /** A write's records, as they were and as they became (null: not there). @typedef {{ list: string, id: string, doc: RecordDoc | null, before: RecordDoc | null }[]} News */
 /** A write in the history; `typed`: when its last letter was written, for a text saved as it is typed. @typedef {{ label: string, news: News, typed: number }} Step */
 /** @typedef {{ label?: string, history?: boolean, typing?: boolean }} WriteOptions */
+/** `from`: the record as the page's form had it when it opened. What the form left as it was stays as it is now. @typedef {WriteOptions & { from?: RecordDoc | null }} PutOptions */
 /** What an undo is limited to: a list, a record, or what a function says yes to. @typedef {{ list: string, id?: string } | ((record: { list: string, id: string }) => boolean)} About */
 
 /** An undo: how many records it put back (`done`), and how many it left alone, changed since by another write (`kept`); `records`: those of the step. @typedef {Written & { done: number, kept: number, records: { list: string, id: string }[] }} Undone */
@@ -363,7 +364,9 @@ export function createRecords({ lists, places = [], newId = () => crypto.randomU
    * made; the place then takes them one by one, so a failure can leave some of them waiting.
    * `label`: its name in the history (« Voyage supprimé »); `history: false` keeps it out (what the page does by itself).
    * `typing: true`: a text saved as it is typed. Its writes, each within five seconds of the last, are one step.
-   * @param {{ list: string, put?: { id?: string } & Record<string, any>, remove?: string }[]} changes
+   * `from`, beside a `put`: the record a form was filled with. Only the fields that differ from it are put, over the record
+   * as it is now: another device's change, come while the form was open, is not covered by what the form still shows.
+   * @param {{ list: string, put?: { id?: string } & Record<string, any>, from?: RecordDoc | null, remove?: string }[]} changes
    * @param {WriteOptions} [options]
    * @returns {Written}
    */
@@ -375,10 +378,17 @@ export function createRecords({ lists, places = [], newId = () => crypto.randomU
     const steps = new Map();
     for (const c of changes) {
       listOf(c.list);
-      const doc = c.put ? plain({ ...c.put, id: c.put.id ?? newId() }) : null;
+      let doc = c.put ? plain({ ...c.put, id: c.put.id ?? newId() }) : null;
       const id = doc ? doc.id : c.remove;
       if (!isRecordId(id)) throw new TypeError("a write is { list, put: record } or { list, remove: id }");
-      steps.set(`${c.list}/${id}`, { list: c.list, id, doc, before: read(c.list, id) });
+      const before = read(c.list, id);
+      if (doc && c.from) {
+        const from = plain(c.from);
+        if (from.id !== id) throw new TypeError(`from is the record ${from.id}, not ${id}`);
+        // (removed meanwhile: it comes back whole, nothing typed is lost)
+        if (before) doc = plain(withFields(before, doc, changedFields(from, doc)));
+      }
+      steps.set(`${c.list}/${id}`, { list: c.list, id, doc, before });
     }
     const news = [...steps.values()].filter((s) => !same(s.before, s.doc));
     const made = apply(news);
@@ -458,8 +468,11 @@ export function createRecords({ lists, places = [], newId = () => crypto.randomU
     get: read,
     write,
 
-    /** Adds or replaces a record, whole; without an id, it is given one. @param {string} list @param {{ id?: string } & Record<string, any>} record @param {WriteOptions} [options] */
-    put: (list, record, options) => write([{ list, put: record }], options),
+    /**
+     * Adds or replaces a record, whole; without an id, it is given one. A form gives `from`, the record it was opened with.
+     * @param {string} list @param {{ id?: string } & Record<string, any>} record @param {PutOptions} [options]
+     */
+    put: (list, record, { from, ...options } = {}) => write([{ list, put: record, from }], options),
 
     /**
      * Makes one step of several writes: `work` calls put, remove and write, and reads what they did, all before it returns

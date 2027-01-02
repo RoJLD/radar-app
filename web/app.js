@@ -599,8 +599,12 @@ function showSignin(note = '') {
   const ok = passkeysAvailable();
   $('signin').disabled = !ok;
   // a PC opened to its owner's devices takes no new account: a device comes in by a link
-  api.authMode().then(
-    ({ invite }) => {
+  Promise.all([api.authMode(), api.doorHere()]).then(
+    ([{ invite: asked }, door]) => {
+      // with accounts, a new one needs a code once somebody has one, drawn in « Compte »
+      $('signup-code').hidden = !asked || door;
+      $('signup-code').required = Boolean(asked) && !door;
+      const invite = asked && door;
       $('signup').hidden = $('signup-title').hidden = Boolean(invite);
       // its passkeys belong to its private address: on this PC, the shortcut's window comes in by a key
       $('signin').hidden = Boolean(invite) && onThisPc;
@@ -692,6 +696,10 @@ async function load() {
   void proposals.refresh();
   trials.refresh();
 }
+
+/** A serious act: done again after the passkey, when the server asks for it (the kit's signIn.sure). */
+const sure = async (work) => (await import('/kit/passkey.js')).createSignIn().sure(work);
+const addPasskey = () => sure(() => registerPasskey(api, { deviceLabel: deviceLabel() }));
 
 async function signedIn(promise, done) {
   try {
@@ -1266,7 +1274,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (b.id === 'signin') return signedIn(signInWithPasskey(api), 'Connecté');
-  if (b.id === 'add-passkey') return signedIn(registerPasskey(api, { deviceLabel: deviceLabel() }), 'Passkey ajoutée');
+  if (b.id === 'add-passkey') return signedIn(addPasskey(), 'Passkey ajoutée');
   if (b.id === 'export') {
     window.location.assign('/api/account/export');
     return;
@@ -1297,7 +1305,7 @@ document.addEventListener('click', async (e) => {
   if (b.id === 'delete-account') {
     if (!window.confirm('Supprimer ton compte, tes suivis, tes nouveautés et tes passkeys ? C’est définitif.')) return;
     try {
-      await api.deleteAccount();
+      await sure(() => api.deleteAccount());
       api.forget();
       showSignin('Compte supprimé.');
     } catch (err) {
@@ -1343,7 +1351,8 @@ document.addEventListener('submit', (e) => {
 $('signup').addEventListener('submit', (e) => {
   e.preventDefault();
   const displayName = $('signup-name').value.trim();
-  if (displayName) signedIn(registerPasskey(api, { displayName, deviceLabel: deviceLabel() }), `Bienvenue, ${displayName}`);
+  const invite = $('signup-code').value.trim();
+  if (displayName) signedIn(registerPasskey(api, { displayName, invite, deviceLabel: deviceLabel() }), `Bienvenue, ${displayName}`);
 });
 
 $('add-cat').innerHTML = Object.keys(CATS).map((k) => `<option value="${k}">${CATS[k].n}</option>`).join('');
@@ -1504,7 +1513,7 @@ const door = setupDoor({
   toast,
   failed,
   reload: load,
-  addPasskey: () => signedIn(registerPasskey(api, { deviceLabel: deviceLabel() }), 'Passkey ajoutée'),
+  addPasskey: () => signedIn(addPasskey(), 'Passkey ajoutée'),
 });
 
 const services = setupServices({ api, toast, failed });

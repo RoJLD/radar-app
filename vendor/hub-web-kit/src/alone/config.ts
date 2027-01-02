@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { atMostOf, type Level } from "../opening/state.ts";
 import { apartOf, brainHome, dataIs, isPackage } from "./apart.ts";
 
 /** Something this command will not do, said to its reader: exit 2, nothing was changed. */
@@ -29,6 +30,10 @@ export interface AloneConfig {
   olderCopies: string;
   /** The folders of data/ the app keeps beside its store (kit.json "alone.beside": its photos), copied before an update. */
   beside: string[];
+  /** Its page is opened at a name of its own, <app>.localhost (kit.json "alone.own_name"), where no other app's cookies go. */
+  ownName: boolean;
+  /** The furthest the app may be opened (kit.json "open_at_most"): "internet" when it says nothing. */
+  atMost: Level;
   /** The app's data outside its folder (kit.json "alone.folder"), copied with the store; null: there is none. */
   folder: string | null;
   /** The app's name, for the kit's files laid in it. */
@@ -49,8 +54,9 @@ interface KitJson {
   files?: unknown;
   template?: unknown;
   declined?: unknown;
+  open_at_most?: unknown;
   kit_commit?: unknown;
-  alone?: { port?: unknown; store?: unknown; name?: unknown; python?: unknown; user?: unknown; beside?: unknown; folder?: { env?: unknown; app_data?: unknown } };
+  alone?: { port?: unknown; store?: unknown; name?: unknown; python?: unknown; user?: unknown; own_name?: unknown; beside?: unknown; folder?: { env?: unknown; app_data?: unknown } };
 }
 
 /** The kit an installed app takes, from its kit.json; null for an app that commits its kit's files. */
@@ -96,10 +102,22 @@ export function readConfig(root: string, port?: number): AloneConfig {
   const store = join(root, typeof kit.alone.store === "string" ? kit.alone.store : "data/app.db");
   const inside = relative(join(root, "data"), store);
   if (!inside || inside.startsWith("..") || isAbsolute(inside)) throw new Refused("kit.json alone.store must be a file under data/");
+  let atMost: Level;
+  try {
+    atMost = atMostOf(kit.open_at_most);
+  } catch (e) {
+    throw new Refused((e as Error).message);
+  }
   // Two folders of one packaged app share its data, so its copies too.
   const home = apartOf(kit.app), apart = isPackage(root, kit.app) && ["none", "apart"].includes(dataIs(root, home)) ? home : null;
-  return { root, app: kit.app, port: at, declaredPort: Number(kit.alone.port ?? at), store, localUser: typeof kit.alone.user === "string" ? kit.alone.user : "local", copies: process.env.HUB_APP_COPIES || join(brainHome(), "app-copies", kit.app, rootMark(apart ?? root)), apart, olderCopies: join(root, "data", "backups"), folder: folderOf(kit.alone.folder), beside: besideOf(kit.alone.beside), name: typeof kit.alone.name === "string" ? kit.alone.name : kit.app, kit: kitOf(kit), python: extrasOf(kit.alone.python) };
+  return { root, app: kit.app, port: at, declaredPort: Number(kit.alone.port ?? at), store, atMost, ownName: kit.alone.own_name === true, localUser: typeof kit.alone.user === "string" ? kit.alone.user : "local", copies: process.env.HUB_APP_COPIES || join(brainHome(), "app-copies", kit.app, rootMark(apart ?? root)), apart, olderCopies: join(root, "data", "backups"), folder: folderOf(kit.alone.folder), beside: besideOf(kit.alone.beside), name: typeof kit.alone.name === "string" ? kit.alone.name : kit.app, kit: kitOf(kit), python: extrasOf(kit.alone.python) };
 }
+
+/**
+ * Where the page is, on this computer. Chrome, Edge and Firefox find <app>.localhost by themselves; Safari asks the system,
+ * which may not know it, so a Mac keeps the address every browser reaches.
+ */
+export const hereOf = (cfg: AloneConfig, platform: string = process.platform): string => `http://${cfg.ownName && platform !== "darwin" ? `${cfg.app}.localhost` : "127.0.0.1"}:${cfg.port}`;
 
 /** The hub this copy is linked to. */
 export interface Link {

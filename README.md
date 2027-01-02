@@ -58,6 +58,10 @@ Radar looks for a new version when it starts, then once a day. Its page then say
 
 On Windows, « Radar - Mettre à jour » in the Start menu does it (`.\install.ps1 -Apply` puts it there). It refuses a folder whose code you changed.
 
+### With accounts
+
+`RADAR_AUTH=passkey` gives each person an account of their own. The first person makes theirs; each other one needs a code, which the first draws in the account's page, for one person, once, for seven days. `RADAR_SIGNUP=open` takes anyone, and `RADAR_INVITE` asks a code of the first account too: on Cloudflare, nobody signs up until that secret is set. A session nobody used for 14 days ends. Over https, one more passkey, a new way in and the account's end ask the passkey again. A device that never came before, and unusual refusals, are told by the notifications.
+
 ### What runs, and when
 
 Digest tab, « Au démarrage et en arrière-plan »: whether Radar starts with Windows, whether it reads your sources and prepares your reports by itself, and whether the AI writes their summaries. A change applies at once. If the file of these choices (`data/services.json`) is damaged, the reports and the AI stay off until you turn them on again. The start with Windows is a scheduled task of your user, `\Radar\Demarrer`, that the switch makes, enables or disables; it can be changed on that computer only. `.\tools\startup.ps1` says its state, `-On` and `-Off` change it.

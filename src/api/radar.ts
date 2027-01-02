@@ -127,12 +127,14 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   const app = new Hono();
   let who: Auth;
   let forget: (c: Parameters<Auth>[0]) => void = () => {};
+  /** Asks the passkey again before the account's end, when it was not checked these last minutes. */
+  let unsure: (c: Context) => Promise<Response | null> = async () => null;
 
   // The ingest API authenticates by its bearer token, not by a cookie: no Origin needed.
   app.route("/", ingestApi(sources, ingestToken));
 
   if (auth.mode === "passkey") {
-    const pk = signInBy(accounts, auth);
+    const pk = signInBy(accounts, db, auth);
     // A write must come from the page's own origin (with the Lax session cookie, no other site can act for the user).
     app.use("*", async (c, next) => {
       if (c.req.path.startsWith("/ingest/")) return next();
@@ -142,6 +144,7 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
     app.route("/", pk.routes);
     who = pk.currentUser;
     forget = pk.forget;
+    unsure = pk.unsure;
   } else {
     const { door } = auth;
     who = door ? door.userOf : async () => auth.userId;
@@ -239,6 +242,8 @@ export function createRadar({ db, auth, phone, signals = () => DEFAULT_SIGNALS, 
   app.delete("/api/account", async (c) => {
     const userId = await signedIn(c);
     if (auth.mode === "local") return c.json({ error: "the local user cannot be deleted; delete data\\radar.db instead" }, 400);
+    const no = await unsure(c);
+    if (no) return no;
     await store.deleteUser(userId);
     forget(c);
     return c.body(null, 204);

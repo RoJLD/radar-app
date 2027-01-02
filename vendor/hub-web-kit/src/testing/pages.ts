@@ -339,23 +339,44 @@ async function phoneLines(browser: string, origin: string, pages: (string | Page
   return answer.ok ? lines : [...lines, `at ${PHONE.width} px: not finished: ${answer.error}`];
 }
 
+/** The app started and given its examples, once nothing says that a store of its owner is open. */
+async function startSeeded(app: AppProbe, examples: Example[]): Promise<Started> {
+  const started = await startApp(app);
+  try {
+    const never = started.unread();
+    if (!app.stateless && never.length) throw new Error(`stopped before its examples: the app started without reading ${never.join(", ")} in process.env, so that store may be its owner's (read it when the app starts)`);
+    await seed(started.origin, examples);
+    const wrote = started.strayed();
+    if (wrote.length) throw new Error(`stopped before any click: ${wrote.slice(0, 3).join(", ")} was written by the app's examples, so a store of its owner is open`);
+    return started;
+  } catch (e) {
+    await started.stop();
+    throw e;
+  }
+}
+
 /** The app started, given its examples, its pages tried. The lines to read, none when all is well. Throws when the app or the browser did not start. */
 export async function probeApp(app: AppProbe): Promise<string[]> {
   const browser = findBrowser();
   if (!browser) throw new Error("no Chrome, Chromium or Edge on this machine (findBrowser() says so beforehand)");
   const examples = app.examples ?? examplesOf(app.root);
-  const { origin, strayed, slow, unread: never, stop } = await startApp(app), t0 = Date.now();
+  const pages = app.pages ?? ["/"];
+  // Before the clicks: what they write would change the pages. A slow pass is another test of the same pages: read there only when asked.
+  const onPhone = !(app.phone === false || (app.slow && !app.phone));
+  // A step may write (« Back home »), and its button is then gone for the clicks: the phone reads an app of its own.
+  const apart = onPhone && !app.stateless && pages.some((p) => typeof p !== "string" && p.steps?.length);
+  let phone: string[] = [];
+  if (apart) {
+    const other = await startSeeded(app, examples);
+    try { phone = await phoneLines(browser, other.origin, pages); } finally { await other.stop(); }
+  }
+  const { origin, strayed, slow, stop } = await startSeeded(app, examples), t0 = Date.now();
   try {
-    if (!app.stateless && never().length) throw new Error(`stopped before its examples: the app started without reading ${never().join(", ")} in process.env, so that store may be its owner's (read it when the app starts)`);
-    await seed(origin, examples);
-    const wrote = strayed();
-    if (wrote.length) throw new Error(`stopped before any click: ${wrote.slice(0, 3).join(", ")} was written by the app's examples, so a store of its owner is open`);
     const totalMs = Math.max(10_000, (app.totalMs ?? 150_000) - (Date.now() - t0));
-    // Before the clicks: what they write would change the pages. A slow pass is another test of the same pages: read there only when asked.
-    const phone = app.phone === false || (app.slow && !app.phone) ? [] : await phoneLines(browser, origin, app.pages ?? ["/"]);
+    if (onPhone && !apart) phone = await phoneLines(browser, origin, pages);
     if (phone.length && !app.phone) console.warn(`On a phone (a warning; phone: true in probeApp makes it a failure):\n${phone.map((l) => `  ${l}`).join("\n")}`);
     const answer = await probe({ browser, typing: app.clicks ? true : "only", settle_ms: 200, click_ms: 250, slow_ms: app.slow === true ? 500 : app.slow || 0, leaves: !!app.leaves, typing_budget_ms: totalMs, total_ms: totalMs,
-      targets: [{ name: "app", origin, pages: app.pages ?? ["/"] }] }, { slow });
+      targets: [{ name: "app", origin, pages }] }, { slow });
     const lines = [...(app.phone ? phone : []), ...answer.targets.flatMap((t) => t.pages.flatMap((row) => linesOf(row, app.clicks)))];
     const after = strayed();
     if (after.length) lines.push(`a click wrote in the app's own data: ${after.slice(0, 3).join(", ")}`);

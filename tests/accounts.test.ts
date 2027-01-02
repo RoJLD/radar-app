@@ -23,11 +23,11 @@ const lib = {
       : { verified: false },
 } as unknown as WebAuthnLib;
 
-function setup(origin = ORIGIN, now?: () => Date) {
+function setup(origin = ORIGIN, now?: () => Date, signup: "invited" | "open" = "open") {
   const db = sqliteDb(memoryDb());
   const accounts = accountsOf(db, now);
   let u = 0;
-  const app = createRadar({ db, accounts, auth: { mode: "passkey", origin, lib, newUserId: () => `user-${++u}` } });
+  const app = createRadar({ db, accounts, auth: { mode: "passkey", origin, lib, newUserId: () => `user-${++u}`, signup } });
   return { app, accounts };
 }
 

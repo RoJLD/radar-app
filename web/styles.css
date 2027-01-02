@@ -215,3 +215,4 @@ main>section:not([id]){margin-top:16px!important}
 .start li+li{margin-top:6px}
 .recipe .card{background:var(--bg)}
 .recipe{scroll-margin-top:64px}
+#account-safety code{overflow-wrap:anywhere}#account-safety input{min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 10px}
